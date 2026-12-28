@@ -71,7 +71,11 @@ candidate until you attach it. Directory equality is never treated as proof of w
 | --- | --- |
 | `app.ts` | The canvas world: map, scenery layers, teammates, Substitute training, scouting and wandering, journal and controls |
 | `navigation.ts` | Floor zones, an 8 px navigation grid with checked edges, routes and six reachable work stations per map. Terrain is built on first use |
-| `placement.ts`, `training.ts` | Stable roster order and arrivals; native attack moves with their own timing and hit frames |
+| `placement.ts` | Stable roster order and arrivals |
+| `moves.ts` | Validates move data and chooses a Pokémon's ordinary and strongest moves from its learnset, or by type |
+| `battle.ts` | What a move looks like at a given moment: charge, body animation, effects, impact |
+| `rest.ts` | Which pose a resting Pokémon holds, and when it sleeps |
+| `training.ts` | Attack sheets with their own timing and hit frames, for packs without move data |
 | `pc.ts` | The Pokémon storage system: boxes, forms, choices and the ordered Favorites list |
 
 Animation is independent of session status. Quiet mode, reduced motion and hidden views stop
@@ -85,13 +89,13 @@ timing, at most 128 maps) before anything is drawn. It is never part of Git or t
 ```mermaid
 flowchart LR
     sc["PMD SpriteCollab<br/><i>pinned revision</i>"]
-    red["pret/pmd-red<br/><i>map data</i>"]
+    red["pret/pmd-red<br/><i>map, move and effect data</i>"]
     sky["pret/pmd-sky<br/><i>map data</i>"]
     poke["PokeAPI sprites,<br/>Smogon icons"]
     imp["import-assets.py ·<br/>importer.ts"]
-    scen["import_scenery.py<br/><i>rescue_scenery.py, rescue_maps.py,<br/>sky_scenery.py</i>"]
+    scen["import_scenery.py<br/><i>rescue_scenery.py, rescue_maps.py,<br/>sky_scenery.py, rescue_moves.py</i>"]
     dex["catalog.ts · dex.ts ·<br/>gamedata.ts"]
-    pack[("Local pack<br/>manifest.json, sheets,<br/>maps, receipts")]
+    pack[("Local pack<br/>manifest.json, sheets,<br/>maps, moves, receipts")]
     sc --> imp --> pack
     red --> scen
     sky -.->|"with skytemple-files"| scen
@@ -105,6 +109,9 @@ flowchart LR
   16 Explorers of Sky maps when skytemple-files is installed. Each map has native palette and
   tile animation and a source receipt. Floors are authored for the original eleven maps and taken
   from the native collision layer for the rest. Area data is in `assets/friend-areas.json`.
+- **Moves** are decoded from pret/pmd-red into effect strips and `moves/moves.json`, which holds
+  effects, moves, learnsets and type lists. The host validates it when it loads the pack. A damaged
+  file turns moves off, is reported under Connections and leaves the rest of the guild working.
 - **The living Pokédex** (storage system) reads SpriteCollab's tracker, PokeAPI fronts and types,
   and Smogon box icons, all pinned and fetched only as you browse.
 
@@ -113,8 +120,8 @@ flowchart LR
 | Command | Covers |
 | --- | --- |
 | `npm run typecheck`, `npm test` | Event ordering, attention, membership, recovery, journal, placement, parsing, PNG and AnimData decoding, the Pokédex, navigation on every map |
-| `python scripts/test_rescue_scenery.py` | Map decoder fixtures |
-| `npm run test:browser`, `test:training`, `test:widget` | The guild against a local pack: motion, every map's animated scenery, Quiet, storage, training moves, compact layouts |
+| `python -m unittest test_rescue_scenery test_rescue_moves test_import_scenery` in `scripts/` | Map and move decoder fixtures, and map preservation when scenery is refreshed |
+| `npm run test:browser`, `test:training`, `test:widget` | The guild against a local pack: motion, every map's animated scenery, Quiet, storage, moves with and without move data, idle poses, compact layouts |
 | `npm run test:extension`, `test:package` | A real VS Code instance in an isolated profile, from source and from the packaged VSIX |
 
 Pack-dependent tests are skipped in source-only CI.

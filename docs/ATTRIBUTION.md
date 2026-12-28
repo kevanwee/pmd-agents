@@ -70,6 +70,21 @@ The independent importer uses the documented binary layout and playback behavior
 The previous Pamtre/JPEG scenery is no longer used by newly imported packs.
 
 
+## Native moves, 1.0.0
+
+Move effects, move data and learnsets are obtained from pret/pmd-red at
+`013475aa04f5be3191e5527c186d9bfceae7cae0`: effect sprites, frames and palettes under
+`data/effects/`, `src/data/effects/` and `graphics/ax/pal/`, the effect and move tables in
+`src/effect_data.c`, and the move, Pokémon and learnset records under `data/`.
+Type data comes from the PokeAPI CSVs already listed above. The importer composes
+each effect into a PNG strip with its native palette and frame durations, cut to a
+192 × 192 window around its attachment point. Full-screen background effects are
+not imported. The pack manifest records the source URL and SHA-256 of every input.
+Original game art retains its owners' rights; these files are
+`local-reference-only`, excluded from Git and the VSIX. They replace the original
+code-generated particles only when the pack contains them.
+
+
 ## Windows companion dependency
 
 The Windows VSIX includes the Core/WinForms assemblies and x64 loader from

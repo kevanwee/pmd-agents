@@ -36,7 +36,8 @@ The original code uses a [proprietary use licence](LICENSE): installation and pe
 - **Observes your existing workflow.** Keep using native Codex and Claude Code chats and VS Code terminals. PMD Agents is an observer, not a replacement chat client.
 - **Uses authentic PMD animations.** Directional sheets, native frame durations, portraits and shadow anchors; no four-frame sprite assumptions.
 - **Reconnects automatically.** Supported recent workspace chats join without Scan or Add. Overlapping guild windows pause automatic attachment instead of silently claiming the same chat.
-- **Makes activity visible.** Working, editing and command-running sessions rotate through their available native Attack, Shoot, Strike, QuickStrike, MultiStrike and SpAttack sheets against Substitute, without repeating aliases of the same sheet. Attention stops training immediately.
+- **Makes activity visible.** Each Pokémon trains against Substitute with moves it learns in Red Rescue Team, drawn with the game's own effects. Editing and thinking rotate its ordinary moves; running a command charges up its strongest. Newer Pokémon use moves of their type. Attention stops training immediately.
+- **Rests like a guild.** Idle teammates sit, eat and look around before they fall asleep, using the poses their sprite has.
 - **Keeps session identity stable.** Teammates joining or leaving does not reshuffle existing Pokémon. Extra sessions use additional clearings.
 - **Shows its evidence.** An Activity journal lists observed events, timestamps and sources. Missing evidence becomes uncertainty, never invented success.
 - **Lets you choose the team.** Attach ambiguous sessions, open the Pokémon storage system to pick any drawn species or form in National Dex order, link an agent to its terminal, or remove it from the guild without stopping it.
@@ -134,7 +135,7 @@ The extension can observe sessions without artwork; the scene needs a complete l
 
 ### Import artwork
 
-Source sheets and game maps are **not included in Git or the VSIX**. The importer downloads pinned SpriteCollab sheets, all 57 original Red Rescue Team Friend Areas from [pret/pmd-red](https://github.com/pret/pmd-red), 16 Explorers of Sky Friend Areas from [pret/pmd-sky](https://github.com/pret/pmd-sky) when [skytemple-files](https://github.com/SkyTemple/skytemple-files) is installed (Python 3.10–3.13), and Pixelify Sans. Maps are decoded from native tile and palette data, including original palette frames and durations, with source hashes recorded in the local pack. Python and Pillow are required. To refresh only maps while preserving your imported Pokemon, run `npm run import:scenery -- --output C:/path/to/your/pack`.
+Source sheets and game maps are **not included in Git or the VSIX**. The importer downloads pinned SpriteCollab sheets, all 57 original Red Rescue Team Friend Areas from [pret/pmd-red](https://github.com/pret/pmd-red), 16 Explorers of Sky Friend Areas from [pret/pmd-sky](https://github.com/pret/pmd-sky) when [skytemple-files](https://github.com/SkyTemple/skytemple-files) is installed (Python 3.10–3.13), and Pixelify Sans. Maps are decoded from native tile and palette data, including original palette frames and durations, with source hashes recorded in the local pack. Python and Pillow are required. To refresh maps and move effects while preserving your imported Pokemon, run `npm run import:scenery -- --output C:/path/to/your/pack`. A pack from an earlier version keeps working without moves; [setup](docs/SETUP.md#upgrade-an-existing-pack) explains how to upgrade it.
 
 ```powershell
 python -m pip install Pillow
@@ -188,14 +189,15 @@ In **Activity**, use the source picker to switch between Codex, Claude and termi
 
 | Observed state | Pokémon behaviour |
 | --- | --- |
-| Working / thinking / responding | Train against Substitute, then explore between bouts |
+| Working / thinking / responding | Use ordinary moves on Substitute, then explore between bouts |
 | Reading / searching | Routes across the clearing |
-| Editing or running a command | Training and exploration circuit |
+| Editing | Ordinary moves and exploration circuit |
+| Running a command | Charge and use the strongest move, then explore |
 | Approval or input requested | Idle in place with an attention bubble |
-| Turn finished | Rest, then sleep |
+| Turn finished | Wander, rest with idle poses, then sleep |
 | Stale, paused or unavailable observation | Stop and show uncertainty |
 
-Move colours follow the Pokémon’s primary type, one pair of tones for each of the eighteen types. Attacks, projectiles and hit reactions are decorative; they do not count tool calls, measure progress or imply successful work.
+A change of activity lets the current move finish; a request for your attention stops it at once. Without move data, Pokémon use their attack sheets with particles in the colours of their primary type. Attacks, effects and hit reactions are decorative; they do not count tool calls, measure progress or imply successful work.
 
 Quiet and reduced-motion settings stop movement while keeping status visible. “Turn finished” does not mean the requested software is correct or the whole task is complete. A generic command exiting zero is not automatically a test pass.
 
@@ -278,7 +280,8 @@ See the [0.4.3 code review](docs/REVIEW-2026-10-10.md) for findings and remainin
 - [x] Pokémon storage system: the full National Dex with forms, on-demand validated imports and credits
 - [x] Main-series game view as the primary storage layout, with every box icon, front and shiny sprite and typed move colours
 - [ ] Durable exact-window manual attachment restoration and process reconciliation
-- [ ] Outcome poses (Hurt, Pose) and optional dungeon presentation
+- [x] Native moves with the game's effects, chosen from each Pokémon's learnset, and idle poses
+- [ ] A dungeon that busy teammates explore, with a roster strip and a camera that follows the action ([design](docs/superpowers/specs/2026-12-28-living-dungeon-design.md))
 
 The [full plan](docs/PLAN.md) separates delivered work from future proposals. [Research](docs/RESEARCH.md) records the predecessor review and archive receipt.
 

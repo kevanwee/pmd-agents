@@ -372,6 +372,37 @@ the oldest is shared first. Duplicates saved by earlier versions are left alone.
 Validation: regression tests for each cause; a live native Claude 2.1.358 chat was
 discovered and attached by the watcher against the real log directory and a copy
 of the damaged lease directory; the VS Code integration test starts with a
-zero-filled day-old lease. The local-pack provenance test fails on the development
-checkout, before and after this change, because 71 ignored scenery source files are
-missing there.
+zero-filled day-old lease. The local-pack provenance test failed on the development
+checkout, before and after this change. The files were not missing, as first
+recorded here: the scenery importer had written receipts for Explorers of Sky maps
+under names it never used for the files. The next section records the fix.
+
+## Moves and animations: stage 1 of 1.0.0 (28 December 2026)
+
+Training now uses each Pokémon's own moves. The pack importer decodes 269 effect
+strips, 355 learnable moves and 385 learnsets from the pinned pret/pmd-red data.
+`moves.ts` picks up to three ordinary moves and one strong one from the learnset,
+or from the Pokémon's types when it has no attack there or is newer than
+Generation III. `battle.ts` times a move from native hit frames and effect
+durations. Editing, thinking and working use ordinary moves; running a command
+charges and uses the strong one. Resting teammates hold idle poses and sleep after
+a minute. A move says what kind of activity was observed, never that it succeeded.
+
+Choices that differ from the game:
+
+- Effects are cut to 192 × 192 around their attachment point, so Surf and falling
+  rocks are shorter. Full-screen backgrounds are not imported.
+- A projectile takes 220 ms to land and holds its last frame if its strip is shorter.
+
+The scenery importer had two faults, both fixed. It wrote receipts for Explorers of
+Sky sources under names it did not use for the files, and refreshing scenery
+without skytemple-files dropped those maps from the manifest. Refreshing now
+repairs the receipts and keeps the maps.
+
+Validation: `npm run check` (101 tests, including the local-pack provenance test);
+16 Python importer tests; browser, training, widget, native, extension and
+packaged-install tests. The training test covers a projectile landing on the
+Substitute, charging before the strong move, a move finishing across an activity
+change, an approval clearing every effect on one frame, rest poses, and a pack
+without moves behaving as before. The VSIX holds 16 files with no artwork or move
+data.
