@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs';
 import {writeFile,unlink,appendFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as vscode from 'vscode';
@@ -45,6 +46,18 @@ export async function run(){
   }
   const cwd=vscode.workspace.workspaceFolders![0].uri.fsPath;
   const claudeFile=join(process.env.CLAUDE_CONFIG_DIR!,'projects',cwd.replace(/[^a-zA-Z0-9-]/g,'-'),'fixture.jsonl');
+  if(existsSync(join(extension.extensionPath,'assets','local','dungeons'))){
+   const line=(type:string,content:unknown,extra={})=>JSON.stringify({type,sessionId:'automatic-claude-session',cwd,version:'2.1.358',entrypoint:'claude-vscode',timestamp:new Date().toISOString(),...extra,message:{role:type,content}})+'\n';
+   const secrets=['PRIVATE_PROMPT','PRIVATE_COMMAND','PRIVATE_PATH'];
+   await appendFile(claudeFile,line('user',secrets[0],{uuid:'claude-private-turn'})+line('assistant',[{type:'tool_use',id:'private-tool',name:'Bash',input:{command:secrets[1],path:secrets[2]}}]));
+   const runningDeadline=Date.now()+5000;
+   while(api.snapshot().find((a:any)=>a.id===claude.id)?.activity!=='running'&&Date.now()<runningDeadline)await new Promise(r=>setTimeout(r,100));
+   const view=api.view(),sent=JSON.stringify(view);
+   assert.equal(view.agents.find((a:any)=>a.id===claude.id).activity,'running');
+   assert.deepEqual(Object.keys(view.expedition).sort(),['dungeon','floor','seed','size'],'A working agent starts an expedition');
+   assert.deepEqual(api.view().expedition,view.expedition,'Every view gets the same floor');
+   for(const secret of secrets)assert.ok(!sent.includes(secret),secret+' reached a view');
+  }
   await appendFile(claudeFile,JSON.stringify({type:'assistant',sessionId:'automatic-claude-session',cwd,version:'2.1.358',timestamp:new Date().toISOString(),message:{content:[{type:'text',text:'Synthetic fixture complete'}],stop_reason:'end_turn'}})+'\n');
   const claudeDeadline=Date.now()+5000;
   while(api.snapshot().find((a:any)=>a.id===claude.id)?.outcome!=='finished'&&Date.now()<claudeDeadline)await new Promise(r=>setTimeout(r,100));

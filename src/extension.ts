@@ -9,6 +9,7 @@ import {existsSync} from 'node:fs';
 import {type Event} from './core';
 import {WorkspaceLease} from './autoconnect';
 import {Sessions} from './sessions';
+import {Expedition} from './expedition';
 import {startReceiver} from './receiver';
 import {prepareSetup,installSetup,type HookPlan} from './setup';
 import {loadPack,validateSpecies} from './assets';
@@ -71,7 +72,12 @@ export async function activate(context:vscode.ExtensionContext) {
  const evidence=sessions.evidence;
  let watcher:ReturnType<typeof startTranscriptWatcher>|undefined;
  let publishTimer:ReturnType<typeof setTimeout>|undefined;
- const snapshot=()=>(spawn(),{type:'snapshot',favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:context.workspaceState.get<string>('scene','forest'),quiet:context.workspaceState.get<boolean>('quiet',false),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
+ const expedition=new Expedition();let dungeons:string[]=[];
+ const explore=()=>{
+  const linked=new Set(sessions.links.values());
+  return expedition.update([...store.agents.values()].filter(a=>a.attached&&!a.ended&&!linked.has(a.id)),dungeons);
+ };
+ const snapshot=()=>(spawn(),{type:'snapshot',expedition:explore(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:context.workspaceState.get<string>('scene','forest'),quiet:context.workspaceState.get<boolean>('quiet',false),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
  const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());},80);};
  const receive=(e:Event,direct:boolean,source:Evidence={source:e.provider==='terminal'?'terminal':'hook'})=>{
   sessions.receive(e,direct,source);reconcile();
@@ -123,6 +129,7 @@ export async function activate(context:vscode.ExtensionContext) {
   let directory=configured||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets')),pack:Pack|undefined,assetError='';
   try{pack=await loadPack(directory);}catch{assetError='Choose a local PMD asset pack to bring the guild to life.';}
   pack?.sprites.forEach(addToPack);
+  if(pack)dungeons=pack.dungeons?.dungeons.map(dungeon=>dungeon.id)??[];
   if(disposed||!views.has(webview)||mounts.get(webview)!==generation)return;
   // The living Pokédex: catalog, box portraits and species imports are pinned SpriteCollab fetches into the local pack, one at a time.
   let dex:Dex|undefined,types:GameTypes|undefined,importQueue=Promise.resolve(),gameImport:Promise<unknown>|undefined;
@@ -313,5 +320,5 @@ export async function activate(context:vscode.ExtensionContext) {
   void vscode.commands.executeCommand('pmdAgents.widget.focus',{preserveFocus:true}).then(undefined,()=>{
    if(!disposed)indicator.tooltip='PMD Agents: use Show Sidebar Widget to open the guild.';
   });
- return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:ownerMinimized}),sessions,assignments:()=>({...assignments})}: {})};
+ return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:ownerMinimized}),sessions,assignments:()=>({...assignments}),view:snapshot}: {})};
 }
