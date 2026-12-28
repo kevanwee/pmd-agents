@@ -36,6 +36,7 @@ def artists(credits):
     return list(dict.fromkeys(result))
 manifest={"version":1,"revision":REV,"sprites":[],"maps":[],"credits":[]}
 roster=json.loads((ROOT/"assets/roster.json").read_text(encoding="utf-8"))
+optional=json.loads((ROOT/"src/animations.json").read_text(encoding="utf-8"))
 for item in roster+[{"name":"Substitute","number":"0000/0001","element":"normal"}]:
     species,number=item["name"],item["number"]
     is_dummy=species=="Substitute"
@@ -45,7 +46,7 @@ for item in roster+[{"name":"Substitute","number":"0000/0001","element":"normal"
     nodes={n.findtext("Name"):n for n in xml.findall("./Anims/Anim")}
     credit=get(root+"credits.txt").decode()
     entry={"id":species.lower(),"name":species,"dex":int(number.split('/')[0]),"element":item["element"],"source":RAW+root,"artists":artists(credit),"creditRecord":credit,"animations":{}}
-    actions=["Idle","Hurt"] if is_dummy else ["Idle","Walk","Attack","Sleep"]+[a for a in ["Shoot","Strike","QuickStrike","MultiStrike","SpAttack"] if a in nodes]
+    actions=["Idle","Hurt"] if is_dummy else ["Idle","Walk","Attack","Sleep"]+[a for a in optional if a in nodes]
     for action in actions:
         key=action; visited=set()
         while nodes[key].findtext("CopyOf"):

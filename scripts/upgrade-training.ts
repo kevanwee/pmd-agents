@@ -3,10 +3,12 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {loadPack,validateSpecies} from '../src/assets';
 import {cachedFetch,importSpecies,writeImport,RAW} from '../src/importer';
+import {loadTypes} from '../src/gamedata';
 const output=process.argv.indexOf('--output');
 if(output>=0&&!process.argv[output+1])throw Error('--output needs a pack directory');
 const root=resolve(output>=0?process.argv[output+1]:'assets/local');
 const pack=await loadPack(root),get=cachedFetch(root);
+await loadTypes(root);
 const names=new TextDecoder().decode(await get('spritebot_credits.txt'));
 const manifest=JSON.parse(await readFile(resolve(root,'manifest.json'),'utf8'));
 for(const species of pack.sprites){

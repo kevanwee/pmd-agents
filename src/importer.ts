@@ -7,7 +7,7 @@ import {decodePng,type Png} from './png';
 import {parseAnimData,resolveAnim} from './animdata';
 import {creditName} from './dex';
 import type {Species,Animation,Pack} from './world';
-import {COMBAT_ACTIONS} from './training';
+import animations from './animations.json';
 /** Every fetch is pinned to one SpriteCollab revision, the same one the Python importer uses. */
 export const REV='47e5b9920bc5b2b491c53b18076300dc6813f103';
 export const RAW=`https://raw.githubusercontent.com/PMDCollab/SpriteCollab/${REV}/`;
@@ -15,7 +15,8 @@ export type Fetch=(rel:string)=>Promise<Uint8Array>;
 export interface Receipt {file:string;source:string;sha256:string;distribution:string;changes:string}
 export interface ImportRequest {id:string;name:string;dex:number;path:string;label:string;element?:string;portraitPath?:string}
 export interface ImportResult {species:Species;files:Receipt[];written:Record<string,Uint8Array>}
-const REQUIRED=['Idle','Walk','Attack','Sleep'],OPTIONAL=COMBAT_ACTIONS.filter(a=>a!=='Attack');
+const REQUIRED=['Idle','Walk','Attack','Sleep'];
+export const OPTIONAL_ANIMATIONS:string[]=animations;
 /** Fetch one pinned file over HTTPS with a size bound. Nothing else is ever downloaded. */
 export async function fetchPinned(rel:string,limit=4_000_000):Promise<Uint8Array> {
  if(!/^[A-Za-z0-9_./-]+$/.test(rel)||rel.includes('..'))throw Error('Invalid source path');
@@ -66,7 +67,7 @@ export async function importSpecies(req:ImportRequest,get:Fetch,names:string):Pr
  const data=parseAnimData(new TextDecoder().decode(await source(root+'AnimData.xml')));
  const credit=new TextDecoder().decode(await source(root+'credits.txt'));
  const animations:Record<string,Animation>={};
- for(const action of [...REQUIRED,...OPTIONAL.filter(a=>data.anims.has(a))]){
+ for(const action of [...REQUIRED,...OPTIONAL_ANIMATIONS.filter(a=>data.anims.has(a))]){
   const node=resolveAnim(data,action);
   const sheet=decodePng(await source(root+node.name+'-Anim.png',dir+node.name+'.png'));
   const shadow=decodePng(await source(root+node.name+'-Shadow.png')),offsets=decodePng(await source(root+node.name+'-Offsets.png'));

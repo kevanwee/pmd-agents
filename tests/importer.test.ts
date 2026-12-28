@@ -4,7 +4,7 @@ import {readFile,mkdtemp,rm,writeFile,mkdir,cp} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
-import {importSpecies,writeImport,ensurePortraits,artistsOf,cachedFetch} from '../src/importer';
+import {importSpecies,writeImport,ensurePortraits,artistsOf,cachedFetch,OPTIONAL_ANIMATIONS} from '../src/importer';
 import {validateSpecies,loadPack} from '../src/assets';
 import {portraitFile} from '../src/dex';
 const hasPack=existsSync('assets/local/manifest.json');
@@ -19,6 +19,11 @@ function localFetch(species:string){
   return new Uint8Array(await readFile(path));
  };
 }
+test('every animation that moves, rest and scenes need is requested once',()=>{
+ for(const name of ['Shoot','Strike','Swing','Double','Hop','Charge','Rotate','Hurt','Sit','Eat','LookUp','Nod','Faint','Trip'])assert.ok(OPTIONAL_ANIMATIONS.includes(name),name);
+ assert.equal(new Set(OPTIONAL_ANIMATIONS).size,OPTIONAL_ANIMATIONS.length);
+ for(const required of ['Idle','Walk','Attack','Sleep'])assert.ok(!OPTIONAL_ANIMATIONS.includes(required),required);
+});
 test('an in-memory import reproduces the Python importer\'s metadata for Eevee',{skip:!hasPack},async()=>{
  const names=await readFile('assets/local/sources/spritebot_credits.txt','utf8');
  const result=await importSpecies({id:'eevee-check',name:'Eevee',dex:133,path:'0133',label:'Normal',element:'normal'},localFetch('eevee'),names);
