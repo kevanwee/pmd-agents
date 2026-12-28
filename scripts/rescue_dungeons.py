@@ -22,7 +22,8 @@ MOVEMENT={'MOVEMENT_TYPE_WATER':'swim','MOVEMENT_TYPE_LAVA':'lava','MOVEMENT_TYP
 REPEATS=[(0,0,0,0),(0,1,1,1),(0,-1,0,0),(0,0,-1,0),(0,0,0,-1),(0,-1,-1,-1),(0,1,0,0),(0,0,1,0),(0,0,0,1)]
 
 class Archive:
-    def __init__(self, text):
+    def __init__(self, text, table='StartOfDungeonTable'):
+        self.table=table
         self.data={};self.pointers={};self.order=[];label=None
         for line in text.splitlines():
             named=re.match(r'([A-Za-z_]\w*):',line)
@@ -37,11 +38,11 @@ class Archive:
                     target=target.strip();self.pointers[label].append(target)
                     self.data[label]+=struct.pack('<I',int(target,0)) if re.fullmatch(r'(0x)?[0-9a-fA-F]+',target) else bytes(4)
     def label_of(self, name):
-        table=self.pointers['StartOfDungeonTable']
+        table=self.pointers[self.table]
         for key,label in zip(table[::2],table[1::2]):
             if key in self.data and self.data[key].split(b'\0')[0].decode('latin1')==name:
                 return self.pointers[label][0] if self.data[label][:4]==b'SIRO' else label
-        raise ValueError('No dungeon file '+name)
+        raise ValueError('No game file '+name)
     def blob(self, name):
         position=self.order.index(self.label_of(name));out=bytes(self.data[self.order[position]])
         while position+1<len(self.order) and (len(out)<8 or out[:4]==b'AT4P' and len(out)<out[5]+out[6]*256):
