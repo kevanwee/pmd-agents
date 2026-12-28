@@ -13,7 +13,7 @@ export const slots=terrains.meadow.stations;
 export const walkable=(p:Point)=>canStand(p,terrains.meadow);
 export const clearPath=(a:Point,b:Point)=>segment(a,b,terrains.meadow);
 export function facing(a:Point,b:Point){return ((Math.round((90-Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI)/45)%8)+8)%8;}
-export function frameAt(anim:Animation,elapsed:number){
+export function frameAt(anim:Pick<Animation,'durations'>,elapsed:number){
  const total=anim.durations.reduce((a,b)=>a+b,0);
  let tick=(elapsed*60/1000)%total;
  for(let i=0;i<anim.durations.length;i++){if(tick<anim.durations[i])return i;tick-=anim.durations[i];}

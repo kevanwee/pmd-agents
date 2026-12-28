@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
 export async function startPreview(){
- const child=spawn(process.execPath,['scripts/preview.mjs'],{env:{...process.env,PMD_PREVIEW_PORT:'0'},stdio:['ignore','pipe','ignore'],windowsHide:true});
+ const child=spawn(process.execPath,['--import','tsx','scripts/preview.mjs'],{env:{...process.env,PMD_PREVIEW_PORT:'0'},stdio:['ignore','pipe','ignore'],windowsHide:true});
  const stop=()=>child.kill();
  try{
   const url=await new Promise((resolve,reject)=>{
