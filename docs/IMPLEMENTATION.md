@@ -573,7 +573,7 @@ See [the design](superpowers/specs/2026-12-28-music-and-sound-design.md).
 - Moves, hits, faints, traps, warps and stairs use the game's effects. The followed agent is loudest,
   others on screen are quieter and those off screen are silent. A cue plays when an agent starts to
   need you, and never when a turn finishes.
-- Music and sound effects are separate switches with one volume, all user settings, and both start off.
+- Music and sound effects each have a switch and a volume, all user settings, and both start off.
 - One view plays at a time: the full guild, then the desktop widget, then the Explorer widget, in
   the VS Code window used last. Quiet silences it. The Sound panel says which view is playing.
 - The cues were chosen from the names and calls in the game's source and have not been compared by ear with a console.

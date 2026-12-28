@@ -3,15 +3,15 @@ import type {Noise} from '../crew';
 import type {Sounds} from '../sounds';
 const RATE=32768,CHUNK=8192,AHEAD=1.5,PUMP=250,STEADY=1200,FADE=.8,REPEAT=.08,LONGEST=2.5,TAIL=.5;
 interface Playing {song:number;synth:Synth;gain:GainNode;next:number}
-export interface Mix {music:boolean;effects:boolean;volume:number;active:boolean}
+export interface Mix {music:boolean;effects:boolean;musicVolume:number;effectsVolume:number;active:boolean}
 export class Player {
  private readonly context=new AudioContext({sampleRate:RATE});
- private readonly master=this.context.createGain();
+ private readonly musicDial=this.context.createGain();private readonly effectsDial=this.context.createGain();
  private readonly songs=new Map<number,Synth>();private readonly effects=new Map<number,AudioBuffer>();private readonly lastHeard=new Map<number,number>();
  private playing?:Playing;private wanted=0;private wantedSince=0;
- private mix:Mix={music:false,effects:false,volume:0,active:false};
+ private mix:Mix={music:false,effects:false,musicVolume:0,effectsVolume:0,active:false};
  constructor(private readonly sounds:Sounds,changed:()=>void){
-  this.master.connect(this.context.destination);
+  for(const dial of [this.musicDial,this.effectsDial])dial.connect(this.context.destination);
   this.context.addEventListener('statechange',changed);
   setInterval(()=>this.pump(),PUMP);
  }
@@ -19,7 +19,8 @@ export class Player {
  get blocked(){return this.audible&&this.context.state!=='running';}
  private get audible(){const {active,music,effects}=this.mix;return active&&(music||effects);}
  apply(mix:Mix){
-  this.mix=mix;this.master.gain.setTargetAtTime((mix.volume/100)**2,this.context.currentTime,.02);
+  this.mix=mix;
+  for(const [dial,volume] of [[this.musicDial,mix.musicVolume],[this.effectsDial,mix.effectsVolume]] as const)dial.gain.setTargetAtTime((volume/100)**2,this.context.currentTime,.02);
   this.wake();
   if(!mix.music)this.stop();
   this.pump();
@@ -33,9 +34,9 @@ export class Player {
   if(now-(this.lastHeard.get(number)??-1)<REPEAT)return;
   this.lastHeard.set(number,now);
   if(!this.effects.has(number))this.effects.set(number,this.rendered(number));
-  this.start(this.effects.get(number)!,this.gain(loudness),now);
+  this.start(this.effects.get(number)!,this.gain(loudness,this.effectsDial),now);
  }
- private gain(level:number){const gain=this.context.createGain();gain.gain.value=level;gain.connect(this.master);return gain;}
+ private gain(level:number,dial:GainNode){const gain=this.context.createGain();gain.gain.value=level;gain.connect(dial);return gain;}
  private start(buffer:AudioBuffer,gain:GainNode,at:number){const source=this.context.createBufferSource();source.buffer=buffer;source.connect(gain);source.start(at);return source;}
  private rendered(number:number){
   const synth=new Synth(this.sounds.library,this.sounds.songs[number],RATE),length=LONGEST*RATE,left=new Float32Array(length),right=new Float32Array(length);
@@ -54,7 +55,7 @@ export class Player {
   this.playing=undefined;
  }
  private begin(song:number){
-  const now=this.context.currentTime,gain=this.gain(0);
+  const now=this.context.currentTime,gain=this.gain(0,this.musicDial);
   gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(1,now+FADE);
   if(!this.songs.has(song))this.songs.set(song,new Synth(this.sounds.library,this.sounds.songs[song],RATE));
   this.playing={song,synth:this.songs.get(song)!,gain,next:now+.05};

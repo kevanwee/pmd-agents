@@ -117,13 +117,21 @@
           "scope": "application",
           "description": "Play Red Rescue Team sound effects for moves, traps and stairs, and when an agent starts to need you."
         },
-        "pmdAgents.volume": {
+        "pmdAgents.musicVolume": {
           "type": "integer",
           "default": 50,
           "minimum": 0,
           "maximum": 100,
           "scope": "application",
-          "description": "Volume of music and sound effects."
+          "description": "Volume of the music."
+        },
+        "pmdAgents.soundEffectsVolume": {
+          "type": "integer",
+          "default": 50,
+          "minimum": 0,
+          "maximum": 100,
+          "scope": "application",
+          "description": "Volume of the sound effects."
         }
       }
     },
