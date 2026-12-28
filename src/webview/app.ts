@@ -21,10 +21,12 @@ import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} f
 import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
+import {MENU_FONT,applyTheme} from './theme';
 declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
 const pack=boot.pack;
+applyTheme(pack?.ui,boot.assetBase);
 let sceneId=boot.scene||host?.getState()?.scene||'forest';
 const scene=()=>pack?.maps.find(m=>m.id===sceneId)||pack?.maps[0];
 const terrain=()=>terrainOf(scene()?.id||'meadow');
@@ -248,7 +250,7 @@ function render() {
    row.setAttribute('aria-pressed',String(selected===member.id));
    if(sp){const portrait=document.createElement('img');portrait.src=boot.assetBase+sp.portrait;portrait.alt='';row.append(portrait);}
    const text=node('div','','team-text');text.append(node('strong',sp?.name||label(member)),node('span',label(member)+(links[member.id]?' · linked terminal':''),'provider'),node('span',displayStatus(member),'state'));row.append(text);
-   if(member.attention!=='none')row.append(node('span',mark(member),'attention'));
+   if(member.attention!=='none')row.append(node('span',mark(member),'attention'+(member.attention==='input'?' asking':'')));
    sidebar.append(row);
   }
   if(candidates.length)sidebar.append(button(candidates.length+' sessions available to attach',()=>{tab='connections';render();},'attach-summary'));
@@ -281,6 +283,7 @@ function render() {
   if(recent.length){sidebar.append(node('h3','Recently closed'));for(const ended of recent)sidebar.append(button(label(ended)+' · '+ended.id.slice(-6),()=>{selected=ended.id;render();},'recent-session'));}
  }else if(tab==='connections'){
   if(pack?.movesError)sidebar.append(node('p',pack.movesError,'muted'));
+  if(pack?.uiError)sidebar.append(node('p',pack.uiError,'muted'));
   if(pack?.dungeonsError)sidebar.append(node('p',pack.dungeonsError,'muted'));
   else if(pack&&!pack.dungeons)sidebar.append(node('p','This asset pack has no dungeons yet, so agents train at the base. Run npm run import:scenery and then npm run import:wild on it to add them.','muted'));
   sidebar.append(node('div','PROVIDER CONNECTIONS','section-label'));
@@ -342,7 +345,8 @@ function render() {
   if(pack?.dungeons)sidebar.append(node('h3','Dungeons'),node('p',pack.dungeons.credit,'muted'),node('p','Levitate data for newer Pokémon comes from PokeAPI (BSD-3-Clause). Floor layouts are original.','muted'));
   sidebar.append(node('h3','Music and sound effects'),node('p',sound.credit??'Red Rescue Team music and sound effects play from the original sequences in your local pack, once you switch them on.','muted'));
   if(met.size){sidebar.append(node('h3','Wild Pokémon met'),node('p','Every other wild Pokémon in the pack has its credits in the pack’s wild and sources folders.','muted'));for(const s of met.values())sidebar.append(node('p',s.name+': '+[...new Set([...s.artists,...s.portraitCredits])].join(' · '),'credit-text'));}
-  sidebar.append(node('h3','Storage system'),node('p','Box icons come from the Smogon / Pokémon Showdown sprite repository (pinned): Gen 6/7 menu sprites, with Generation VIII and IX icons drawn by the Smogon community in the same style. Front and shiny sprites come from the PokeAPI sprites repository (pinned), whose later-generation fronts are the Smogon Sprite Project’s Gen 5-style sprites. All artwork depicts Nintendo, Creatures Inc. and GAME FREAK characters and is kept only in your local pack. Types come from PokeAPI data (BSD-3-Clause). The storage frames, wallpaper and menus are original CSS.','muted'));
+  sidebar.append(node('h3','Menus and font'),node('p',pack?.ui?.credit??'The windows are plain CSS until the pack has the Red Rescue Team menu artwork. Run npm run import:scenery on it to add the original frames, cursor and font.','muted'));
+  sidebar.append(node('h3','Storage system'),node('p','Box icons come from the Smogon / Pokémon Showdown sprite repository (pinned): Gen 6/7 menu sprites, with Generation VIII and IX icons drawn by the Smogon community in the same style. Front and shiny sprites come from the PokeAPI sprites repository (pinned), whose later-generation fronts are the Smogon Sprite Project’s Gen 5-style sprites. All artwork depicts Nintendo, Creatures Inc. and GAME FREAK characters and is kept only in your local pack. Types come from PokeAPI data (BSD-3-Clause). The box layout is original.','muted'));
  }
  const live=team.filter(a=>a.attention!=='none').length;
  app.querySelector('#live-status')!.textContent=live?live+' session'+(live===1?'':'s')+' need attention':'';
@@ -464,8 +468,8 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
 function drawTitle(w:number,h:number,dpr:number){
  const {dungeon,state}=delve!;
  ctx.globalAlpha=Math.min(1,titleLeft/TITLE_FADE);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
- ctx.fillStyle='#f7e8b6';ctx.textAlign='center';ctx.font=22*dpr+'px Pixelify,monospace';ctx.fillText(dungeon.name,w/2,h/2-6*dpr,w*.9);
- ctx.font=16*dpr+'px Pixelify,monospace';ctx.fillText('Floor '+state.floor,w/2,h/2+20*dpr,w*.9);ctx.globalAlpha=1;
+ ctx.fillStyle='#f7e8b6';ctx.textAlign='center';ctx.font=24*dpr+'px '+MENU_FONT;ctx.fillText(dungeon.name,w/2,h/2-6*dpr,w*.9);
+ ctx.font=12*dpr+'px '+MENU_FONT;ctx.fillText('Floor '+state.floor,w/2,h/2+20*dpr,w*.9);ctx.globalAlpha=1;
 }
 function draw(delta:number){
  const started=performance.now();

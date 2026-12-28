@@ -1,7 +1,7 @@
 import io, struct, unittest
 from PIL import Image, ImageFont
 from rescue_dungeons import Archive
-from rescue_ui import FILL, PALETTES, ROWS, character, frame, glyphs, outline, tile, truetype
+from rescue_ui import FILL, PALETTES, ROWS, character, repeated, frame, glyphs, outline, tile, truetype
 
 def packed(rows):
     return b''.join(bytes(row[n]|row[n+1]<<4 for n in range(0,len(row),2)) for row in rows)
@@ -41,6 +41,8 @@ class UiTests(unittest.TestCase):
             self.assertEqual(font.getlength(letter),width)
             mask,(left,top)=font.getmask2(letter,mode='L');found={(x+left,y+top) for y in range(mask.size[1]) for x in range(mask.size[0]) if mask.getpixel((x,y))>127}
             self.assertEqual(found,{(x,y) for y in range(ROWS) for x in range(12) if rows[y][x]},letter)
+    def test_an_ellipsis_is_the_games_full_stop_three_times(self):
+        self.assertEqual(repeated((drawn({(1,8)}),3),3),(drawn({(1,8),(4,8),(7,8)}),9))
     def test_glyphs_come_from_the_named_font_file(self):
         raw=packed(drawn({(0,0),(11,11)}))
         text='DataRootTable:\n.4byte nameA\n.4byte wrap\nnameA:\n.string "kanji_a\\0"\nwrap:\n.string "SIRO"\n.4byte head\nhead:\n.4byte 1\n.4byte list\nlist:\n.4byte shape\n.byte 0x41, 0, 6, 0, 0, 0, 2, 0\nshape:\n.byte '+', '.join(map(str,raw))+'\n'

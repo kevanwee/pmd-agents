@@ -19,7 +19,7 @@ export function renderCards(root:HTMLElement,cards:Card[],automatic:boolean,acti
   const button=existing.get(card.id)??blank(card.id,actions.pick),portrait=button.querySelector('img')!;
   portrait.alt='';portrait.hidden=!card.portrait;if(card.portrait&&portrait.getAttribute('src')!==card.portrait)portrait.src=card.portrait;
   button.querySelector('strong')!.textContent=card.name;button.querySelector('.card-status')!.textContent=card.status;button.querySelector('.card-mark')!.textContent=card.mark;
-  button.className='card'+(card.mark?' alarmed':'')+(card.place==='base'?' resting':'');
+  button.className='card'+(card.mark?' alarmed':'')+(card.mark==='?'?' asking':'')+(card.place==='base'?' resting':'');
   button.setAttribute('aria-pressed',String(card.followed));button.setAttribute('aria-label',[card.name,card.client,card.status].join(', ')+(card.mark?', needs you':''));
   return button;
  });

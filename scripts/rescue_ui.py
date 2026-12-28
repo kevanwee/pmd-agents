@@ -64,6 +64,10 @@ def character(code):
     if code in RENAMED: return [RENAMED[code]]
     return list(bytes([code]).decode('cp1252')) if code<256 else []
 
+def repeated(shape, times):
+    rows,width=shape
+    return [(row[:width]*times+[0]*len(row))[:max(len(row),width*times)] for row in rows],width*times
+
 def outline(rows):
     filled=lambda x,y:0<=y<len(rows) and 0<=x<len(rows[y]) and bool(rows[y][x])
     edges={}
@@ -177,6 +181,7 @@ def export(out, cache):
     drawn=glyphs(archive,True);pictures.update({name:icon(drawn[code][0],colours(palettes)) for name,code in ICONS.items()})
     for name,picture in pictures.items(): picture.save(out/f'{name}.png',optimize=True)
     shapes={letter:shape for code,shape in glyphs(archive).items() for letter in character(code)}
+    shapes['…']=repeated(shapes['.'],3)
     (out/'menu.ttf').write_bytes(truetype(shapes,BASELINE))
     result=dict(version=1,revision=REV,credit=CREDIT,font='ui/menu.ttf',pictures={name:dict(file=f'ui/{name}.png',width=picture.width,height=picture.height) for name,picture in pictures.items()})
     (out/'ui.json').write_text(json.dumps(result,separators=(',',':'))+'\n',encoding='utf-8',newline='\n')
