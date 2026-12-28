@@ -88,3 +88,13 @@ body.compact{min-width:0;height:100vh;overflow:hidden;background:var(--vscode-si
 .gs-favedit{display:flex;flex-wrap:wrap;gap:4px;padding:8px;background:#111b38;border:2px solid #a8badd;border-radius:8px}.gs-favedit strong{width:100%;font-family:Pixelify,monospace;font-weight:400;color:#f4ecd2}
 .gs-favedit button{font-size:12px;padding:3px 8px}.gs-favedit button[aria-pressed=true]{border-color:#f0d783;color:#f0d783}.gs-favremove{margin-left:auto}
 .place-label{position:absolute;left:6px;top:6px;padding:2px 7px;border-radius:3px;background:#101d25d9;color:#f4ebd4;font:12px Pixelify,monospace;pointer-events:none}.place-label[hidden]{display:none}
+.second-screen{display:flex;flex-direction:column;gap:4px;margin:0 4px 4px;flex:none}.second-screen[hidden]{display:none}
+.cards-auto{align-self:flex-start;padding:2px 10px;font-size:10px;min-height:20px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;max-height:80px;overflow-y:auto;scrollbar-width:thin}
+.card{position:relative;display:flex;align-items:center;gap:5px;height:38px;min-width:0;padding:2px 5px;text-align:left;background:#1b282d}
+.card.resting{opacity:.75}.card[aria-pressed=true]{opacity:1;border-color:#f0d783}.card.alarmed{opacity:1;border-color:#e2503f;background:#3d2222}.card.alarmed[aria-pressed=true]{outline:1px solid #f0d783}
+.card-portrait{width:28px;height:28px;flex:none;image-rendering:pixelated;border-radius:3px}.card-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.card-text strong,.card-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card-text strong{font:12px Pixelify,monospace;color:#f4ebd4}.card-status{font-size:9px;color:#b9c6ba}
+.card-mark{font-weight:700;color:#ffb3a6}.card-mark:empty{display:none}
+@media(max-width:340px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));max-height:122px}}
+@media(max-height:300px){.second-screen{flex-direction:row;align-items:center;height:36px}.cards-auto{align-self:center}.cards{display:flex;flex:1;height:36px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.card{flex:0 0 96px;height:34px}}

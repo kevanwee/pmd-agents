@@ -9,11 +9,12 @@ const result=await promisify(execFile)(resolve('native/WidgetTests.exe'),[root],
 process.stdout.write(result.stdout);
 // Test the actual packaged entry point and inherited-pipe shutdown, not just Form disposal.
 const child=spawn(resolve('native/PmdWidget.exe'),[],{windowsHide:true,stdio:'pipe'});
+const {moves:_moves,dungeons:_dungeons,wild:_wild,...pack}=JSON.parse(await readFile('assets/local/manifest.json','utf8'));
 const profileDirectory=resolve('artifacts/native-profiles',randomUUID());
 try{
  const closed=new Promise((res,rej)=>{child.once('error',rej);child.once('exit',code=>res(code));});
  let output='';child.stdout.on('data',chunk=>output+=chunk);child.stderr.resume();
- child.stdin.write(JSON.stringify({type:'init',title:'PMD pipe fixture',marker:'PMD nonexistent fixture',applicationPath:process.execPath,mediaDirectory:resolve('media'),assetDirectory:resolve('assets/local'),profileDirectory,boot:{pack:JSON.parse(await readFile('assets/local/manifest.json','utf8')),assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop',agents:[]}})+'\n');
+ child.stdin.write(JSON.stringify({type:'init',title:'PMD pipe fixture',marker:'PMD nonexistent fixture',applicationPath:process.execPath,mediaDirectory:resolve('media'),assetDirectory:resolve('assets/local'),profileDirectory,boot:{pack,assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop',agents:[]}})+'\n');
  const end=Date.now()+15000;while(!output.includes('desktopReady')&&Date.now()<end)await new Promise(r=>setTimeout(r,100));
  assert.ok(output.includes('desktopReady'),'packaged helper must initialize over stdin');
  child.stdin.write(JSON.stringify({type:'show'})+'\n');

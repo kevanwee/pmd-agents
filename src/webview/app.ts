@@ -15,6 +15,7 @@ import {Expedition,type ExpeditionState} from '../expedition';
 import {Crew,faintLength,FOE_DISTANCE,type Member} from '../crew';
 import {Director,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
+import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
@@ -43,7 +44,7 @@ let hookResult:{provider?:string;remove?:boolean;error?:string}|undefined,review
 let tab:'team'|'activity'|'connections'|'credits'='team';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`<header><div class="brand"><span class="guild-mark" aria-hidden="true">✦</span><div><span class="eyebrow">EXPLORATION GUILD</span><h1>PMD Agents</h1></div></div><div class="header-actions"><span id="mode" class="mode">Current window</span><button id="quiet" aria-pressed="false" title="Pause world animations">Quiet</button><button id="demo">Try demo</button></div></header>
-<main><section class="world-panel" aria-label="Guild world"><div class="scene-heading"><div><span class="eyebrow">FRIEND AREA 01</span><h2>Thunder Meadow</h2></div><div class="scene-controls"><select id="scene" aria-label="Friend area"></select><button id="zoom">Zoom in</button><button id="paths" aria-pressed="false">Walkable area</button></div></div><div class="canvas-wrap"><canvas aria-label="Pokémon guild. Use the team list to select a session."></canvas><div id="place" class="place-label" hidden></div><div id="empty" class="empty"></div><div class="world-tools"><span id="population"></span><button id="area" hidden>Next clearing</button></div></div><section id="details" class="dialogue" aria-label="Selected session"></section></section><aside><nav aria-label="Guild information"><button data-tab="team" aria-pressed="true">Team</button><button data-tab="activity">Activity</button><button data-tab="connections">Connections</button><button data-tab="credits">Credits</button></nav><div id="sidebar"></div></aside></main><footer><span>Unofficial, non-commercial fan project</span><button id="credits">Credits & sources</button><span id="live-status" role="status" aria-live="polite"></span></footer>`;
+<main><section class="world-panel" aria-label="Guild world"><div class="scene-heading"><div><span class="eyebrow">FRIEND AREA 01</span><h2>Thunder Meadow</h2></div><div class="scene-controls"><select id="scene" aria-label="Friend area"></select><button id="auto" aria-pressed="true" hidden title="Let the camera choose: whoever needs you, then whoever acted last">Auto</button><button id="zoom">Zoom in</button><button id="paths" aria-pressed="false">Walkable area</button></div></div><div class="canvas-wrap"><canvas aria-label="Pokémon guild. Use the team list to select a session."></canvas><div id="place" class="place-label" hidden></div><div id="empty" class="empty"></div><div class="world-tools"><span id="population"></span><button id="area" hidden>Next clearing</button></div></div><section id="second-screen" class="second-screen" aria-label="Active agents" hidden></section><section id="details" class="dialogue" aria-label="Selected session"></section></section><aside><nav aria-label="Guild information"><button data-tab="team" aria-pressed="true">Team</button><button data-tab="activity">Activity</button><button data-tab="connections">Connections</button><button data-tab="credits">Credits</button></nav><div id="sidebar"></div></aside></main><footer><span>Unofficial, non-commercial fan project</span><button id="credits">Credits & sources</button><span id="live-status" role="status" aria-live="polite"></span></footer>`;
 const canvas=app.querySelector('canvas')!;
 const compact=boot.presentation==='widget'||boot.presentation==='desktop';
 if(compact){
@@ -94,6 +95,8 @@ const director=new Director();
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
 let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers:Leaver[]=[],markers:Marker[]=[],drawTimes:number[]=[];
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
+const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
+const mark=(a:Agent)=>a.attention==='none'?'':a.attention==='input'?'?':'!';
 function visit(id:string){
  selectedByUser=true;selected=id;director.pick(id);
  if(placement.slots.has(id))area=placement.page(id);
@@ -125,7 +128,16 @@ function follow(){
  if(placement.slots.has(next))area=placement.page(next);
  showPlace();
 }
+function chooseForMe(){director.auto();render();}
+function cardStatus(a:Agent){return a.activity==='idle'&&a.attention==='none'&&!uncertain(a)&&!delve?.crew.members.has(a.id)?'At base':displayStatus(a);}
+function showCards(){
+ const root=app.querySelector<HTMLElement>('#second-screen')!,team=shown();root.hidden=!compact||!pack?.dungeons||!team.length;
+ const auto=app.querySelector<HTMLButtonElement>('#auto')!;auto.hidden=compact||!pack?.dungeons;auto.setAttribute('aria-pressed',String(!director.picked));
+ if(root.hidden)return;
+ renderCards(root,[...team].sort((a,b)=>rank(a)-rank(b)).map(a=>{const sp=species(a);return {id:a.id,name:sp?.name??label(a),client:label(a),portrait:sp&&boot.assetBase+sp.portrait,status:cardStatus(a),place:delve?.crew.members.has(a.id)?'dungeon' as const:'base' as const,mark:mark(a),followed:a.id===following};}),!director.picked,{pick:visit,auto:chooseForMe});
+}
 function showPlace(){
+ showCards();
  const inside=place==='dungeon'&&delve,name=inside?inside.dungeon.name+' · Floor '+inside.state.floor:scene()?.name||'Exploration guild';
  app.querySelector('.scene-heading h2')!.textContent=name;
  app.querySelector('.scene-heading .eyebrow')!.textContent=inside?'DUNGEON':'FRIEND AREA 01';
@@ -202,7 +214,6 @@ function render() {
  if(tab==='team'){
   sidebar.append(node('div','EXPLORATION TEAM','section-label'));
   if(!team.length)sidebar.append(node('p','Connected sessions will appear here.','muted'));
-  const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
   for(const member of [...team].sort((a,b)=>rank(a)-rank(b))){
    const sp=species(member);
    const row=button('',()=>visit(member.id),'team-row');
@@ -210,7 +221,7 @@ function render() {
    row.setAttribute('aria-pressed',String(selected===member.id));
    if(sp){const portrait=document.createElement('img');portrait.src=boot.assetBase+sp.portrait;portrait.alt='';row.append(portrait);}
    const text=node('div','','team-text');text.append(node('strong',sp?.name||label(member)),node('span',label(member)+(links[member.id]?' · linked terminal':''),'provider'),node('span',displayStatus(member),'state'));row.append(text);
-   if(member.attention!=='none')row.append(node('span',member.attention==='input'?'?':'!','attention'));
+   if(member.attention!=='none')row.append(node('span',mark(member),'attention'));
    sidebar.append(row);
   }
   if(candidates.length)sidebar.append(button(candidates.length+' sessions available to attach',()=>{tab='connections';render();},'attach-summary'));
@@ -418,7 +429,9 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
 }
 function draw(delta:number){
  const started=performance.now();
+ const inside=delve?.crew.members.size;
  if(!still())delve?.crew.step(delta);
+ if(inside!==delve?.crew.members.size)showCards();
  ensureActors();follow();paint(delta);
  canvas.dataset.place=place;canvas.dataset.following=following;
  if(!delta)return;
@@ -531,6 +544,7 @@ app.addEventListener('focusout',e=>{if(e.target instanceof HTMLSelectElement)set
 app.querySelector('#quiet')!.addEventListener('click',()=>{quiet=!quiet;send({type:'quiet',quiet});host?.setState({...host.getState(),quiet,scene:scene()?.id});render();restart();});
 app.querySelector('#scene')!.addEventListener('change',()=>{sceneId=(app.querySelector('#scene') as HTMLSelectElement).value;actors.clear();pan={x:0,y:0};worldTime=0;host?.setState({...host.getState(),quiet,scene:sceneId});send({type:'scene',id:sceneId});render();});
 app.querySelector('#zoom')!.addEventListener('click',()=>{zoom=zoom===1?1.75:1;pan={x:0,y:0};render();});
+app.querySelector('#auto')!.addEventListener('click',chooseForMe);
 app.querySelector('#paths')!.addEventListener('click',()=>{showPaths=!showPaths;render();});
 app.querySelector('#area')!.addEventListener('click',()=>{const pages=placement.pages();area=pages[(pages.indexOf(area)+1)%Math.max(1,pages.length)]??0;render();});
 app.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>{tab=el.getAttribute('data-tab') as typeof tab;render();}));

@@ -68,6 +68,44 @@ const scenarios={
   await page.reload();await show(page,[agent('a','working'),agent('b','idle')],floor('skytower',9),mons);
   await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.dungeon||'[]').map(m=>m.id).join()==='a');await page.waitForTimeout(400);await picture(page,'sky');await page.close();
  },
+ async 'the second screen finds anyone in both widgets'(){
+  for(const [width,presentation,columns] of [[460,'desktop',3],[270,'widget',2]]){
+   const page=await open({width,height:440,presentation}),stormy=floor('stormysea',4,'medium');
+   const cards=page.locator('.card'),card=name=>cards.filter({hasText:name}),state=()=>data(page),pressed=()=>page.locator('.card[aria-pressed=true]').evaluateAll(list=>list.map(c=>c.dataset.id));
+   const team=[agent('a','working',{lastSeen:Date.now()-3000}),agent('b','editing'),agent('c','idle'),agent('d','reading',{lastSeen:Date.now()-9000})],names={assignments:{a:'charmander',b:'squirtle',c:'eevee',d:'riolu'}};
+   await show(page,team,stormy,names);await until(page,()=>document.querySelectorAll('.card').length===4);
+   assert.equal(await page.locator('#place').textContent(),'Stormy Sea · Floor 1');
+   assert.equal((await cards.evaluateAll(list=>new Set(list.map(c=>Math.round(c.getBoundingClientRect().left))).size)),columns);
+   assert.equal((await state()).following,'b','Auto follows whoever acted last');assert.deepEqual(await pressed(),['b']);assert.equal(await page.locator('.cards-auto').getAttribute('aria-pressed'),'true');
+   assert.match(await card('Eevee').innerText(),/At base/);assert.match(await card('Riolu').getAttribute('aria-label'),/Riolu, Claude Code, Reading/);
+   await card('Riolu').click();await until(page,()=>document.querySelector('canvas').dataset.following==='d');assert.deepEqual(await pressed(),['d']);assert.equal(await page.locator('.cards-auto').getAttribute('aria-pressed'),'false');
+   await card('Eevee').click();await until(page,()=>document.querySelector('canvas').dataset.place==='base');assert.ok(await page.locator('#place').isHidden());
+   await card('Riolu').click();await card('Riolu').focus();
+   await show(page,[agent('a','working',{attention:'approval'}),...team.slice(1)],stormy,names);await until(page,()=>document.querySelector('.card').dataset.id==='a');
+   assert.ok(await card('Charmander').evaluate(c=>c.classList.contains('alarmed')&&c.textContent.includes('!')),'whoever needs you is first and red');
+   assert.equal((await state()).following,'d','the camera stays with the picked agent');assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),'d','focus survives a reordering');
+   const edge=(await state()).edges.find(marker=>marker.id==='a');assert.ok(!edge||edge.needsYou);await picture(page,'cards-'+presentation);
+   await page.locator('.cards-auto').click();await until(page,()=>document.querySelector('canvas').dataset.following==='a');
+   assert.equal(await page.evaluate(()=>window.sent.some(m=>m.type==='openGuild')),false);
+   await card('Riolu').click();
+   await show(page,[agent('a','idle',{outcome:'finished'}),...team.slice(1)],stormy,names);await until(page,()=>document.querySelector('.card[data-id=a]').textContent.includes('Turn finished'));
+   await page.waitForFunction(()=>document.querySelector('.card[data-id=a]').textContent.includes('At base'),undefined,{timeout:12000});await page.locator('.cards-auto').click();
+   const crowd=Array.from({length:8},(_,n)=>agent('m'+n,'working'));await show(page,crowd,stormy);await until(page,()=>document.querySelectorAll('.card').length===8);
+   assert.ok(await page.locator('.cards').evaluate(c=>c.scrollHeight>c.clientHeight),'more than six scroll');
+   await page.locator('.cards').evaluate(c=>{c.scrollTop=20;});await show(page,crowd,stormy);await page.waitForTimeout(150);assert.equal(await page.locator('.cards').evaluate(c=>c.scrollTop),20);
+   assert.ok((await page.locator('canvas').boundingBox()).height>=200);assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth));await picture(page,'crowd-'+presentation);
+   await page.setViewportSize({width:260,height:240});await page.waitForTimeout(200);
+   const box=await page.locator('.cards').boundingBox();assert.ok(box.height<=40,'one short row: '+box.height);assert.ok((await page.locator('canvas').boundingBox()).height>=120);
+   assert.ok(await page.locator('.cards').evaluate(c=>c.scrollWidth>c.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth));await picture(page,'short-'+presentation);
+   await page.close();
+  }
+ },
+ async 'the team list and Auto move the camera in the full guild'(){
+  const page=await open(),team=[agent('a','working'),agent('b','editing',{lastSeen:Date.now()-5000}),agent('c','idle')];
+  await show(page,team,floor('tinywoods',5),mons);await until(page,()=>document.querySelector('canvas').dataset.following==='a');assert.equal(await page.locator('.card').count(),0);
+  await page.locator('.team-row').filter({hasText:'Squirtle'}).click();await until(page,()=>document.querySelector('canvas').dataset.following==='b');assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),'false');
+  await page.locator('#auto').click();await until(page,()=>document.querySelector('canvas').dataset.following==='a',undefined,6000);assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),'true');await page.close();
+ },
  async 'eight agents draw in under 4 ms'(){
   const page=await open({width:460,height:440,presentation:'desktop'}),kinds=['working','editing','running','reading'];
   await show(page,Array.from({length:8},(_,n)=>agent('m'+n,kinds[n%4])),floor('frostyforest',12,'large'));
