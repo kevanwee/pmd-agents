@@ -593,5 +593,5 @@ All 380 songs and effects render without an error.
   nothing from other hosts. Each section is a floor with a recorded scene; Quiet and reduced motion stop them.
 - `docs/site/tour.mp4` is a ten-second clip made from the same recordings. Its music is a Happy Beats
   track from ende.app, not the game's.
-- The page was checked in Edge at 1440 × 900, 1280 × 600 and 390 × 844. It is published at
+- The page was checked in Edge at 1440 × 900, 1280 × 600 and 390 × 844. It will be published at
   https://kevanwee.github.io/pmd-agents/ with 1.0.0.
