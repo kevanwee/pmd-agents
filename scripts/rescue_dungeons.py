@@ -1,11 +1,10 @@
 import csv, hashlib, io, json, re, struct
-from collections import Counter
 from pathlib import Path
 from PIL import Image
 from rescue_maps import REPO, REV, fetch
 
 ROOT=Path(__file__).resolve().parents[1]
-CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original dungeon tilesets, stairs, trap, movement types and wild Pokemon lists, decoded from pinned pret/pmd-red. Local reference only.'
+CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original dungeon tilesets, stairs, trap, movement types and wild Pokemon lists, decoded from pinned pret/pmd-red. Later species are sorted by type. Local reference only.'
 DATA='https://raw.githubusercontent.com/PokeAPI/pokeapi/c80757193bd0889054e36f4209762360bdaa4b95/data/v2/csv/'
 TILE=24
 COLUMNS=32
@@ -13,7 +12,7 @@ CHUNKS=250
 LOOKUP=768*3
 LIVE_COLORS=range(160,192)
 LONGEST_LOOP=32
-WILD_PER_DUNGEON=4
+SECOND_TYPE=.9
 LAST_RECORDED=386
 LAST_SPECIES=1025
 LEVITATE='26'
@@ -128,10 +127,23 @@ def movement_types(monsters):
 def plain(name):
     return re.sub(r'[^A-Z0-9]','',name.upper())
 
-def commonest(found, monsters):
-    dex={plain(m['name'].removeprefix('MonsterName')):m['dexInternal'][0] for m in monsters}
-    seen=Counter(p['species'] for table in found['tables'] for p in table['pokemon'] if p['probability']>0)
-    return [dex[plain(species.removeprefix('MONSTER_'))] for species,_ in seen.most_common(WILD_PER_DUNGEON)]
+def rows(text):
+    return [row for row in csv.DictReader(io.StringIO(text))]
+
+def residents(config, found, species_csv, types_csv, names_csv):
+    species=[row for row in rows(species_csv) if int(row['id'])<=LAST_SPECIES]
+    dex={plain(row['identifier']):int(row['id']) for row in species}
+    ordinary=[int(row['id']) for row in species if row['is_legendary']=='0' and row['is_mythical']=='0']
+    named={row['id']:row['identifier'] for row in rows(names_csv)};types={}
+    for row in sorted(rows(types_csv),key=lambda row:int(row['slot'])): types.setdefault(int(row['pokemon_id']),[]).append(named[row['type_id']])
+    living={dungeon['id']:{dex[plain(p['species'].removeprefix('MONSTER_'))] for table in found[dungeon['id']] for p in table['pokemon'] if p['probability']>0}&set(ordinary) for dungeon in config}
+    recorded=set().union(*living.values())
+    for number in ordinary:
+        if number in recorded: continue
+        fit={dungeon['id']:sum(dungeon['types'].get(kind,0)*(SECOND_TYPE if place else 1) for place,kind in enumerate(types[number])) for dungeon in config}
+        for home,score in fit.items():
+            if score==max(fit.values()): living[home].add(number)
+    return {home:sorted(numbers) for home,numbers in living.items()}
 
 def levitating(text):
     return sorted({int(row['pokemon_id']) for row in csv.DictReader(io.StringIO(text)) if row['ability_id']==LEVITATE and int(row['pokemon_id'])<=LAST_SPECIES})
@@ -148,13 +160,14 @@ def export(out, cache):
     result=dict(version=1,revision=REV,credit=CREDIT,dungeons=[],tilesets={},stairs='dungeons/stairs.png',trap='dungeons/trap.png',movement=movement_types(monsters),levitates=levitating(text(DATA,'pokemon_abilities.csv')))
     pictures=text(REPO,'data/dungeon/trappat.inc');written=['dungeons.json','stairs.png','trap.png']
     for name,number in (('stairs',STAIRS_DOWN),('trap',SPIKES)): picture(pictures,number).save(out/f'{name}.png',optimize=True)
+    found={dungeon['id']:[table for region in dungeon['regions'] for table in json.loads(text(REPO,f'data/dungeon/{region}/pokemon_found.json'))['tables']] for dungeon in config}
+    living=residents(config,found,*(text(DATA,name) for name in ('pokemon_species.csv','pokemon_types.csv','types.csv')))
     for dungeon in config:
         number=dungeon['tileset'];name=f'b{number:02d}'
-        found=json.loads(text(REPO,f"data/dungeon/{dungeon['directory']}/pokemon_found.json"))
         cel=struct.unpack(f'<{CHUNKS*9}H',at4p(archive.blob(name+'cel'))[:CHUNKS*18])
         image,meta=atlas(at4p(archive.blob(name+'fon')),cel,at4p(archive.blob(name+'cex')),archive.blob(name+'pal'),archive.loops(name+'canm'))
         indexed(image).save(out/f'{number}.png',optimize=True);written.append(f'{number}.png')
         result['tilesets'][str(number)]=dict(file=f'dungeons/{number}.png',**meta)
-        result['dungeons'].append(dict(id=dungeon['id'],name=dungeon['name'],tileset=str(number),pools=dungeon['pools'],wild=commonest(found,monsters)))
+        result['dungeons'].append(dict(id=dungeon['id'],name=dungeon['name'],tileset=str(number),pools=dungeon['pools'],wild=living[dungeon['id']]))
     (out/'dungeons.json').write_text(json.dumps(result,separators=(',',':'))+'\n',encoding='utf-8')
     return dict(sources=sources,files=written)

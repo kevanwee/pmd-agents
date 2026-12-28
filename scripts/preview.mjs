@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {loadPack} from '../src/assets.ts';
+import {loadCast} from '../src/wild.ts';
 const root=resolve('.');
 const port=Number(process.env.PMD_PREVIEW_PORT||5188);
 const server=createServer(async(req,res)=>{
@@ -10,6 +11,7 @@ const server=createServer(async(req,res)=>{
   if(pathname==='/'){
    let pack;try{pack=await loadPack('assets/local');}catch{}
    if(pack&&process.env.PMD_PREVIEW_DUNGEONS==='off'){delete pack.dungeons;delete pack.wild;}
+   if(pack?.dungeons)pack.wild=[...new Map((await Promise.all(pack.dungeons.dungeons.map(d=>loadCast(resolve('assets/local'),d.wild,1)))).flat().map(s=>[s.id,s])).values()];
    const boot={pack,assetBase:'/assets/local/',mode:'preview',agents:[],clients:[]};
    res.setHeader('Content-Type','text/html');
    res.end('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/media/style.css"><style>@font-face{font-family:Pixelify;src:url("/assets/local/PixelifySans.woff2")}</style></head><body><div id="app"></div><script>window.PMD_BOOT='+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/media/app.js"></script></body></html>');return;

@@ -67,7 +67,7 @@ public sealed class PmdWidget : Form {
  }
  async void Initialize(){
   try{
-   var environment=await CoreWebView2Environment.CreateAsync(null,(string)config["profileDirectory"]);
+   var environment=await CoreWebView2Environment.CreateAsync(null,(string)config["profileDirectory"],new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
    await browser.EnsureCoreWebView2Async(environment);
    if(closing||IsDisposed)return;
    var core=browser.CoreWebView2;
@@ -84,7 +84,7 @@ public sealed class PmdWidget : Form {
    core.WebMessageReceived+=delegate(object sender,CoreWebView2WebMessageReceivedEventArgs e){
     if(e.Source!="https://pmd.local/widget.html")return;
     try{var message=Json.Deserialize<Dictionary<string,object>>(e.WebMessageAsJson);var type=(string)message["type"];
-     if(type=="openGuild")OpenGuild();else if(type=="ready"||type=="scene"||type=="quiet")emit(message);
+     if(type=="openGuild")OpenGuild();else if(type=="ready"||type=="scene"||type=="quiet"||type=="wild"||type=="sound"||type=="sounds")emit(message);
     }catch{}
    };
    var boot=Json.Serialize(config["boot"]).Replace("<","\\u003c");

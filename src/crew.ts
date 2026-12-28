@@ -4,20 +4,22 @@ import {crosses,crossingOf,type Pools} from './dungeons';
 import {POOL,TILE,reach,tileAt,GROUND,type Floor,type Reach,type Room,type Tile} from './floor';
 import {movesFor,type Move,type MoveSet} from './moves';
 import {trainingAt,trainingPeriod} from './training';
+import type {Cue} from './sounds';
 import {facing,type Pack,type Point,type Species} from './world';
 export type Act='rest'|'explore'|'scout'|'battle'|'browse'|'plan'|'wait';
 export interface Scene {place:'base'|'dungeon';act:Act;stance:Stance;faded:boolean}
 export interface Foe {species?:Species;state:'idle'|'hurt'|'fainting';elapsed:number}
 export interface Seen {started:number;errors:number}
 export interface Member {id:string;species:Species;partnerOf?:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;foeDistance:number;trap:boolean;opacity:number;lift:number;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:Play&{move:Move};foe?:Foe}
+export interface Noise {by:string;cue?:Cue;move?:string;effect?:string}
 export interface Teammate {agent:Agent;species:Species;uncertain:boolean;helpers:number}
 type Exit='stairs'|'faint'|'warp';
 interface Lingering {act:Act;stance:Stance;left:number}
 type Doing=Act|'follow'|'leave';
-interface Body extends Member {parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
+interface Body extends Member {sounded:Set<string>;parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
 export const FOE_DISTANCE=29,FAR=77,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,FOE_ARRIVES=600,FOE_READY=300,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
-const FADE=300,RISE=40,FOLLOW_COST=3,FALLEN_BEHIND=3;
+const FADE=300,RISE=40,FOLLOW_COST=3,UNSEEN=.75,FALLEN_BEHIND=3;
 const EXITS:Partial<Record<Agent['outcome'],Exit>>={failed:'faint',interrupted:'warp'};
 const TOWARDS_VIEWER=0,TOWARDS_FOE=2;
 const SCENES:Record<Agent['activity'],Act>={idle:'rest',working:'explore',reading:'scout',editing:'battle',running:'battle',browsing:'browse',planning:'plan',delegating:'explore'};
@@ -40,8 +42,8 @@ export class Crew {
  readonly members=new Map<string,Member>();
  private readonly bodies=this.members as Map<string,Body>;
  private readonly ground:Tile[];
- private taken=new Set<number|undefined>();private arrivals=0;
- constructor(private readonly floor:Floor,private readonly pools:Pools,private readonly pack:Pack,private readonly wild:Species[],private readonly seen:Map<string,Seen>=new Map()){
+ private taken=new Set<number|undefined>();private met:number[]=[];private noises:Noise[]=[];
+ constructor(private readonly floor:Floor,private readonly pools:Pools,private readonly pack:Pack,private wild:Species[],private readonly seen:Map<string,Seen>=new Map()){
   this.ground=floor.rooms.flatMap(room=>Array.from({length:room.w*room.h},(_,n)=>({x:room.x+n%room.w,y:room.y+Math.floor(n/room.w)})));
  }
  sync(team:Teammate[]){
@@ -54,7 +56,7 @@ export class Crew {
    this.seen.set(agent.id,{started:agent.started,errors:shown});
    if(!body){
     if(scene.place==='base')continue;
-    body=this.arrive(agent.id,scene,species);this.bodies.set(agent.id,body);
+    body=this.arrive(agent.id,scene,species);this.bodies.set(agent.id,body);this.sound(body,{cue:'down'});
    }
    if(body.species!==species)this.become(body,species);
    body.scene=scene;body.parent=agent.parent;body.leaving=scene.place==='base';body.toolOpen=agent.activity!=='working';
@@ -87,8 +89,15 @@ export class Crew {
    }
   }
  }
+ populate(wild:Species[]){
+  this.wild=wild;
+  for(const body of this.bodies.values())if(body.foe&&!body.foe.species)body.foe.species=this.newcomer();
+ }
+ heard(){const {noises}=this;this.noises=[];return noises;}
+ private sound(body:Body,noise:Omit<Noise,'by'>){this.noises.push({by:body.id,...noise});}
  step(delta:number){for(const body of [...this.bodies.values()])this.advance(body,delta);}
  settle(still=false){
+  this.noises=[];
   const bodies=[...this.bodies.values()],led=bodies.filter(body=>this.leaderOf(body));
   for(const body of [...bodies.filter(body=>!led.includes(body)),...led]){
    if(body.leaving){this.bodies.delete(body.id);continue;}
@@ -100,7 +109,7 @@ export class Crew {
   }
  }
  private arrive(id:string,scene:Scene,species:Species):Body{
-  const body:Body={id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,trap:false,errors:0,opacity:1,lift:0,exit:'stairs',ending:0,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
+  const body:Body={sounded:new Set(),id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,trap:false,errors:0,opacity:1,lift:0,exit:'stairs',ending:0,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
   this.become(body,species);return body;
  }
  private become(body:Body,species:Species){
@@ -203,7 +212,7 @@ export class Crew {
   if(!halted&&(body.next||body.route.length)){this.walk(body,delta);this.place(body);return;}
   body.walking=false;
   if(body.lingering&&(body.lingering.left-=delta)<=0)body.lingering=undefined;
-  if(body.doing==='leave'){this.bodies.delete(body.id);return;}
+  if(body.doing==='leave'){this.sound(body,{cue:'up'});this.bodies.delete(body.id);return;}
   if(body.span){this.fight(body,delta);return;}
   if(body.doing==='wait'){body.direction=TOWARDS_VIEWER;this.show(body,'Idle',delta);return;}
   if(body.doing==='follow'){this.show(body,'Idle',delta);return;}
@@ -217,6 +226,7 @@ export class Crew {
  }
  private end(body:Body,delta:number){
   const fainting=body.exit==='faint',length=fainting?faintLength(body.species):WARP_TIME;
+  if(!body.ending)this.sound(body,{cue:fainting?'faint':'warp'});
   body.ending+=delta;body.walking=false;
   if(body.ending>=length){this.bodies.delete(body.id);return;}
   body.opacity=fainting?Math.min(1,(length-body.ending)/FADE):1-body.ending/length;body.lift=fainting?0:RISE*body.ending/length;
@@ -230,7 +240,7 @@ export class Crew {
    if(body.errors<=(this.seen.get(body.id)?.errors??body.errors)||body.striking!==undefined)return false;
    body.opacity=1;body.lift=0;
    if(body.next){const {route}=body;body.route=[];this.walk(body,delta);body.route=route;this.place(body);return true;}
-   this.acknowledge(body);body.trapped=0;body.play=undefined;body.walking=false;body.trap=!body.overPool;
+   this.acknowledge(body);this.sound(body,{cue:'trap'});body.trapped=0;body.play=undefined;body.walking=false;body.trap=!body.overPool;
   }else body.trapped+=delta;
   if(body.trapped>=TRAP_TIME){body.trapped=undefined;body.trap=false;return false;}
   this.show(body,body.species.animations.Hurt?'Hurt':'Idle',delta);return true;
@@ -250,15 +260,18 @@ export class Crew {
  private newcomer():Species|undefined{
   const allowed=(list:Species[]|undefined)=>(list??[]).filter(species=>!this.taken.has(species.dex));
   const own=allowed(this.wild),choices=own.length?own:allowed(this.pack.wild);
-  return choices.length?choices[this.arrivals++%choices.length]:undefined;
+  const unseen=Math.floor(choices.length*UNSEEN),recent=this.met.slice(this.met.length-unseen),fresh=choices.filter(species=>!recent.includes(species.dex!));
+  const species=fresh[Math.floor(Math.random()*fresh.length)];
+  if(species)this.met=[...this.met,species.dex!].slice(-choices.length);
+  return species;
  }
  private fight(body:Body,delta:number){
   body.direction=TOWARDS_FOE;this.ageFoe(body,delta);
   if(body.striking!==undefined)body.striking+=delta;
-  else if(body.foe?.state==='idle'&&body.foe.elapsed>=FOE_READY){body.striking=0;body.landed=false;body.stance=!body.toolOpen&&body.lingering?body.lingering.stance:body.scene.stance;}
+  else if(body.foe?.state==='idle'&&body.foe.elapsed>=FOE_READY){body.striking=0;body.sounded=new Set();body.landed=false;body.stance=!body.toolOpen&&body.lingering?body.lingering.stance:body.scene.stance;}
   if(body.striking===undefined){body.play=undefined;this.show(body,'Idle',delta);return;}
   const {hurt,length}=this.strike(body,body.striking,delta);
-  if(hurt&&!body.landed&&body.foe){body.landed=true;body.hits++;body.foe.state='hurt';body.foe.elapsed=0;}
+  if(hurt&&!body.landed&&body.foe){body.landed=true;body.hits++;this.sound(body,{cue:'hit'});body.foe.state='hurt';body.foe.elapsed=0;}
   if(body.striking>=length){body.striking=undefined;body.play=undefined;body.turn++;}
  }
  private strike(body:Body,elapsed:number,delta:number){
@@ -269,6 +282,10 @@ export class Crew {
   }
   const move=body.doing==='browse'?body.moves.ranged!:nextMove(body.moves,body.stance,body.turn),play=playMove(body.species,move,this.pack.moves!,body.stance,elapsed);
   body.play={...play,move};
+  const {sounded}=body;
+  if(!sounded.size)this.sound(body,{move:move.name.toUpperCase().replaceAll(' ','_')});
+  sounded.add('move');
+  for(const {id,at} of play.effects)if(!sounded.has(at)){sounded.add(at);this.sound(body,{effect:id});}
   if(play.acting){body.action=play.body;body.actionTime=play.bodyElapsed;}else this.show(body,'Idle',delta);
   return play;
  }
@@ -280,7 +297,7 @@ export class Crew {
    return;
   }
   foe.elapsed+=delta;
-  if(foe.state==='hurt'&&foe.elapsed>=HURT){foe.state=body.hits>=HITS_TO_FAINT?'fainting':'idle';foe.elapsed=0;}
+  if(foe.state==='hurt'&&foe.elapsed>=HURT){foe.state=body.hits>=HITS_TO_FAINT?'fainting':'idle';foe.elapsed=0;if(foe.state==='fainting')this.sound(body,{cue:'foeFaint'});}
   else if(foe.state==='fainting'&&foe.elapsed>=faintLength(foe.species)){body.foe=undefined;body.gone=0;body.hits=0;}
  }
 }

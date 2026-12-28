@@ -26,13 +26,17 @@ export const dungeonData=():DungeonData=>({
 function pngHeader(width:number,height:number){
  const bytes=Buffer.alloc(33);Buffer.from('89504e470d0a1a0a','hex').copy(bytes);bytes.writeUInt32BE(13,8);bytes.write('IHDR',12);bytes.writeUInt32BE(width,16);bytes.writeUInt32BE(height,20);return bytes;
 }
+export function wildSpecies(dex:number):Species{
+ const animation={file:'mon.png',w:16,h:16,rows:1,durations:[6],anchors:[[[8,8]]],hit:0};
+ return {id:'wild-'+String(dex).padStart(4,'0'),name:'Wild',dex,portrait:'mon.png',artists:[],portraitCredits:[],animations:{Idle:{...animation},Walk:animation,Attack:animation,Sleep:animation}};
+}
 export async function writePack(root:string,moves?:unknown,dungeons?:unknown,damageWild:(wild:Species[])=>void=()=>{}){
  const save=async(file:string,data:Buffer|string)=>{await mkdir(dirname(join(root,file)),{recursive:true});await writeFile(join(root,file),data);};
  const animation={file:'mon.png',w:16,h:16,rows:1,durations:[6],anchors:[[[8,8]]],hit:0},size=terrainSizes.forest;
  await save('mon.png',pngHeader(16,16));await save('map.png',pngHeader(size.width,size.height));await save('PixelifySans.woff2','');
  for(const id of [21,137,317])await save('moves/'+id+'.png',pngHeader(20,20));
  if(moves!==undefined)await save('moves/moves.json',typeof moves==='string'?moves:JSON.stringify(moves));
- const wild=[16,191].map(dex=>({id:'wild-'+String(dex).padStart(4,'0'),name:'Wild',dex,portrait:'mon.png',artists:[],portraitCredits:[],animations:{Idle:{...animation},Walk:animation,Attack:animation,Sleep:animation}}));
+ const wild=[16,191].map(wildSpecies);
  damageWild(wild);
  for(const id of [14,46])await save('dungeons/'+id+'.png',pngHeader(768,24));
  await save('dungeons/stairs.png',pngHeader(24,24));

@@ -6,7 +6,7 @@ export interface Dungeon {id:string;name:string;tileset:string;pools:Pools;wild:
 export interface Tileset {file:string;columns:number;still:number;live:number;frames:number;frameMs:number;lookup:number[]}
 export interface DungeonData {version:1;revision:string;credit:string;dungeons:Dungeon[];tilesets:Record<string,Tileset>;stairs:string;trap?:string;movement:Record<string,Crossing>;levitates:number[]}
 export const LOOKUP=2304;
-const MAX_DUNGEONS=32,MAX_CHUNKS=250,MAX_FRAMES=32,MAX_WILD=16,LAST_DEX=1025;
+const MAX_DUNGEONS=32,MAX_CHUNKS=250,MAX_FRAMES=32,MAX_WILD=512,LAST_DEX=1025;
 const POOLS=['water','lava','sky'],CROSSINGS=['walk','swim','lava','float'];
 const ACROSS:Record<Crossing,Pools[]>={walk:[],swim:['water'],lava:['lava'],float:['water','lava','sky']};
 const within=(value:unknown,low:number,high:number)=>Number.isInteger(value)&&(value as number)>=low&&(value as number)<=high;

@@ -1,9 +1,10 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import {startPreview} from './preview-server.mjs';
 await mkdir('artifacts',{recursive:true});
 const preview=await startPreview({dungeons:true}),browser=await chromium.launch({headless:true}),errors=[];
+const AT_ONCE=8;
 const floor=(dungeon,seed,size='small')=>({dungeon,floor:1,seed,size});
 const agent=(id,activity,extra={})=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{},started:0,finished:0,errors:0,erred:false,...extra});
 const open=async({width=1000,height=800,presentation='full',prepare=async()=>{}}={})=>{
@@ -19,6 +20,19 @@ const until=(page,check,argument,timeout=15000)=>page.waitForFunction(check,argu
 const data=page=>page.evaluate(()=>{const d=document.querySelector('canvas').dataset;return {...d,members:JSON.parse(d.dungeon||'[]'),edges:JSON.parse(d.markers||'[]')};});
 const picture=(page,name)=>page.screenshot({path:'artifacts/dungeon-'+name+'.png'});
 const mons={assignments:{a:'charmander',b:'squirtle',c:'eevee'}};
+const sounds=JSON.parse(await readFile('assets/local/sound/sounds.json','utf8'));
+const listen=page=>page.addInitScript(()=>{
+ const connect=AudioNode.prototype.connect,taps=[];
+ AudioNode.prototype.connect=function(target,...rest){
+  if(target===this.context.destination){const tap=this.context.createAnalyser();taps.push(tap);connect.call(this,tap);}
+  return connect.call(this,target,...rest);
+ };
+ window.level=()=>Math.max(0,...taps.map(tap=>{const wave=new Float32Array(tap.fftSize);tap.getFloatTimeDomainData(wave);return tap.context.state==='running'?Math.max(...wave.map(Math.abs)):0;}));
+});
+const audible=page=>until(page,()=>window.level()>.004),silent=async page=>{await until(page,()=>window.level()<.0005);await page.waitForTimeout(300);assert.ok(await page.evaluate(()=>window.level()<.0005),'stays silent');};
+const asked=page=>page.evaluate(()=>window.sent.filter(m=>m.type==='sounds').length);
+const deliver=async(page,reply={data:sounds})=>{await until(page,()=>window.sent.some(m=>m.type==='sounds'));await page.evaluate(m=>window.postMessage(m,'*'),{type:'sounds',...reply});};
+const songIs=(page,number)=>until(page,song=>document.querySelector('canvas').dataset.song===song,String(number));
 const scenarios={
  async 'a prompt leads into the dungeon and back'(){
   const page=await open(),woods=floor('tinywoods',5);
@@ -86,6 +100,16 @@ const scenarios={
    if(quiet)assert.ok((await page.evaluate(()=>window.titles)).every(title=>!title));await page.close();
   }));
  },
+ async 'the host sends each floor its own wild Pokémon'(){
+  const page=await open(),deep=floor('stormysea',4);
+  const chosen=await page.evaluate(()=>window.PMD_BOOT.pack.wild.filter(s=>s.dex>400).slice(0,3));assert.equal(chosen.length,3);
+  await show(page,[agent('a','editing')],deep,mons);await until(page,()=>window.sent.some(m=>m.type==='wild'&&m.dungeon==='stormysea'&&m.seed===4));
+  await page.evaluate(species=>window.postMessage({type:'wild',dungeon:'stormysea',seed:4,species},'*'),chosen);await page.waitForTimeout(100);
+  const already=(await data(page)).members[0].foe;await page.evaluate(()=>{window.seen=[];});
+  const met=()=>page.evaluate(first=>[...new Set(window.seen.flatMap(s=>s.members.map(m=>m.foe)).filter(foe=>foe&&foe!==first))].sort(),already);
+  await until(page,first=>new Set(window.seen.flatMap(s=>s.members.map(m=>m.foe)).filter(foe=>foe&&foe!==first)).size===3,already,40000);
+  assert.deepEqual(await met(),chosen.map(s=>s.id).sort());await page.close();
+ },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
   await show(page,[agent('swimmer','working')],floor('tinywoods',2),swimmer);
@@ -99,7 +123,7 @@ const scenarios={
  async 'Quiet keeps everyone still'(){
   const page=await open();const team=[agent('a','editing'),agent('b','working'),agent('c','reading',{attention:'input'})];
   await show(page,team,floor('mtblaze',3),{...mons,quiet:true});await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.dungeon||'[]').length===3);
-  await page.waitForTimeout(700);const still=async()=>[(await data(page)).dungeon,await page.locator('canvas').evaluate(c=>c.toDataURL())];
+  await page.waitForLoadState('networkidle');await page.waitForTimeout(100);const still=async()=>[(await data(page)).dungeon,await page.locator('canvas').evaluate(c=>c.toDataURL())];
   const before=await still();await page.waitForTimeout(500);assert.deepEqual(await still(),before);
   await show(page,team,floor('mtblaze',3),{...mons,quiet:true});await page.waitForTimeout(200);assert.deepEqual(await still(),before);
   await picture(page,'lava');await page.close();
@@ -190,16 +214,45 @@ const scenarios={
   await until(page,()=>window.seen.length>240);const {drawMs,members}=await data(page);assert.equal(members.length,11);
   console.log('Eight agents and three helpers: '+drawMs+' ms per frame');assert.ok(Number(drawMs)<4);await picture(page,'eight');await page.close();
  },
+ async 'music follows the place and stops for Quiet or another view'(){
+  const page=await open({prepare:listen}),woods=floor('tinywoods',5),sound={music:true,effects:false,volume:50,speaking:'full'};
+  await show(page,[agent('a','idle')],undefined,{...mons,sound:{...sound,music:false}});await page.waitForTimeout(200);assert.equal(await asked(page),0,'silent by default');
+  await page.locator('#sound').click();await page.getByLabel('Music').check();
+  assert.deepEqual(await page.evaluate(()=>window.sent.filter(m=>m.type==='sound').at(-1)),{type:'sound',music:true,effects:false,volume:50});
+  await deliver(page);await audible(page);await songIs(page,sounds.places.forest??sounds.base);await picture(page,'sound');
+  await show(page,[agent('a','working')],woods,{...mons,sound});await songIs(page,sounds.dungeons.tinywoods);await audible(page);
+  await show(page,[agent('a','working')],woods,{...mons,sound,quiet:true});await silent(page);assert.match(await page.locator('#sound-state').innerText(),/Quiet/);
+  await show(page,[agent('a','working')],woods,{...mons,sound});await audible(page);
+  await show(page,[agent('a','working')],woods,{...mons,sound:{...sound,speaking:'desktop'}});await silent(page);assert.match(await page.locator('#sound-state').innerText(),/desktop widget/);
+  await show(page,[agent('a','working')],woods,{...mons,sound:{...sound,volume:0}});await silent(page);
+  await show(page,[agent('a','working')],woods,{...mons,sound:{...sound,music:false}});await silent(page);assert.equal(await asked(page),1,'asked once');await page.close();
+ },
+ async 'moves are heard and so is an agent that starts to need you'(){
+  const page=await open({prepare:listen}),woods=floor('tinywoods',5),sound={music:false,effects:true,volume:100,speaking:'full'};
+  await page.locator('#quiet').click();await page.locator('#quiet').click();
+  await show(page,[agent('a','idle',{attention:'input'})],undefined,{...mons,sound});await deliver(page);await silent(page);
+  await show(page,[agent('a','idle')],undefined,{...mons,sound});await show(page,[agent('a','idle',{attention:'approval'})],undefined,{...mons,sound});await audible(page);await silent(page);
+  await show(page,[agent('a','editing')],woods,{...mons,sound});await until(page,()=>document.querySelector('canvas').dataset.place==='dungeon'&&window.seen.at(-1).members.some(m=>m.move));await audible(page);await page.close();
+ },
+ async 'the widget says why it is silent'(){
+  const page=await open({width:270,height:440,presentation:'widget',prepare:listen}),sound={music:true,effects:true,volume:50,speaking:'widget'};
+  await show(page,[agent('a','idle')],undefined,{...mons,sound});await deliver(page,{error:'This asset pack has no sound.'});
+  await page.locator('#widget-sound').click();assert.match(await page.locator('#sound-state').innerText(),/no sound/);await picture(page,'sound-widget');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await show(page,[agent('a','idle')],undefined,{...mons,sound:{...sound,speaking:undefined}});assert.match(await page.locator('#sound-state').innerText(),/Another VS Code window/);await page.close();
+ },
  async 'the demo has its own expedition'(){
   const page=await open();await page.getByRole('button',{name:'Try demo'}).click();await until(page,()=>window.seen.at(-1)?.members.length===3);
-  await page.getByRole('button',{name:'Credits',exact:true}).first().click();await page.getByText(/original dungeon tilesets/).waitFor();await page.getByText('Wild Pokémon',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Credits',exact:true}).first().click();await page.getByText(/original dungeon tilesets/).waitFor();await page.getByText('Wild Pokémon met',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Exit demo'}).click();await until(page,()=>document.querySelector('canvas').dataset.place==='base');await page.close();
  }
 };
 try{
  const only=process.argv[2],wanted=Object.entries(scenarios).filter(([name])=>!only||name.includes(only)),timed=wanted.filter(([name])=>name.includes(' ms'));
  const attempt=async([name,run])=>{try{await run();console.log('✔ '+name);}catch(error){throw Error(name+': '+error.message);}};
- const results=[...await Promise.allSettled(wanted.filter(scenario=>!timed.includes(scenario)).map(attempt)),...await Promise.allSettled(timed.map(attempt))];
+ const waiting=wanted.filter(scenario=>!timed.includes(scenario)),results=[];
+ const work=async()=>{for(let next;next=waiting.shift();)results.push(...await Promise.allSettled([attempt(next)]));};
+ await Promise.all(Array.from({length:AT_ONCE},work));results.push(...await Promise.allSettled(timed.map(attempt)));
  const failed=results.filter(r=>r.status==='rejected');for(const {reason} of failed)console.error('✖ '+reason.message);
  assert.deepEqual(errors,[]);assert.equal(failed.length,0,failed.length+' scenarios failed');
  console.log('Dungeon scenes, terrain, fallbacks and frame time passed.');

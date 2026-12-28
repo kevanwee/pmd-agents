@@ -540,3 +540,58 @@ Validated on 28 December 2026: `npm run check` (228 tests), the Python importer 
 and `test:package` all exit 0. The packaged VSIX has 16 files and no artwork or game data. The
 pictures in `docs/screenshots` show simulated sessions. The owner's installed pack does not have
 the trap picture yet; without it, a Pokémon is hurt but no trap is drawn.
+
+## Wild Pokémon for every dungeon (28 December 2026)
+
+Each dungeon had four wild Pokémon that came round in a fixed order. Now 931 species live in the
+ten dungeons, 68 to 165 in each:
+
+- A dungeon also takes in the Pokémon of related Red Rescue Team dungeons. Mt. Blaze has those of
+  Mt. Blaze Peak, Fiery Field and Magma Cavern.
+- A species that none of those lists, including everything after generation 3, goes where its types
+  fit best. `assets/dungeons.json` holds the weights. Its first type counts a little more than its
+  second, and a tie places it in both. This is a choice made here, not data from a game.
+- Legendary and mythical Pokémon do not appear.
+- Each floor draws 32 of the residents from its seed, so every view and window shows the same
+  ones. The next opponent is a random one of those that have not appeared lately.
+- 57 species have no finished sprites or portrait in SpriteCollab and are skipped by name. The
+  importer picks them up when the pinned revision moves on.
+- A species' data is a file of its own in the pack's `wild` folder. The host reads only the 32 a
+  floor needs, so loading does not slow down with the number of species. Importing moves
+  wild Pokémon out of the manifests of older packs.
+- 0.7.2 and earlier cannot read dungeon data with this many residents. Upgrade the extension
+  before the pack.
+
+## Music and sound effects (28 December 2026)
+
+See [the design](superpowers/specs/2026-12-28-music-and-sound-design.md).
+
+- `npm run import:sound` reads the game's own sequences and samples into the pack (1.5 MB).
+  `src/m4a.ts` plays them live, so there are no audio files to convert.
+- Each dungeon has its Red Rescue Team song and each Friend Area its own. Explorers of Sky areas play the
+  rescue team base theme, because their music is not in the source.
+- Moves, hits, faints, traps, warps and stairs use the game's effects. The followed agent is loudest,
+  others on screen are quieter and those off screen are silent. A cue plays when an agent starts to
+  need you, and never when a turn finishes.
+- Music and sound effects are separate switches with one volume, all user settings, and both start off.
+- One view plays at a time: the full guild, then the desktop widget, then the Explorer widget, in
+  the VS Code window used last. Quiet silences it. The Sound panel says which view is playing.
+- The cues were chosen from the names and calls in the game's source and have not been compared by ear with a console.
+
+Validated on 28 December 2026: `npm run check`, the Python importer tests, `test:browser`,
+`test:training`, `test:widget`, `test:dungeon`, `test:native` and `test:extension` exit 0. The browser
+scenarios measure the real audio output for music, moves, the attention cue, Quiet and another view.
+All 380 songs and effects render without an error.
+
+## README, recordings, clip and site (28 December 2026)
+
+- The former README is the [technical guide](TECHNICAL.md). The new README is for people who want to
+  use the extension.
+- `npm run record` stages simulated sessions on a stepped clock and records the real guild, so the same
+  run looks the same each time. It produces the two README animations and the site's clips.
+- `docs/index.html` with `docs/site` is a static page for GitHub Pages, served from `docs`. It loads
+  nothing from other hosts. Each section is a floor with a recorded scene; Quiet and reduced motion stop them.
+- `docs/site/tour.mp4` is a ten-second clip made from the same recordings. Its music is a Happy Beats
+  track from ende.app, not the game's.
+- The page was checked in Edge at 1440 × 900, 1280 × 600 and 390 × 844. It is published at
+  https://kevanwee.github.io/pmd-agents/ with 1.0.0.

@@ -93,12 +93,28 @@ lists in `data/dungeon/<name>/pokemon_found.json` and movement types in
 `data/monster/monster_data.json`. The importer composes each tileset into one sheet of
 24 × 24 tiles, with animated tiles sampled from the native palette loops. Levitate data for
 newer Pokémon comes from `pokemon_abilities.csv` in the pinned PokeAPI data (BSD-3-Clause).
-Wild Pokémon sprites come from the pinned SpriteCollab revision, with their credit records,
-and are named in the in-guild Credits view.
+Pokémon that no chosen dungeon lists are placed by type, using `pokemon_species.csv`,
+`pokemon_types.csv` and `types.csv` from the same PokeAPI data.
+Wild Pokémon sprites come from the pinned SpriteCollab revision. Each species has a file in the
+pack's `wild` folder with its artists, source URLs and SHA-256 values. The in-guild Credits view
+names those met since the window opened.
 
 Floor layouts are original code, not game maps. All imported files are
 `local-reference-only`, carry a source URL and SHA-256 in the pack manifest, and stay out of
 Git and the VSIX. The repository holds only dungeon names, tileset numbers and pool types.
+
+## Music and sound effects, 1.0.0
+
+Sequences, voice tables and samples come from the same pinned pret/pmd-red revision (`sound/`),
+and the effect and move numbers from its move and effect tables. The game credits Arata Iiyoshi
+and Atsuhiro Ishizuna for music, Misaki Okibe for sound effects and Kojiro Nakashima as sound director.
+The music belongs to its owners. The importer writes them to the pack's `sound` folder with source URLs and SHA-256 values.
+`src/m4a.ts` is an original synthesiser that plays those sequences; no recording is
+made or shipped. All of it is `local-reference-only` and stays out of Git and the VSIX. The
+repository holds only which song belongs to which dungeon and the numbers of eight cues. Public
+videos and pages of this project do not use the game's music. `docs/site/tour.mp4` uses an excerpt of
+[Happy Beats & Business Moves Vol. 10](https://ende.app/en) by Sascha Ende, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Windows companion dependency
 

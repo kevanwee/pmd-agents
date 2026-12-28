@@ -17,6 +17,7 @@ import {Director,candidateOf,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
 import {renderCards} from './cards';
 import {PokemonPc} from './pc';
+import {SoundPanel} from './soundPanel';
 declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
@@ -43,13 +44,13 @@ let hookSetup:{id:string;provider:string;remove?:boolean;file:string;preview:str
 let hookResult:{provider?:string;remove?:boolean;error?:string}|undefined,reviewOpen=false;
 let tab:'team'|'activity'|'connections'|'credits'='team';
 const app=document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML=`<header><div class="brand"><span class="guild-mark" aria-hidden="true">✦</span><div><span class="eyebrow">EXPLORATION GUILD</span><h1>PMD Agents</h1></div></div><div class="header-actions"><span id="mode" class="mode">Current window</span><button id="quiet" aria-pressed="false" title="Pause world animations">Quiet</button><button id="demo">Try demo</button></div></header>
+app.innerHTML=`<header><div class="brand"><span class="guild-mark" aria-hidden="true">✦</span><div><span class="eyebrow">EXPLORATION GUILD</span><h1>PMD Agents</h1></div></div><div class="header-actions"><span id="mode" class="mode">Current window</span><button id="sound" aria-expanded="false">Sound</button><button id="quiet" aria-pressed="false" title="Pause world animations and sound">Quiet</button><button id="demo">Try demo</button></div></header>
 <main><section class="world-panel" aria-label="Guild world"><div class="scene-heading"><div><span class="eyebrow">FRIEND AREA 01</span><h2>Thunder Meadow</h2></div><div class="scene-controls"><select id="scene" aria-label="Friend area"></select><button id="auto" aria-pressed="true" hidden title="Let the camera choose: whoever needs you, then whoever acted last">Auto</button><button id="zoom">Zoom in</button><button id="paths" aria-pressed="false">Walkable area</button></div></div><div class="canvas-wrap"><canvas aria-label="Pokémon guild. Use the team list to select a session."></canvas><div id="place" class="place-label" hidden></div><div id="empty" class="empty"></div><div class="world-tools"><span id="population"></span><button id="area" hidden>Next clearing</button></div></div><section id="second-screen" class="second-screen" aria-label="Active agents" hidden></section><section id="details" class="dialogue" aria-label="Selected session"></section></section><aside><nav aria-label="Guild information"><button data-tab="team" aria-pressed="true">Team</button><button data-tab="activity">Activity</button><button data-tab="connections">Connections</button><button data-tab="credits">Credits</button></nav><div id="sidebar"></div></aside></main><footer><span>Unofficial, non-commercial fan project</span><button id="credits">Credits & sources</button><span id="live-status" role="status" aria-live="polite"></span></footer>`;
 const canvas=app.querySelector('canvas')!;
 const compact=boot.presentation==='widget'||boot.presentation==='desktop';
 if(compact){
  document.body.classList.add('compact');
- app.insertAdjacentHTML('afterbegin','<div class="widget-toolbar"><button id="widget-open" title="Open the full guild">Open guild</button><button id="widget-quiet" aria-pressed="false">Quiet</button>'+(boot.presentation==='widget'?'<button id="widget-desktop" title="Show desktop widget">Pop out</button>':'')+'</div>');
+ app.insertAdjacentHTML('afterbegin','<div class="widget-toolbar"><button id="widget-open" title="Open the full guild">Open guild</button><button id="widget-sound" aria-expanded="false">Sound</button><button id="widget-quiet" aria-pressed="false">Quiet</button>'+(boot.presentation==='widget'?'<button id="widget-desktop" title="Show desktop widget">Pop out</button>':'')+'</div>');
  app.querySelector('#widget-open')!.addEventListener('click',()=>send({type:'openGuild'}));
  app.querySelector('#widget-desktop')?.addEventListener('click',()=>send({type:'desktop'}));
  app.querySelector('#widget-quiet')!.addEventListener('click',()=>app.querySelector<HTMLButtonElement>('#quiet')!.click());
@@ -58,6 +59,7 @@ const ctx=canvas.getContext('2d')!;
 const sidebar=app.querySelector<HTMLDivElement>('#sidebar')!;
 const details=app.querySelector<HTMLDivElement>('#details')!;
 const empty=app.querySelector<HTMLDivElement>('#empty')!;
+const sound=new SoundPanel(app,[...app.querySelectorAll<HTMLElement>('#sound,#widget-sound')],boot.presentation??'full',message=>send(message));
 const imageCache=new Map<string,HTMLImageElement>();
 const failedImages=new Set<string>(),brokenImages=new Set<string>();
 interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
@@ -90,11 +92,11 @@ const shown=()=>{const linked=new Set(demo?[]:Object.entries(links).filter(([id]
 const still=()=>quiet||reduced.matches;
 interface Delve {key:string;dungeon:Dungeon;state:ExpeditionState;floor:Floor;crew:Crew;time:number;painted?:Painted;sheet?:HTMLImageElement}
 interface Leaver {species:Species;p:Point;direction:number;left:number}
-const LEAVE_TIME=400,WAKE_TIME=1500,HURT_SPARKS=300,TITLE_TIME=900,TITLE_FADE=300,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
+const LEAVE_TIME=400,WAKE_TIME=1500,HURT_SPARKS=300,TITLE_TIME=900,TITLE_FADE=300,NEARBY=.4,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
 const director=new Director();
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
 const seen=new Map<string,Seen>();
-let insiders=new Set<string>(),titleLeft=0;
+let insiders=new Set<string>(),titleLeft=0,waiting=new Map<string,boolean>();
 let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=new Map<string,Leaver>(),markers:Marker[]=[],drawTimes:number[]=[];
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
@@ -105,15 +107,20 @@ function visit(id:string){
  if(placement.slots.has(id))area=placement.page(id);
  render();
 }
+const met=new Map<string,Species>(pack?.wild?.map(sp=>[sp.id,sp]));
+function meet(wild:Species[]){
+ for(const sp of wild){met.set(sp.id,sp);for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);}
+}
 function explore(){
  if(!pack?.dungeons)return;
  const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent),helpers:helpersOf(agent,agents)}]:[];});
  const state=demo?demoExpedition.update(shown().map(a=>({...a,helpers:helpersOf(a,agents)})),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
  const entering=!!state&&!!dungeon&&delve?.key!==key,settled=firstDisplay||!!delve?.crew.members.size;
  if(entering){
-  if(delve&&place==='dungeon'&&!still())titleLeft=TITLE_TIME+TITLE_FADE;
+  if(delve&&place==='dungeon'&&!still()){titleLeft=TITLE_TIME+TITLE_FADE;sound.cue('down');}
   const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
-  for(const sp of wild)for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);
+  meet(wild);
+  send({type:'wild',dungeon:dungeon.id,seed:state.seed});
   delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild,seen),time:0};camera=undefined;
  }
  delve?.crew.sync(team);
@@ -168,9 +175,19 @@ function ensureActors(){
  }
  insiders=new Set(delve?.crew.members.keys());
 }
+function callOut(){
+ const now=new Map(shown().map(a=>[a.id,a.attention==='approval'||a.attention==='input']));
+ if([...now].some(([id,needsYou])=>needsYou&&waiting.get(id)===false))sound.cue('attention');
+ waiting=now;
+}
+function listen(){
+ for(const {by,...noise} of delve?.crew.heard()??[])sound.hear(noise,by===following?1:place==='dungeon'&&!markers.some(marker=>marker.id===by)?NEARBY:0);
+ sound.mute(quiet,visible&&!document.hidden);sound.scene(scene()?.id??'',place==='dungeon'?delve?.dungeon.id:undefined);
+ canvas.dataset.song=String(sound.song??'');
+}
 function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus terminal':'Open '+label(a)+' panel';}
 function render() {
- explore();ensureActors();follow();
+ explore();ensureActors();follow();callOut();
  // Keep a native select open while asynchronous activity arrives.
  if(document.activeElement instanceof HTMLSelectElement&&app.contains(document.activeElement)){showCards();return;}
  const focusKey=(document.activeElement as HTMLElement)?.dataset?.focusKey;
@@ -321,7 +338,8 @@ function render() {
   sidebar.append(node('p','Scenery uses native Red Rescue Team palette frames and timings. Map geometry is authored for this project, not extracted game collision data.','muted'),node('p','Pixelify Sans Project Authors · SIL OFL. Substitute: SpriteCollab source credits above. Move particles: original decorative effects.','muted'));
   if(pack?.moves)sidebar.append(node('h3','Moves'),node('p',pack.moves.credit,'muted'));
   if(pack?.dungeons)sidebar.append(node('h3','Dungeons'),node('p',pack.dungeons.credit,'muted'),node('p','Levitate data for newer Pokémon comes from PokeAPI (BSD-3-Clause). Floor layouts are original.','muted'));
-  if(pack?.wild?.length){sidebar.append(node('h3','Wild Pokémon'));for(const s of pack.wild)sidebar.append(node('p',s.name+': '+[...new Set([...s.artists,...s.portraitCredits])].join(' · '),'credit-text'));}
+  sidebar.append(node('h3','Music and sound effects'),node('p',sound.credit??'Red Rescue Team music and sound effects play from the original sequences in your local pack, once you switch them on.','muted'));
+  if(met.size){sidebar.append(node('h3','Wild Pokémon met'),node('p','Every other wild Pokémon in the pack has its credits in the pack’s wild and sources folders.','muted'));for(const s of met.values())sidebar.append(node('p',s.name+': '+[...new Set([...s.artists,...s.portraitCredits])].join(' · '),'credit-text'));}
   sidebar.append(node('h3','Storage system'),node('p','Box icons come from the Smogon / Pokémon Showdown sprite repository (pinned): Gen 6/7 menu sprites, with Generation VIII and IX icons drawn by the Smogon community in the same style. Front and shiny sprites come from the PokeAPI sprites repository (pinned), whose later-generation fronts are the Smogon Sprite Project’s Gen 5-style sprites. All artwork depicts Nintendo, Creatures Inc. and GAME FREAK characters and is kept only in your local pack. Types come from PokeAPI data (BSD-3-Clause). The storage frames, wallpaper and menus are original CSS.','muted'));
  }
  const live=team.filter(a=>a.attention!=='none').length;
@@ -450,7 +468,7 @@ function draw(delta:number){
  const inside=delve?.crew.members.size;
  if(!still()&&!titleLeft)delve?.crew.step(delta);
  if(inside!==delve?.crew.members.size)showCards();
- ensureActors();follow();paint(delta);
+ ensureActors();follow();paint(delta);listen();
  canvas.dataset.place=place;canvas.dataset.following=following;
  if(!delta)return;
  drawTimes=[...drawTimes,performance.now()-started].slice(-FRAMES_TIMED);
@@ -593,7 +611,9 @@ window.addEventListener('message',event=>{
  const m=event.data;
  if(m.type==='hookSetup'){hookSetup=m;hookResult=undefined;tab='connections';render();}
  if(m.type==='hookResult'){hookSetup=undefined;hookResult=m;tab='connections';render();}
- if(m.type==='snapshot'){const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;actors.clear();pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='sounds'){sound.receive(m);draw(0);}
+ if(m.type==='snapshot'){if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;actors.clear();pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='wild'&&delve?.dungeon.id===m.dungeon&&delve?.state.seed===m.seed&&m.species.length){meet(m.species);delve!.crew.populate(m.species);draw(0);}
  if(m.type==='visibility'){visible=m.visible;restart();}
  if(m.type==='dex')pc.setDex(m);
  if(m.type==='dexPortraits')pc.portraitsReady(m);
