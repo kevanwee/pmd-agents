@@ -1,6 +1,6 @@
 import struct, unittest
 from PIL import Image
-from rescue_dungeons import Archive, at4p, atlas, color_loops, commonest, indexed, levitating, movement_types
+from rescue_dungeons import Archive, at4p, atlas, color_loops, commonest, indexed, levitating, movement_types, picture
 
 def stream(control, body):
     data=bytes([control])+body
@@ -32,6 +32,11 @@ class DungeonTests(unittest.TestCase):
         self.assertEqual((meta['still'],meta['live'],meta['frames'],meta['frameMs']),(2,1,2,100))
         self.assertEqual(meta['lookup'][:4],[1,2,0,0]);self.assertEqual(len(meta['lookup']),2304)
         self.assertEqual([image.getpixel((cell*24,0)) for cell in range(4)],[(49,49,49),(49,49,49),(9,9,9),(200,0,0)])
+    def test_picture_reads_nine_tiles_of_the_numbered_picture(self):
+        blank=['0']*(32*9*19+4);third=['0x21']*32
+        text='\n'.join(['trappat:','.byte '+','.join(blank+['0']*64+third+['0']*(32*6)),'gUnknown_84F4520:','.byte 0,0,0,0,10,11,12,0,20,21,22,0'])
+        image=picture(text,19)
+        self.assertEqual([image.size,image.getpixel((16,0)),image.getpixel((17,7)),image.getpixel((0,0))],[(24,24),(10,11,12,255),(20,21,22,255),(0,0,0,0)])
     def test_loops_of_different_speeds_share_the_shortest_step(self):
         loops=list(STILL);loops[0]=(4,6,[(n,0,0) for n in range(4)]);loops[1]=(2,12,[(0,n,0) for n in range(2)])
         self.assertEqual(color_loops(loops),(6,4))

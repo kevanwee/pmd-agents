@@ -38,7 +38,7 @@ const broken:[string,(d:any)=>void][]=[
  ['a repeated dungeon',d=>{d.dungeons[1].id=d.dungeons[0].id;}],
  ['no dungeons',d=>{d.dungeons=[];}],
  ['an unknown movement',d=>{d.movement['0001']='burrow';}],
- ['stairs outside their folder',d=>{d.stairs='map.png';}],
+ ['stairs outside their folder',d=>{d.stairs='map.png';}],['a trap outside its folder',d=>{d.trap='map.png';}],
  ['another version',d=>{d.version=2;}]
 ];
 for(const [name,damage] of broken)test('dungeon data with '+name+' is rejected',()=>{

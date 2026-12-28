@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Crew,sceneOf,FAR,FOE_DISTANCE,LINGER,type Member,type Seen} from '../src/crew';
+import {Crew,sceneOf,FAR,FOE_DISTANCE,LINGER,TRAP_TIME,type Member,type Seen} from '../src/crew';
 import {generateFloor,tileAt,TILE,GROUND,POOL,type Floor} from '../src/floor';
 import type {Activity,Agent} from '../src/core';
 import type {Pack,Species} from '../src/world';
@@ -101,6 +101,34 @@ test('a plan update stops the agent and it nods',()=>{
  const {crew}=start();crew.sync([entry('a','working')]);run(crew,3000);crew.sync([entry('a','planning')]);run(crew,500);
  const member=crew.members.get('a')!,at=key(member.tile);run(crew,4000,()=>assert.deepEqual([member.action,key(member.tile),member.direction,member.walking],['Nod',at,0,false]));
  crew.sync([entry('a','planning',charmander)]);run(crew,300);assert.equal(member.action,'Idle');
+});
+const traps=(crew:Crew,milliseconds:number)=>{
+ const member=crew.members.get('a')!,seen:{at:number;length:number}[]=[];let time=0,last=false;
+ run(crew,milliseconds,()=>{time+=50;if(member.trap){if(!last)seen.push({at:time,length:0});seen.at(-1)!.length+=50;assert.deepEqual([member.action,member.walking,member.play],['Hurt',false,undefined]);}last=member.trap;});
+ return seen;
+};
+test('a reported error sets off one trap, then the agent carries on',()=>{
+ const {crew}=start();crew.sync([entry('a','working')]);run(crew,2000);const member=crew.members.get('a')!;
+ crew.sync([entry('a','working',eevee,{errors:3})]);const [trap,...more]=traps(crew,8000);
+ assert.ok(trap.at<=500&&Math.abs(trap.length-TRAP_TIME)<=50,JSON.stringify(trap));assert.deepEqual(more,[],'errors that arrive together share it');
+ const at=key(member.tile);run(crew,6000);assert.notEqual(key(member.tile),at);
+ crew.sync([entry('a','working',eevee,{errors:4})]);assert.equal(traps(crew,8000).length,1,'the next error has its own');
+});
+test('a trap waits for the current move, and for you',()=>{
+ const {crew}=start();crew.sync([entry('a','running',charmander)]);crew.settle();const member=crew.members.get('a')!;run(crew,400);assert.ok(member.play);
+ crew.sync([entry('a','running',charmander,{errors:1})]);let moving=0;while(member.play&&moving<5000){assert.equal(member.trap,false);crew.step(50);moving+=50;}
+ assert.ok(moving>500);assert.equal(traps(crew,4000).length,1);
+ crew.sync([entry('a','running',charmander,{errors:2,attention:'approval'})]);assert.deepEqual(traps(crew,4000),[]);
+ crew.sync([entry('a','running',charmander,{errors:2})]);assert.equal(traps(crew,4000).length,1);
+});
+test('an error right before the turn ends is shown before the agent leaves',()=>{
+ const {crew}=start();crew.sync([entry('a','working')]);run(crew,3000);
+ crew.sync([entry('a','idle',eevee,{errors:1,outcome:'finished'})]);assert.equal(traps(crew,3000).length,1);run(crew,20000);assert.equal(crew.members.size,0);
+});
+test('old errors, a fresh start and Quiet set off no trap',()=>{
+ const {crew}=start();crew.sync([entry('a','working',eevee,{errors:9})]);assert.deepEqual(traps(crew,3000),[]);
+ crew.sync([entry('a','working',eevee,{errors:2})]);assert.deepEqual(traps(crew,3000),[]);
+ crew.sync([entry('a','working',eevee,{errors:3})]);crew.settle();assert.deepEqual(traps(crew,3000),[]);
 });
 test('a wild Pokémon faints after three hits and another arrives',()=>{
  const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();

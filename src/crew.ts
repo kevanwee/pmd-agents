@@ -9,11 +9,11 @@ export type Act='rest'|'explore'|'scout'|'battle'|'browse'|'plan'|'wait';
 export interface Scene {place:'base'|'dungeon';act:Act;stance:Stance;faded:boolean}
 export interface Foe {species?:Species;state:'idle'|'hurt'|'fainting';elapsed:number}
 export interface Seen {started:number;errors:number}
-export interface Member {id:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;foeDistance:number;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:Play&{move:Move};foe?:Foe}
+export interface Member {id:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;foeDistance:number;trap:boolean;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:Play&{move:Move};foe?:Foe}
 export interface Teammate {agent:Agent;species:Species;uncertain:boolean}
 interface Lingering {act:Act;stance:Stance;left:number}
-interface Body extends Member {toolOpen:boolean;lingering?:Lingering;span:number;species:Species;moves?:MoveSet;overPools:boolean;seed:number;doing?:Act|'leave';goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
-export const FOE_DISTANCE=29,FAR=77,LINGER=1600,FAINT_TIME=700;
+interface Body extends Member {toolOpen:boolean;lingering?:Lingering;trapPending:boolean;trapped?:number;span:number;species:Species;moves?:MoveSet;overPools:boolean;seed:number;doing?:Act|'leave';goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
+export const FOE_DISTANCE=29,FAR=77,LINGER=1600,TRAP_TIME=1200,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,FOE_ARRIVES=600,FOE_READY=300,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
 const TOWARDS_VIEWER=0,TOWARDS_FOE=2;
 const SCENES:Record<Agent['activity'],Act>={idle:'rest',working:'explore',reading:'scout',editing:'battle',running:'battle',browsing:'browse',planning:'plan',delegating:'explore'};
@@ -54,6 +54,7 @@ export class Crew {
    if(body.species!==species)this.become(body,species);
    body.scene=scene;body.leaving=scene.place==='base';body.toolOpen=agent.activity!=='working';
    if(before&&agent.latest&&agent.started>before.started)body.lingering={act:SCENES[agent.latest],stance:stanceOf(agent.latest),left:LINGER};
+   if(before&&agent.errors>before.errors)body.trapPending=true;
    if(body.foe?.species&&this.team.has(body.foe.species.dex)){body.foe=undefined;body.gone=FOE_ARRIVES;}
   }
  }
@@ -61,7 +62,7 @@ export class Crew {
  settle(){
   for(const body of [...this.bodies.values()]){
    if(body.leaving){this.bodies.delete(body.id);continue;}
-   body.arrived=true;body.lingering=undefined;this.begin(body,body.scene.act);
+   body.arrived=true;body.lingering=undefined;body.trapPending=false;body.trapped=undefined;body.trap=false;this.begin(body,body.scene.act);
    if(body.goal){body.tile=body.goal;body.p=center(body.goal);body.next=undefined;}
    body.route=[];body.walking=false;body.striking=undefined;body.play=undefined;
    if(body.span){body.direction=TOWARDS_FOE;body.foe={species:body.foe?.species??this.newcomer(),state:'idle',elapsed:0};}
@@ -69,7 +70,7 @@ export class Crew {
   }
  }
  private arrive(id:string,scene:Scene,species:Species):Body{
-  const body:Body={id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
+  const body:Body={id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,trap:false,trapPending:false,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
   this.become(body,species);return body;
  }
  private become(body:Body,species:Species){
@@ -145,6 +146,7 @@ export class Crew {
   const act=this.wanted(body);
   if(!body.leaving)body.present+=delta;
   body.arrived||=body.present>=ARRIVAL;
+  if(this.sprung(body,act,delta))return;
   if(act==='wait'||body.striking===undefined)this.begin(body,act);
   const halted=body.doing==='wait'&&!body.goal;
   if(!halted&&(body.next||body.route.length)){this.walk(body,delta);this.place(body);return;}
@@ -160,6 +162,16 @@ export class Crew {
   const scouting=body.doing==='scout';
   this.show(body,scouting&&body.species.animations.LookUp?'LookUp':'Idle',delta);body.paused+=delta;
   if(body.paused>=(scouting?SCOUT_PAUSE:EXPLORE_PAUSE)){body.paused=0;this.choose(body);}
+ }
+ private sprung(body:Body,act:Act|'leave',delta:number){
+  if(act==='wait'){body.trapped=undefined;body.trap=false;return false;}
+  if(body.trapped===undefined){
+   if(!body.trapPending||body.striking!==undefined)return false;
+   if(body.next){const {route}=body;body.route=[];this.walk(body,delta);body.route=route;this.place(body);return true;}
+   body.trapPending=false;body.trapped=0;body.play=undefined;body.walking=false;body.trap=!body.overPool;
+  }else body.trapped+=delta;
+  if(body.trapped>=TRAP_TIME){body.trapped=undefined;body.trap=false;return false;}
+  this.show(body,body.species.animations.Hurt?'Hurt':'Idle',delta);return true;
  }
  private walk(body:Body,delta:number){
   let left=(body.doing==='leave'?RETURN_SPEED:SPEED)*delta/1000;

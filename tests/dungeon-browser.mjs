@@ -45,6 +45,16 @@ const scenarios={
   assert.match(await page.locator('.team-row').filter({hasText:'Charmander'}).innerText(),/Searching the web/);assert.match(await page.locator('.team-row').filter({hasText:'Eevee'}).innerText(),/Updating its plan/);
   await page.waitForTimeout(700);await picture(page,'browsing');await page.close();
  },
+ async 'an error sets off a trap'(){
+  await Promise.all([false,true].map(async blocked=>{
+   const page=await open({prepare:async page=>{if(blocked)await page.route('**/dungeons/trap.png',route=>route.abort());}}),woods=floor('tinywoods',5);
+   await show(page,[agent('a','working')],woods,mons);await until(page,()=>new Set(window.seen.flatMap(s=>s.members.map(m=>m.tile))).size>2);
+   await show(page,[agent('a','working',{errors:1,erred:true})],woods,mons);
+   await until(page,()=>document.querySelector('.team-row .state').textContent==='Tool reported an error',undefined,300);
+   await until(page,()=>window.seen.at(-1).members.some(m=>m.trap&&m.action==='Hurt'),undefined,3000);await page.waitForTimeout(150);
+   if(!blocked)await picture(page,'trap');assert.ok(await page.locator('#empty').isHidden());await until(page,()=>window.seen.at(-1).members.every(m=>!m.trap));await page.close();
+  }));
+ },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
   await show(page,[agent('swimmer','working')],floor('tinywoods',2),swimmer);
