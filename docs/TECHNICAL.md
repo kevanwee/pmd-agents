@@ -37,6 +37,7 @@ The original code uses a [proprietary use licence](../LICENSE): installation and
 - **Uses authentic PMD animations.** Directional sheets, native frame durations, portraits and shadow anchors; no four-frame sprite assumptions.
 - **Reconnects automatically.** Supported recent workspace chats join without Scan or Add. Overlapping guild windows pause automatic attachment instead of silently claiming the same chat.
 - **Shows who is busy by where they are.** Resting teammates stay at the base; working ones enter one of ten Red Rescue Team dungeons on a freshly generated floor, and leave by the stairs when their turn finishes.
+- **Shows one scene everywhere.** The full guild and both widgets play the same scene from the extension: the same wild Pokémon, positions and fights, and the same agent on **Auto**. The agent you pick and the zoom belong to each view.
 - **Finds anyone with one click.** Both widgets have a second screen under the view with a card for every agent. Click one to follow it, or leave **Auto** on: the camera goes to whoever needs you first, then to whoever acted last. An agent you picked is never left; others that need you turn red.
 - **Brings helpers along.** A subagent follows its agent through the dungeon. A subagent that hooks report has its own card; otherwise a wild Pokémon stands in for it while the call is open.
 - **Goes deeper.** After every 30 finished actions the team moves down a floor, and after five floors to another dungeon.
@@ -222,7 +223,7 @@ Errors, failed turns and Claude interruptions come from the local transcript, al
 
 Without hooks, a subagent is visible only through the call that started it. A subagent that keeps running in the background after that call returns is not shown.
 
-A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. After 30 finished actions everyone moves a floor deeper, whoever is waiting for you included, and after five floors to another dungeon. The floor number counts actions seen, never progress. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor, though positions can differ slightly between them.
+A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. After 30 finished actions everyone moves a floor deeper, whoever is waiting for you included, and after five floors to another dungeon. The floor number counts actions seen, never progress. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor and the same scene on it.
 
 A pack without dungeons keeps the earlier scenes: agents train against Substitute in the Friend Area.
 

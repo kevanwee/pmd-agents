@@ -622,3 +622,22 @@ All 380 songs and effects render without an error.
 - The species menu beside a selected session is gone. The Pokémon PC does the same and shows every form.
 - The narrow test screenshots showed Pikachu with Eevee's portrait. That was the test's stand-in data,
   not the extension; the test now uses Pikachu's own artwork.
+
+## One scene in every view (29 December 2026)
+
+- The full guild, the Explorer widget and the desktop widget each ran their own fights on the shared
+  floor, so they showed different wild Pokémon and different battles for the same events. Now the
+  extension host runs one scene and every view plays it back, about a tenth of a second behind.
+- `src/stage.ts` runs the dungeon and the Friend Area and describes the scene 20 times a second.
+  `src/playback.ts` smooths those frames in the view. Each snapshot also carries the current frame, so
+  a view that opens late joins the scene in progress.
+- **Auto** follows the same agent in every view. An agent you pick, the zoom and the page of a busy
+  Friend Area still belong to one view.
+- The host stops when no view is visible, when everyone is at rest, in Quiet and with reduced motion.
+  A new floor waits behind its title. The demo runs inside the view that started it.
+- A pack without dungeons shares who walks where, but its training moves at the base still run per view.
+- Alternatives: running the same random numbers in every view drifts apart as soon as one view is
+  hidden or opens late, and letting one view lead breaks when that view closes.
+- With eight agents and three helpers on a large floor the host uses 4 ms of processor time a second
+  and sends about 100 KB a second to each visible view. The desktop helper took all of 200 frames sent
+  at that rate, none more than 65 ms after the one before, using 35 ms of processor time a second.

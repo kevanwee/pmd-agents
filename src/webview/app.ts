@@ -1,32 +1,33 @@
 import {connectionStatus,attachmentReason} from '../connectionStatus';
 import type {Evidence} from '../transcripts';
-import {GuildStore,helpersOf,status,type Agent,type Event} from '../core';
+import {GuildStore,helpersOf,type Agent,type Event} from '../core';
 import {ActivityJournal,journalText,type JournalEntry} from '../journal';
 import {trainingAt} from '../training';
 import {nextMove,playMove,type EffectPlay,type Stance} from '../battle';
 import {ASLEEP_AFTER,restAction} from '../rest';
 import {movesFor,type Move,type MoveSet} from '../moves';
 import {Placement} from '../placement';
-import {Navigator,terrains,segment,canStand} from '../navigation';
-import {frameAt,facing,type Pack,type Species,type Point} from '../world';
-import {crossingOf,type Dungeon} from '../dungeons';
-import {generateFloor,TILE,type Floor} from '../floor';
+import {frameAt,type Pack,type Species,type Point} from '../world';
+import {crossingOf} from '../dungeons';
+import {TILE} from '../floor';
 import {Expedition,type ExpeditionState} from '../expedition';
 import {Crew,faintLength,type Foe,type Member,type Seen} from '../crew';
+import {Clearing,terrainOf,trainsAtBase,type Resident} from '../clearing';
+import {characterOf,displayStatus as statusOf,guildOf,isUncertain} from '../guild';
+import {Playback} from '../playback';
+import {TITLE_FADE,TITLE_LENGTH,teamOf,venture,type Delve,type StageFrame} from '../stage';
 import {Director,Zoom,candidateOf,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
 import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
-declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
+declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
 const pack=boot.pack;
 let sceneId=boot.scene||host?.getState()?.scene||'forest';
 const scene=()=>pack?.maps.find(m=>m.id===sceneId)||pack?.maps[0];
-const terrain=()=>terrains[scene()?.id||'meadow'];
-const navigation=new Map<string,Navigator>();
-const navigator=()=>{const id=scene()?.id||'meadow';if(!navigation.has(id))navigation.set(id,new Navigator(terrain()));return navigation.get(id)!;};
+const terrain=()=>terrainOf(scene()?.id||'meadow');
 let workspaces=boot.workspaces;
 let autoConnect=boot.autoConnect??true,autoAttach=boot.autoAttach??true,autoState=boot.autoState,membership=boot.membership||{};
 let exclusions=boot.exclusions||[];
@@ -36,8 +37,9 @@ let agents=boot.agents||[],assignments=boot.assignments||{},terminalNames=boot.t
 let evidence=boot.evidence||{};
 let journal=boot.journal||{};
 let links=boot.links||{},diagnostics=boot.diagnostics,observationEnabled=boot.observationEnabled;
-const displayStatus=(a:Agent)=>a.ended?status(a):!demo&&evidence[a.id]?.connection==='paused'?'Observation paused':!demo&&evidence[a.id]?.connection==='unavailable'?'Observation unavailable':status(a);
-const uncertain=(a:Agent)=>['Status unconfirmed','Observation unavailable','Observation paused'].includes(displayStatus(a));
+const observed=()=>demo?{}:evidence;
+const displayStatus=(a:Agent)=>statusOf(a,observed());
+const uncertain=(a:Agent)=>isUncertain(a,observed());
 const sourceLabel=(a:Agent)=>{const e=evidence[a.id];return e?.source==='transcript'?'Local transcript · '+(e.client||'client')+' '+(e.version||'')+(e.partial?' · partial history':''):e?.source==='hook'?'Observer hook':'Shell integration';};
 let selected='',selectedByUser=false,demo=false,quiet=boot.quiet??host?.getState()?.quiet??false,visible=true,area=0;
 let hookSetup:{id:string;provider:string;remove?:boolean;file:string;preview:string;installing?:boolean}|undefined;
@@ -63,8 +65,10 @@ const sound=new SoundPanel(app,[...app.querySelectorAll<HTMLElement>('#sound,#wi
 const imageCache=new Map<string,HTMLImageElement>();
 const failedImages=new Set<string>(),brokenImages=new Set<string>();
 interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
-const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number;wakesAt?:number}>();
-const placement=new Placement();
+interface Drill {slot:number;elapsed:number;turn:number;current?:CurrentMove}
+const drills=new Map<string,Drill>();
+const placement=new Placement(),clearing=new Clearing(placement,!!pack?.dungeons);
+let actors:ReadonlyMap<string,Resident>=clearing.residents,standing=new Map<string,Resident>();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let frame=0,last=0,drawCount=0;
 const send=(msg:unknown)=>host?.postMessage(msg);
@@ -76,7 +80,7 @@ const img=(file:string,required=true)=>{
 };
 const button=(text:string,action:()=>void,className='')=>{const b=document.createElement('button');b.textContent=text;b.className=className;b.dataset.focusKey=className+':'+text;b.onclick=action;return b;};
 const node=(tag:string,text:string,className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
-const species=(a:Agent):Species|undefined=>pack?.sprites.find(s=>s.id===assignments[a.id])||pack?.sprites[[...a.id].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%pack.sprites.length];
+const species=(a:Agent):Species|undefined=>pack&&characterOf(a.id,pack,assignments);
 const label=(a:Agent)=>a.provider==='terminal'?(terminalNames[a.id]||'Terminal'):a.provider==='codex'?'Codex':'Claude Code';
 /** The storage system chooses a Pokémon (or form) for the selected session; imports arrive from the host and join the pack. */
 const pc=new PokemonPc(app,{send,assetBase:boot.assetBase,pack:()=>pack,
@@ -88,50 +92,48 @@ const pc=new PokemonPc(app,{send,assetBase:boot.assetBase,pack:()=>pack,
  recall:()=>host?.getState()?.pc,remember:state=>host?.setState({...host.getState(),pc:state})});
 /** Move colours by type: two tones per type, original decorative values. */
 const MOVE_COLORS:Record<string,string[]>={normal:['#ebc8ff','#fff0ff'],fire:['#ff9843','#fff1a5'],water:['#70d5ff','#e2faff'],grass:['#7ec950','#ddf899'],electric:['#ffe45c','#fffbd1'],ice:['#a8ecf5','#f0fdff'],fighting:['#ffd287','#fff7d1'],poison:['#d78cf0','#f6e3ff'],ground:['#e6c37a','#fff3cf'],flying:['#c2b8ff','#f1eeff'],psychic:['#ff8fb8','#ffe3ee'],bug:['#c6e05a','#f3ffc6'],rock:['#d2bd7c','#f5ecd0'],ghost:['#9a86d9','#e6dfff'],dragon:['#8f7cff','#e3deff'],dark:['#8d7f7a','#e4d9d5'],steel:['#c9c9e8','#f3f3ff'],fairy:['#ffb3cf','#ffe9f1']};
-const shown=()=>{const linked=new Set(demo?[]:Object.entries(links).filter(([id])=>agents.some(a=>a.id===id&&a.attached&&!a.ended)).map(([,terminal])=>terminal));return agents.filter(a=>a.attached&&!a.ended&&!linked.has(a.id));};
+const shown=()=>guildOf(agents,demo?{}:links);
 const still=()=>quiet||reduced.matches;
-interface Delve {key:string;dungeon:Dungeon;state:ExpeditionState;floor:Floor;crew:Crew;time:number;painted?:Painted;sheet?:HTMLImageElement}
+interface Picture {of?:Delve;time:number;painted?:Painted;sheet?:HTMLImageElement}
 interface Leaver {species:Species;p:Point;direction:number;left:number}
-const LEAVE_TIME=400,WAKE_TIME=1500,HURT_SPARKS=300,TITLE_TIME=900,TITLE_FADE=300,NEARBY=.4,OUTSIDE=60,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
+const LEAVE_TIME=400,HURT_SPARKS=300,NEARBY=.4,OUTSIDE=60,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
 const director=new Director(),zoom=new Zoom();
-let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
+let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,picture:Picture={time:0},firstDisplay=true;
 const seen=new Map<string,Seen>();
-let insiders=new Set<string>(),titleLeft=0,waiting=new Map<string,boolean>();
+let titleLeft=0,waiting=new Map<string,boolean>();
 let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=new Map<string,Leaver>(),markers:Marker[]=[],drawTimes:number[]=[];
-const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
+const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id)&&(!hosted()||actors.has(a.id)));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
 const mark=(a:Agent)=>a.attention==='none'?'':a.attention==='input'?'?':'!';
-const trainsAtBase=(activity:Agent['activity'])=>activity!=='idle'&&activity!=='reading';
 function visit(id:string){
  selectedByUser=true;selected=id;director.pick(id);
  if(placement.slots.has(id))area=placement.page(id);
  render();
 }
 const met=new Map<string,Species>(pack?.wild?.map(sp=>[sp.id,sp]));
+const playback=pack&&boot.stage?new Playback(pack,id=>pack.sprites.find(sp=>sp.id===id)??met.get(id)):undefined;
+if(boot.stage)playback?.receive(boot.stage,true);
+const hosted=()=>demo?undefined:playback;
 function meet(wild:Species[]){
  for(const sp of wild){met.set(sp.id,sp);for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);}
 }
 function explore(){
+ if(still())hosted()?.settle();
  if(!pack?.dungeons)return;
- const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent),helpers:helpersOf(agent,agents)}]:[];});
- const state=demo?demoExpedition.update(shown().map(a=>({...a,helpers:helpersOf(a,agents)})),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
- const entering=!!state&&!!dungeon&&delve?.key!==key,settled=firstDisplay||!!delve?.crew.members.size;
- if(entering){
-  if(delve&&place==='dungeon'&&!still()){titleLeft=TITLE_TIME+TITLE_FADE;sound.cue('down');}
-  const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
-  meet(wild);
-  send({type:'wild',dungeon:dungeon.id,seed:state.seed});
-  delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild,seen),time:0};camera=undefined;
- }
- delve?.crew.sync(team);
- if(entering&&settled||still())delve?.crew.settle(still());
- if(!state&&!delve?.crew.members.size)delve=undefined;
+ const {dungeons}=pack.dungeons,team=teamOf({agents,links:demo?{}:links,assignments,evidence:observed()},pack);
+ const state=demo?demoExpedition.update(shown().map(a=>({...a,helpers:helpersOf(a,agents)})),dungeons.map(d=>d.id)):hostExpedition,before=delve;
+ delve=venture(delve,{dungeons,state,team,still:still(),first:firstDisplay},(floor,dungeon)=>{
+  if(before&&place==='dungeon'&&!still()){titleLeft=TITLE_LENGTH;sound.cue('down');}
+  const wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);meet(wild);
+  send({type:'wild',dungeon:dungeon.id,seed:state!.seed});camera=undefined;
+  return hosted()??new Crew(floor,dungeon.pools,pack,wild,seen);
+ });
  if(team.length)firstDisplay=false;
  for(const {species:sp} of team){const set=movesOf(sp);if(set)for(const move of [...set.ordinary,...set.strong,...set.ranged])for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(pack.moves!.effects[id].file,false);}
 }
 function follow(){
  if(!pack?.dungeons)return;
- const next=director.choose(shown().map(a=>candidateOf(a,Date.now())),Date.now())??'';
+ const chosen=director.choose(shown().map(a=>candidateOf(a,Date.now())),Date.now()),next=(director.picked?chosen:hosted()?.auto??chosen)??'';
  const member=delve?.crew.members.get(next),where=member&&(member.arrived||place==='dungeon')?'dungeon':'base';
  if(next===following&&where===place)return;
  if(where!==place)camera=undefined;
@@ -161,20 +163,22 @@ function showPlace(){
 }
 const inClearing=()=>{const pages=placement.pages(),page=pages.includes(area)?area:pages[0]??0;return residents().filter(a=>placement.page(a.id)===page);};
 function ensureActors(){
- const team=residents(),ids=new Set(team.map(a=>a.id));placement.sync([...ids]);
- for(const [id,actor] of actors)if(!ids.has(id)){
+ const host=hosted(),here=scene()?.id??'meadow';
+ if(host){
+  actors=host.scene===here?host.residents:new Map();placement.slots.clear();for(const [id,{slot}] of host.residents)placement.slots.set(id,slot);
+ }else if(pack){
+  const inside=delve?.crew.members;clearing.sync(teamOf({agents,links:demo?{}:links,assignments,evidence:observed()},pack).filter(({agent})=>!inside?.has(agent.id)),inside?.keys()??[],here,still());actors=clearing.residents;
+ }
+ for(const [id,{p,direction}] of standing)if(!actors.has(id)){
   const agent=delve?.crew.members.has(id)&&!still()?agents.find(a=>a.id===id):undefined,sp=agent&&species(agent);
-  if(sp)leavers.set(id,{species:sp,p:actor.p,direction:actor.direction,left:LEAVE_TIME});
-  actors.delete(id);
+  if(sp)leavers.set(id,{species:sp,p,direction,left:LEAVE_TIME});
  }
- for(const a of team){
-  leavers.delete(a.id);
-  const n=placement.slots.get(a.id)!;
-  const old=actors.get(a.id),p=terrain().stations[n%6];
-  const wakesAt=a.outcome==='failed'&&insiders.has(a.id)&&!still()?Date.now()+WAKE_TIME:undefined;
-  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen),wakesAt});
- }
- insiders=new Set(delve?.crew.members.keys());
+ for(const id of actors.keys())leavers.delete(id);
+ standing=new Map(actors);
+}
+function drillOf(id:string,slot:number){
+ const old=drills.get(id);if(old?.slot===slot)return old;
+ const drill:Drill={slot,elapsed:0,turn:0};drills.set(id,drill);return drill;
 }
 function callOut(){
  const now=new Map(shown().map(a=>[a.id,a.attention==='approval'||a.attention==='input']));
@@ -260,7 +264,7 @@ function render() {
    if(a.provider==='terminal')sidebar.append(node('p','Showing terminal events. Choose Codex or Claude above for chat activity.','muted'));
    const frozen=quiet||reduced.matches||a.attention!=='none'||uncertain(a);
    const scouting={idle:'Resting at base',working:'Exploring the dungeon',reading:'Scouting a dungeon room',editing:'Battling wild Pokémon',running:'Battling with its strongest move',browsing:'Looking far away',planning:'Going over its plan',delegating:'Exploring with a partner'};
-   const motion=a.ended?'Left the clearing':frozen?'Movement paused':pack?.dungeons?scouting[a.activity]:trainsAtBase(a.activity)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
+   const motion=a.ended?'Left the clearing':frozen?'Movement paused':pack?.dungeons?scouting[a.activity]:trainsAtBase(a)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
    sidebar.append(node('p',motion+' · '+Object.keys(a.tools).length+' active tools','muted'));
    if(a.parent)sidebar.append(node('p','Child of '+a.parent.slice(-6),'muted'));
    sidebar.append(node('p',demo?'Simulated activity for this demo.':'Observed events only. Chat text and commands are not retained.','muted'));
@@ -361,7 +365,7 @@ function movesOf(sp:Species){
  if(!moveSets.has(sp.id))moveSets.set(sp.id,pack?.moves&&movesFor(sp,pack.moves,pack.types));
  return moveSets.get(sp.id);
 }
-function currentPlay(actor:{turn:number;current?:CurrentMove},sp:Species,stance:Stance){
+function currentPlay(actor:Drill,sp:Species,stance:Stance){
  const data=pack?.moves,set=movesOf(sp);if(!data||!set)return;
  const finished=(c:CurrentMove)=>c.elapsed>=playMove(sp,c.move,data,c.stance,c.elapsed).length;
  if(!actor.current||actor.current.species!==sp.id||finished(actor.current)){
@@ -418,15 +422,16 @@ function drawMember(member:Member,sp:Species):Attachment{
  ctx.globalAlpha=1;return drawn??{ground:member.p,head:{x,y:y-20}};
 }
 function drawDungeon(delta:number,w:number,h:number,dpr:number){
+ if(picture.of!==delve)picture={of:delve,time:0};
  const {crew,floor,dungeon,state}=delve!,target=crew.members.get(following)!,tileset=pack!.dungeons!.tilesets[dungeon.tileset],sheet=img(tileset.file,false);
- if(!delve!.painted||sheet!==delve!.sheet){delve!.sheet=sheet;delve!.painted=sheet?paintFloor(floor,tileset,sheet,state.seed):plainFloor(floor,dungeon.pools);}
- if(!still())delve!.time+=delta;
+ if(!picture.painted||sheet!==picture.sheet){picture.sheet=sheet;picture.painted=sheet?paintFloor(floor,tileset,sheet,state.seed):plainFloor(floor,dungeon.pools);}
+ if(!still())picture.time+=delta;
  const scale=zoom.scale('dungeon')*dpr,world={width:floor.w*TILE,height:floor.h*TILE},screen={width:w,height:h},goal={x:target.p.x,y:target.p.y-10};
  camera=!camera||still()?goal:glide(camera,goal,delta);
  const at=origin(camera,world,screen,scale);view={x:Math.round(-at.x*scale),y:Math.round(-at.y*scale),scale};
  ctx.translate(view.x,view.y);ctx.scale(scale,scale);ctx.imageSmoothingEnabled=false;
- ctx.drawImage(delve!.painted.canvas,0,0);
- if(sheet)drawLive(ctx,delve!.painted,tileset,sheet,delve!.time,{left:at.x,top:at.y,right:at.x+w/scale,bottom:at.y+h/scale});
+ ctx.drawImage(picture.painted.canvas,0,0);
+ if(sheet)drawLive(ctx,picture.painted,tileset,sheet,picture.time,{left:at.x,top:at.y,right:at.x+w/scale,bottom:at.y+h/scale});
  const stairs=img(pack!.dungeons!.stairs,false);if(stairs)ctx.drawImage(stairs,floor.stairs.x*TILE,floor.stairs.y*TILE);
  const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:member.partnerOf&&!brokenImages.has(member.species.animations.Idle.file)?[{member,agent,sp:member.species}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
  const trap=pack!.dungeons!.trap&&img(pack!.dungeons!.trap,false);
@@ -465,7 +470,7 @@ function drawTitle(w:number,h:number,dpr:number){
 function draw(delta:number){
  const started=performance.now();
  const inside=delve?.crew.members.size;
- if(!still()&&!titleLeft)delve?.crew.step(delta);
+ if(!still())if(hosted())hosted()!.step(delta);else if(!titleLeft)delve?.crew.step(delta);
  if(inside!==delve?.crew.members.size)showCards();
  ensureActors();follow();paint(delta);listen();
  canvas.dataset.place=place;canvas.dataset.scale=String(zoom.scale(place));canvas.dataset.following=following;
@@ -502,48 +507,28 @@ function paint(delta:number){
  canvas.dataset.leaving=String(leavers.size);
  for(const leaver of leavers.values()){ctx.globalAlpha=leaver.left/LEAVE_TIME;drawSprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
  ctx.globalAlpha=1;
- const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&trainsAtBase(a.activity);
- for(const a of list){
+ const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&trainsAtBase(a);
+ if(!hosted())clearing.step(delta,paused,now);
+ if(showPaths)for(const a of list){
   const actor=actors.get(a.id)!;
-  const sp=species(a);if(!sp)continue;
-  actor.elapsed+=paused?0:delta;
-  const unsure=uncertain(a),attention=a.attention!=='none'||unsure;
-  const training=trains(a),home=terrain().stations[actor.slot%6];
-  const exploring=training&&(actor.elapsed+actor.slot*1100)%24000>15000;
-  const roaming=a.activity==='reading'||exploring||a.activity==='idle'&&now-a.lastSeen<45000;
-  const mode=attention?'attention':roaming?'roam':training?'train':'rest';
-  if(mode!==actor.mode){actor.path=[];actor.mode=mode;actor.rest=0;if(mode==='train')actor.path=navigator().route(actor.p,home);}
-  actor.walking=false;
-  if(!paused&&!attention){
-   if(mode==='roam'&&!actor.path.length){actor.rest+=delta;if(actor.rest>700){actor.path=navigator().wander(actor.p,++actor.trip,[...actors.values()].filter(v=>v!==actor).map(v=>v.p));actor.rest=0;}}
-   if(actor.path.length){
-    const target=actor.path[0],dist=Math.hypot(target.x-actor.p.x,target.y-actor.p.y),step=Math.min(dist,delta*.032);
-    if(dist<.1){actor.path.shift();}else{
-     actor.direction=facing(actor.p,target);const next={x:actor.p.x+(target.x-actor.p.x)*step/dist,y:actor.p.y+(target.y-actor.p.y)*step/dist};
-     if(segment(actor.p,next,terrain())){actor.p=next;actor.walking=true;if(step===dist)actor.path.shift();}else actor.path=[];
-    }
-   }else actor.direction=training?2:actor.direction;
-  }
-  if(attention)actor.direction=0;
-  if(showPaths&&actor.path.length){ctx.strokeStyle='#fff0a8aa';ctx.beginPath();ctx.moveTo(actor.p.x,actor.p.y);for(const p of actor.path)ctx.lineTo(p.x,p.y);ctx.stroke();}
+  if(actor.path.length){ctx.strokeStyle='#fff0a8aa';ctx.beginPath();ctx.moveTo(actor.p.x,actor.p.y);for(const p of actor.path)ctx.lineTo(p.x,p.y);ctx.stroke();}
  }
 
  const trainingFrames:unknown[]=[];
  for(const a of [...list].sort((a,b)=>actors.get(a.id)!.p.y-actors.get(b.id)!.p.y)){
-  const actor=actors.get(a.id)!,sp=species(a);if(!sp)continue;
+  const actor=actors.get(a.id)!,drill=drillOf(a.id,actor.slot),sp=species(a);if(!sp)continue;
   const unsure=uncertain(a),attention=a.attention!=='none'||unsure;
   const training=trains(a);
   const home=terrain().stations[actor.slot%6],atHome=Math.hypot(actor.p.x-home.x,actor.p.y-home.y)<=1;
   const active=training&&!attention&&!paused&&atHome&&actor.mode==='train';
-  if(!active){actor.trainingElapsed=0;actor.current=undefined;}
-  const play=active?currentPlay(actor,sp,a.activity==='running'?'strong':'ordinary'):undefined;
-  const motion=play?{action:play.body,cycle:play.bodyElapsed,attacking:play.acting,hit:play.hurt,hurtTime:play.hurtTime,projectile:play.effects.find(e=>e.at==='flight')?.progress}:trainingAt(sp,actor.trainingElapsed);
-  if(active)actor.trainingElapsed+=delta;
-  if(actor.current)actor.current.elapsed+=delta;
+  if(!active){drill.elapsed=0;drill.current=undefined;}
+  const play=active?currentPlay(drill,sp,a.activity==='running'?'strong':'ordinary'):undefined;
+  const motion=play?{action:play.body,cycle:play.bodyElapsed,attacking:play.acting,hit:play.hurt,hurtTime:play.hurtTime,projectile:play.effects.find(e=>e.at==='flight')?.progress}:trainingAt(sp,drill.elapsed);
+  if(active)drill.elapsed+=delta;
+  if(drill.current)drill.current.elapsed+=delta;
   const attacking=active&&motion.attacking;
   const walking=!paused&&!attention&&actor.walking;
   const resting=a.activity==='idle'&&!attention&&!walking;
-  if(!resting)actor.restingSince=now;
   const restingFor=now-actor.restingSince;
   const rest=resting?restAction(sp,paused&&restingFor<ASLEEP_AFTER?0:restingFor,actor.slot):undefined;
   const wanted=attacking?motion.action:walking?'Walk':rest?.action??(actor.wakesAt!==undefined&&now<actor.wakesAt?'Sleep':'Idle');
@@ -578,10 +563,10 @@ function paint(delta:number){
 function loop(time:number){frame=0;if(!visible||document.hidden||quiet||reduced.matches)return;draw(Math.min(50,last?time-last:0));last=time;frame=requestAnimationFrame(loop);}
 function restart(){cancelAnimationFrame(frame);frame=0;last=0;draw(0);if(visible&&!document.hidden&&!quiet&&!reduced.matches)frame=requestAnimationFrame(loop);}
 new ResizeObserver(()=>draw(0)).observe(canvas);
-document.addEventListener('visibilitychange',restart);reduced.addEventListener('change',restart);
+document.addEventListener('visibilitychange',restart);reduced.addEventListener('change',()=>{send({type:'motion',reduced:reduced.matches});restart();});
 app.addEventListener('focusout',e=>{if(e.target instanceof HTMLSelectElement)setTimeout(render,0);});
 app.querySelector('#quiet')!.addEventListener('click',()=>{quiet=!quiet;send({type:'quiet',quiet});host?.setState({...host.getState(),quiet,scene:scene()?.id});render();restart();});
-app.querySelector('#scene')!.addEventListener('change',()=>{sceneId=(app.querySelector('#scene') as HTMLSelectElement).value;actors.clear();pan={x:0,y:0};worldTime=0;host?.setState({...host.getState(),quiet,scene:sceneId});send({type:'scene',id:sceneId});render();});
+app.querySelector('#scene')!.addEventListener('change',()=>{sceneId=(app.querySelector('#scene') as HTMLSelectElement).value;pan={x:0,y:0};worldTime=0;host?.setState({...host.getState(),quiet,scene:sceneId});send({type:'scene',id:sceneId});render();});
 const WHEEL_NOTCH=80;let wheeled=0;
 function zoomBy(step:1|-1){zoom.by(place,step);showPlace();draw(0);}
 for(const [button,step] of zoomButtons)button.addEventListener('click',()=>zoomBy(step));
@@ -603,7 +588,7 @@ function demoStep(){
  agents=demoStore.snapshot();render();
 }
 app.querySelector('#demo')!.addEventListener('click',()=>{
- demo=!demo;selectedByUser=false;area=0;actors.clear();placement.clear();director.auto();demoExpedition=new Expedition();delve=undefined;firstDisplay=!demo;
+ demo=!demo;selectedByUser=false;area=0;clearing.clear();drills.clear();standing.clear();director.auto();demoExpedition=new Expedition();delve=undefined;firstDisplay=!demo;
  if(demo){saved=agents;demoStore=new GuildStore();demoJournal=new ActivityJournal();Object.assign(assignments,{'demo-codex':'eevee','demo-claude':'riolu','demo-review':'ceruledge'});demoStep();demoTimer=setInterval(()=>{
   const a=demoStore.agents.get('demo-review')!,e:Event={v:1,id:crypto.randomUUID(),session:a.id,provider:a.provider,kind:a.attention==='approval'?'input':'approval',at:Date.now()};
   if(demoStore.apply(e,true))demoJournal.record(e,'hook');agents=demoStore.snapshot();render();
@@ -614,7 +599,8 @@ window.addEventListener('message',event=>{
  if(m.type==='hookSetup'){hookSetup=m;hookResult=undefined;tab='connections';render();}
  if(m.type==='hookResult'){hookSetup=undefined;hookResult=m;tab='connections';render();}
  if(m.type==='sounds'){sound.receive(m);draw(0);}
- if(m.type==='snapshot'){if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;actors.clear();pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='stage')playback?.receive(m.frame);
+ if(m.type==='snapshot'){if(m.stage)playback?.receive(m.stage,true);if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
  if(m.type==='wild'&&delve?.dungeon.id===m.dungeon&&delve?.state.seed===m.seed&&m.species.length){meet(m.species);delve!.crew.populate(m.species);draw(0);}
  if(m.type==='visibility'){visible=m.visible;restart();}
  if(m.type==='dex')pc.setDex(m);
@@ -639,6 +625,6 @@ canvas.addEventListener('click',event=>{
  if(hit&&compact){send({type:'openGuild'});return;}
  if(hit)visit(hit.id);
 });
-render();restart();send({type:'ready'});
+render();restart();send({type:'motion',reduced:reduced.matches});send({type:'ready'});
 // Update freshness labels without advancing simulation or inventing completions.
 setInterval(()=>{if(visible&&!document.hidden)render();},15000);
