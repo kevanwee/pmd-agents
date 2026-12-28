@@ -20,17 +20,18 @@ export function pickSpawn(favorites:readonly string[],pack:SpeciesByForm,formsIn
  return pool?.[Math.min(pool.length-1,Math.floor(random()*pool.length))];
 }
 
-export function assignSpawns(active:readonly string[],assignments:Record<string,string>,favorites:readonly string[],pack:SpeciesByForm,keepsPokemon:ReadonlySet<string>=new Set(),random:()=>number=Math.random):boolean{
- const formsInUse=new Set<string>(),speciesInUse=new Set<string|number>(),needsPokemon:string[]=[];
- for(const id of [...active.filter(id=>keepsPokemon.has(id)),...active.filter(id=>!keepsPokemon.has(id))]){
-  const form=assignments[id],species=pack.get(form);
-  if(species===undefined||speciesInUse.has(species)&&!keepsPokemon.has(id)){needsPokemon.push(id);continue;}
-  formsInUse.add(form);speciesInUse.add(species);
+const hasUnusedSpecies=(pack:SpeciesByForm,forms:readonly string[])=>new Set(forms.map(form=>pack.get(form))).size<new Set(pack.values()).size;
+
+export function assignSpawns(active:readonly string[],assignments:Record<string,string>,favorites:readonly string[],pack:SpeciesByForm,mayReturn:(id:string)=>boolean=()=>false,random:()=>number=Math.random):boolean{
+ const held=(ids:readonly string[])=>ids.map(id=>assignments[id]).filter(form=>pack.has(form));
+ const newAgents=active.filter(id=>!pack.has(assignments[id]));
+ const away=Object.keys(assignments).filter(id=>!active.includes(id)&&mayReturn(id));
+ for(const id of newAgents){
+  const onTeam=held(active);
+  let reserved=held(away);
+  while(reserved.length&&!hasUnusedSpecies(pack,[...onTeam,...reserved]))reserved=reserved.slice(1);
+  const form=pickSpawn(favorites,pack,[...onTeam,...reserved],random);if(!form)return false;
+  assignments[id]=form;
  }
- let changed=false;
- for(const id of needsPokemon){
-  const form=pickSpawn(favorites,pack,formsInUse,random);if(!form)break;
-  assignments[id]=form;formsInUse.add(form);changed=true;
- }
- return changed;
+ return newAgents.length>0;
 }

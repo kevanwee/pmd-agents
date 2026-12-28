@@ -22,7 +22,7 @@ test('past the favourites pool, spawns are random among unused species, then any
 
 test('a new team is no longer always Eevee or Riolu',()=>{
  const assignments:Record<string,string>={};
- assignSpawns(['a','b','c','d','e'],assignments,[],pack,new Set(),(()=>{let s=7;return ()=>(s=(s*16807)%2147483647)/2147483647;})());
+ assignSpawns(['a','b','c','d','e'],assignments,[],pack,()=>false,(()=>{let s=7;return ()=>(s=(s*16807)%2147483647)/2147483647;})());
  assert.equal(new Set(Object.values(assignments)).size,5,'five teammates, five different Pokémon');
 });
 
@@ -44,22 +44,32 @@ test('another form of a Pokémon already on the team counts as the same Pokémon
  assert.equal(pickSpawn([],forms,['diancie','eevee','diancie-mega']),'diancie-shiny','with every species in use, an unused form still looks different');
 });
 
-test('a returning teammate changes when its Pokémon was taken while it was away',()=>{
- const assignments:Record<string,string>={returning:'diancie',present:'diancie'};
- assignSpawns(['returning','present'],assignments,['eevee'],pack,new Set(['present']));
- assert.deepEqual(assignments,{returning:'eevee',present:'diancie'});
+const mayReturn=(id:string)=>id.startsWith('chat');
+
+test('an agent keeps its Pokémon for good and new agents take another one',()=>{
+ const assignments:Record<string,string>={'chat-away':'diancie'};
+ assignSpawns(['new'],assignments,['diancie','eevee'],pack,mayReturn);
+ assert.deepEqual(assignments,{'chat-away':'diancie',new:'eevee'});
+ assert.equal(assignSpawns(['chat-away','new'],assignments,['diancie','eevee'],pack,mayReturn),false,'nobody changes when the first agent returns');
 });
 
-test('duplicates saved by an earlier session are separated on the next start',()=>{
- const assignments:Record<string,string>={a:'squirtle',b:'squirtle',c:'squirtle'};
- assignSpawns(['a','b','c'],assignments,['eevee','riolu'],pack);
- assert.deepEqual(assignments,{a:'squirtle',b:'eevee',c:'riolu'});
-});
-
-test('a duplicate the user chose is kept',()=>{
+test('an existing agent is never changed, even when it already shares a Pokémon',()=>{
  const assignments:Record<string,string>={a:'squirtle',b:'squirtle'};
- assert.equal(assignSpawns(['a','b'],assignments,['eevee'],pack,new Set(['a','b'])),false);
+ assert.equal(assignSpawns(['a','b'],assignments,['eevee'],pack,mayReturn),false);
  assert.deepEqual(assignments,{a:'squirtle',b:'squirtle'});
+});
+
+test('an agent that can never return does not hold on to its Pokémon',()=>{
+ const assignments:Record<string,string>={'closed-terminal':'diancie'};
+ assignSpawns(['new'],assignments,['diancie'],pack,mayReturn);
+ assert.equal(assignments.new,'diancie');
+});
+
+test('when away agents hold every spare Pokémon, a new agent shares with the one away longest, not with the team',()=>{
+ const small=packOf('eevee','riolu','diancie');
+ const assignments:Record<string,string>={'chat-oldest':'riolu','chat-newer':'diancie',present:'eevee'};
+ assignSpawns(['present','new'],assignments,['eevee','diancie'],small,mayReturn);
+ assert.equal(assignments.new,'riolu');
 });
 
 test('favourites settings are sanitised',()=>{

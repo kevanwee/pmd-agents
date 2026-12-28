@@ -5,10 +5,10 @@
 PMD Agents is a local VS Code extension inspired by [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents). Codex chats, Claude Code sessions and terminal jobs appear as Pokémon in selectable PMD Friend Areas: training against Substitute while working, scouting while reading, and stopping when they need your attention.
 
 [![Checks](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-0.7.1-529b72)](https://github.com/kevanwee/pmd-agents/releases/tag/v0.7.1)
+[![Release](https://img.shields.io/badge/release-0.7.2-529b72)](https://github.com/kevanwee/pmd-agents/releases/tag/v0.7.2)
 ![VS Code](https://img.shields.io/badge/VS%20Code-1.109%2B-007acc)
 
-> **[Download 0.7.1](https://github.com/kevanwee/pmd-agents/releases/tag/v0.7.1)** for local Windows x64. Game artwork is installed separately. Terminal tracking and live Codex transcript observation are verified locally; live native Claude chat tracking remains unverified. This is an unofficial fan project; publication does not grant third-party artwork or branding rights.
+> **[Download 0.7.2](https://github.com/kevanwee/pmd-agents/releases/tag/v0.7.2)** for local Windows x64. Game artwork is installed separately. Terminal tracking and live transcript observation of native Codex and Claude chats are verified locally. This is an unofficial fan project; publication does not grant third-party artwork or branding rights.
 
 ## Start here
 
@@ -16,7 +16,7 @@ The installable package is for **local Windows x64 and VS Code 1.109+**. The des
 
 Install the release:
 
-1. Download the [0.7.1 VSIX](https://github.com/kevanwee/pmd-agents/releases/download/v0.7.1/pmd-agents-0.7.1.vsix) and [SHA-256 checksum](https://github.com/kevanwee/pmd-agents/releases/download/v0.7.1/pmd-agents-0.7.1.vsix.sha256). Compare the checksum with `Get-FileHash .\pmd-agents-0.7.1.vsix -Algorithm SHA256`.
+1. Download the [0.7.2 VSIX](https://github.com/kevanwee/pmd-agents/releases/download/v0.7.2/pmd-agents-0.7.2.vsix) and [SHA-256 checksum](https://github.com/kevanwee/pmd-agents/releases/download/v0.7.2/pmd-agents-0.7.2.vsix.sha256). Compare the checksum with `Get-FileHash .\pmd-agents-0.7.2.vsix -Algorithm SHA256`.
 2. In VS Code, run **Extensions: Install from VSIX**, select the download, then **Developer: Reload Window**. Node.js, npm and Python are not needed to install or run the VSIX.
 3. Open **PMD Agents** in Explorer, then **Open guild**. Trust only workspaces you trust to run local extensions.
 4. Under **Connections → Choose asset pack**, select a folder containing a compatible `manifest.json` and artwork you are permitted to use. **The VSIX includes no game artwork.** Without a pack, session observation works but the animated scene is unavailable. Existing source import tools need a source checkout, Python and Pillow; see [Import artwork](#import-artwork). They do not establish permission to use the downloaded material.
@@ -74,7 +74,7 @@ Move colours follow the species' primary type for every type, from the pack's ow
 
 ### Favorites
 
-Every new teammate gets its own Pokémon. The guild reviews who is already on the team and spawns the first **favorite** nobody is using, top to bottom; once the favorites are all in use, it picks a random species from your pack that no active teammate has. Another form of the same species, such as a shiny, counts as the same Pokémon. Species repeat only when your pack has fewer than the team needs. A teammate keeps its Pokémon while it is on the team; one that returns after its Pokémon was taken gets a new one, unless you chose it yourself.
+Every new teammate gets its own Pokémon. The guild reviews every agent it knows in this workspace and spawns the first **favorite** none of them has, top to bottom; once the favorites are all taken, it picks a random unused species from your pack. Another form of the same species, such as a shiny, counts as the same Pokémon. An agent keeps its Pokémon until you change it, even after closing and resuming its chat. When every species is taken, a new agent shares with the chat that got its Pokémon longest ago and is not on the team.
 
 Add favorites from any Pokémon's menu in the storage system (**☆ Add to favorites**, or per form under **Forms**), then manage them under the **Favorites** tab: a grid of equal-size icons numbered by priority. Drag a tile (or press Alt+arrow keys) to reorder, and click it to switch its form or remove it. They are saved in the `pmdAgents.favorites` setting as Pokédex form ids (for example `appletun` or `pawmot-shiny`), so you can also edit or sync them like any setting. Favorites that are not in your pack yet are imported in the background from the pinned SpriteCollab revision, with the usual receipts.
 
@@ -125,7 +125,7 @@ npm run package
 
 In VS Code:
 
-1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-0.7.1.vsix`.
+1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-0.7.2.vsix`.
 2. Run **Developer: Reload Window**, then look for **PMD Agents** in Explorer. **Open guild** opens its full controls.
 3. Choose a local artwork pack under **Connections → Choose asset pack**.
 4. Every discovered session spawns a Pokémon as it appears. **Connections → Auto-attach** controls this (and **Workspace auto-connect** the narrower, verified-workspace mode). If another guild window shares the same folders, automatic attachment pauses and you choose the intended session manually.
