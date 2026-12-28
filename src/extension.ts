@@ -43,7 +43,7 @@ export async function activate(context:vscode.ExtensionContext) {
  const post=(message:unknown)=>{for(const webview of views.keys())void webview.postMessage(message);desktop?.send({type:'message',message});};
  let desktopShown=false;
  const speaker=new Speaker(join(context.globalStorageUri.fsPath,'speaker'),randomUUID());
- const soundSettings=()=>{const c=vscode.workspace.getConfiguration('pmdAgents');return {music:c.get<boolean>('music',false),effects:c.get<boolean>('soundEffects',false),musicVolume:c.get<number>('musicVolume',50),effectsVolume:c.get<number>('soundEffectsVolume',50),speaking:speaker.mine?speakingView({full:!!panel?.visible&&!ownerMinimized,desktop:!!desktop&&desktopShown,widget:!!widget?.visible&&!ownerMinimized}):undefined};};
+ const soundSettings=()=>{const c=vscode.workspace.getConfiguration('pmdAgents');return {music:c.get<boolean>('music',true),effects:c.get<boolean>('soundEffects',true),musicVolume:c.get<number>('musicVolume',50),effectsVolume:c.get<number>('soundEffectsVolume',50),speaking:speaker.mine?speakingView({full:!!panel?.visible&&!ownerMinimized,desktop:!!desktop&&desktopShown,widget:!!widget?.visible&&!ownerMinimized}):undefined};};
  const visibility=()=>{for(const [webview,isVisible] of views)void webview.postMessage({type:'visibility',visible:isVisible()&&!ownerMinimized});};
  const marker='PMD Agents widget '+randomUUID();
  const indicator=vscode.window.createStatusBarItem('pmdAgents.widget',vscode.StatusBarAlignment.Left,0);

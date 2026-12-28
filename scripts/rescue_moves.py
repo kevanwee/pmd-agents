@@ -1,11 +1,12 @@
-import hashlib, io, json, re
+import csv, hashlib, io, json, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image
+from rescue_dungeons import DATA
 from rescue_maps import REPO, REV, fetch
 
 EFFECT_COUNT=448
-CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original move effects and move data, decoded from pinned pret/pmd-red. Local reference only.'
+CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original move effects and move data, decoded from pinned pret/pmd-red. Move lists shorter than eight attacks are completed from PokeAPI (BSD-3-Clause). Local reference only.'
 BACKGROUND=4
 OWN_PALETTE=14
 CANVAS=192
@@ -13,6 +14,10 @@ KEEPS_PALETTE=0x400
 SIZES={0:[(1,1),(2,2),(4,4),(8,8)],1:[(2,1),(4,1),(4,2),(8,4)],2:[(1,2),(1,4),(2,4),(4,8)]}
 BODIES={1:'Attack',2:'Strike',3:'Shoot',8:'Swing',9:'Double',10:'Hop',11:'Charge',12:'Rotate',98:'Rotate',99:'Rotate'}
 ATTACHMENTS={0:'head',-1:'ground'}
+LEVEL_UP,MACHINE=1,4
+ENOUGH_ATTACKS=8
+ATTACK_POWER=3
+RENAMED={'feintattack':'faintattack','highjumpkick':'hijumpkick','smellingsalts':'smellingsalt'}
 PLACES={'cast':'unk0','attack':'unk2','hit':'unk4','projectile':'unk6'}
 
 def integers(line):
@@ -128,18 +133,47 @@ def learnsets(monsters, learned):
     dex={m['name'].removeprefix('MonsterName'):m['dexInternal'][0] for m in monsters}
     return {f"{dex[entry['pokemon']]:04d}":list(dict.fromkeys(identifier(m['move']) for m in entry['levelUpMoves'])) for entry in learned if entry['pokemon'] in dex}
 
+def comparable(name):
+    plain=re.sub(r'[^a-z0-9]','',name.lower())
+    return RENAMED.get(plain,plain)
+
+def topped_up(recorded, moves, names, known, types):
+    attacks={comparable(name):name for name,move in moves.items() if move['power']>=ATTACK_POWER};found={}
+    for species,move,method in known:
+        name=attacks.get(comparable(names[move]))
+        if name and method in (LEVEL_UP,MACHINE): found.setdefault(species,{LEVEL_UP:[],MACHINE:[]})[method].append(name)
+    result=dict(recorded)
+    for species,learned in found.items():
+        key=f'{species:04d}';own=recorded.get(key,[]);count=lambda names:sum(moves[name]['power']>=ATTACK_POWER for name in names)
+        if count(own)>=ENOUGH_ATTACKS: continue
+        names_of=list(dict.fromkeys(own+learned[LEVEL_UP]))
+        machines=[name for name in dict.fromkeys(learned[MACHINE]) if name not in names_of]
+        machines.sort(key=lambda name:moves[name]['type'] not in types.get(species,()))
+        result[key]=names_of+machines[:max(0,ENOUGH_ATTACKS-count(names_of))]
+    return dict(sorted(result.items()))
+
+def main_games(get):
+    rows=lambda name:list(csv.DictReader(io.StringIO(get(DATA+name+'.csv').decode('utf-8'))))
+    species={row['id']:int(row['species_id']) for row in rows('pokemon') if row['is_default']=='1'}
+    kinds={row['id']:row['identifier'] for row in rows('types')};types={}
+    for row in rows('pokemon_types'):
+        if row['pokemon_id'] in species: types.setdefault(species[row['pokemon_id']],set()).add(kinds[row['type_id']])
+    known=[(species[row['pokemon_id']],int(row['move_id']),int(row['pokemon_move_method_id'])) for row in rows('pokemon_moves') if row['pokemon_id'] in species]
+    return {int(row['id']):row['identifier'] for row in rows('moves')},known,types
+
 def by_type(moves):
-    attacks=[(name,move) for name,move in moves.items() if move['power']>=3 and any(place in move for place in ('attack','hit','projectile'))]
+    attacks=[(name,move) for name,move in moves.items() if move['power']>=ATTACK_POWER and any(place in move for place in ('attack','hit','projectile'))]
     result={}
     for name,move in sorted(attacks,key=lambda item:item[1]['power']): result.setdefault(move['type'],[]).append(name)
     return result
 
 def export(out, cache):
     out=Path(out);out.mkdir(parents=True,exist_ok=True);sources={}
-    def get(path):
-        raw=fetch(cache,REPO+path)
-        sources[path]=dict(url=REPO+path,file=path.rsplit('/',1)[1],sha256=hashlib.sha256(raw).hexdigest())
+    def get_url(url):
+        raw=fetch(cache,url)
+        sources[url]=dict(url=url,file=url.rsplit('/',1)[1],sha256=hashlib.sha256(raw).hexdigest())
         return raw
+    def get(path): return get_url(REPO+path)
     def text(path): return get(path).decode('utf-8')
     tables=text('src/effect_data.c');table=effect_table(tables);moves=move_table(tables)
     learned=json.loads(text('data/monster/learnset/learnset_data.json'));learned=learned if isinstance(learned,list) else next(iter(learned.values()))
@@ -154,6 +188,7 @@ def export(out, cache):
         return text(code),text(palette),Image.open(io.BytesIO(get(image)))
     effects=Effects(table,load,lambda n:text(f'graphics/ax/pal/{n}.pal'))
     result=dict(version=1,revision=REV,credit=CREDIT,effects={},moves=moves_from(moves,ids,data,learnable,effects),learnsets=learnsets(monsters,learned))
+    result['learnsets']=topped_up(result['learnsets'],result['moves'],*main_games(get_url))
     result['byType']=by_type(result['moves'])
     written=['moves.json']
     for number in sorted(n for n in used if n and effects.render(n)):

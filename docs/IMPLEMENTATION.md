@@ -553,7 +553,7 @@ ten dungeons, 68 to 165 in each:
   second, and a tie places it in both. This is a choice made here, not data from a game.
 - Legendary and mythical Pokémon do not appear.
 - Each floor draws 32 of the residents from its seed, so every view and window shows the same
-  ones. The next opponent is a random one of those that have not appeared lately.
+  ones. A newcomer is a random one of those that have not appeared lately.
 - 57 species have no finished sprites or portrait in SpriteCollab and are skipped by name. The
   importer picks them up when the pinned revision moves on.
 - A species' data is a file of its own in the pack's `wild` folder. The host reads only the 32 a
@@ -573,7 +573,7 @@ See [the design](superpowers/specs/2026-12-28-music-and-sound-design.md).
 - Moves, hits, faints, traps, warps and stairs use the game's effects. The followed agent is loudest,
   others on screen are quieter and those off screen are silent. A cue plays when an agent starts to
   need you, and never when a turn finishes.
-- Music and sound effects each have a switch and a volume, all user settings, and both start off.
+- Music and sound effects each have a switch and a volume, all user settings, and both start on.
 - One view plays at a time: the full guild, then the desktop widget, then the Explorer widget, in
   the VS Code window used last. Quiet silences it. The Sound panel says which view is playing.
 - The cues were chosen from the names and calls in the game's source and have not been compared by ear with a console.
@@ -595,3 +595,22 @@ All 380 songs and effects render without an error.
   track from ende.app, not the game's.
 - The page was checked in Edge at 1440 × 900, 1280 × 600 and 390 × 844. It will be published at
   https://kevanwee.github.io/pmd-agents/ with 1.0.0.
+
+## Standing wild Pokémon, varied moves and sound on by default (29 December 2026)
+
+- An opponent used to appear beside an agent once it stopped. Now a floor starts with about two wild
+  Pokémon in each room, except near the stairs. An agent walks to the nearest free one, and others walk
+  around it. A web search uses the same Pokémon from three tiles away. If nothing suitable is free, one
+  fades in at least four steps away when the floor has room.
+- A fainted Pokémon is replaced after 2.5 seconds elsewhere, at least four tiles from every agent. A
+  Pokémon that an agent leaves stays, with the hits it has taken.
+- On 60 simulated small floors with one agent, the first fight began after 1 second (median, longest 2.6)
+  and the next one 2.6 seconds after the last (median, longest 6.8).
+- Commands always used one move, and newer species shared a list for their type. Now 984 of 1,025
+  species have eight attacks: up to five for edits and three for commands. The rotation carries on
+  from fight to fight and floor to floor.
+- `npm run import:scenery` completes short move lists from the main games' level-up moves, then from
+  machines, own type first. Only moves that Red Rescue Team can draw are used. An older pack still
+  works and keeps the lists by type.
+- Upgrade the extension before the pack: 0.7.102 and earlier refuse move data with this many species.
+- The README animations, the site clips and the ten-second tour still show the earlier battles.

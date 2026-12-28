@@ -1,6 +1,6 @@
 import unittest
 from PIL import Image
-from rescue_moves import EFFECT_COUNT, Effects, effect_table, learnsets, move_ids, moves_from
+from rescue_moves import EFFECT_COUNT, Effects, effect_table, learnsets, move_ids, moves_from, topped_up
 
 POSE='const ax_pose %s[] = {\n    { -1, { 0, 0 }, %d, %d, %d },\n    { -1, { 255, -1 }, 65535, 65535, 65535 },\n};\n'
 ANIM='const ax_anim %s[] = {\n    { %d,   0,   %d, { %d, %d }, { 0, 0 } },\n    { 0,   0,   0, { 0, 0 }, { 0, 0 } },\n};\n'
@@ -73,6 +73,18 @@ class MoveEffectTests(unittest.TestCase):
         monsters=[dict(name='MonsterNameHoOh',dexInternal=[250,277])]
         learned=[dict(pokemon='HoOh',levelUpMoves=[dict(move='MOVE_GUST',level=1),dict(move='MOVE_GUST',level=9),dict(move='MOVE_WISH',level=9)],HMTMMoves=['MOVE_CUT'])]
         self.assertEqual(learnsets(monsters,learned),{'0250':['GUST','WISH']})
+    def test_a_short_move_list_is_topped_up_from_the_main_games(self):
+        attack=lambda kind:dict(type=kind,power=7)
+        moves={**{f'HIT_{n}':attack('normal') for n in range(8)},'GROWL':dict(type='normal',power=2),'SOLARBEAM':attack('grass'),'SURF':attack('water'),'FAINT_ATTACK':attack('dark')}
+        names={**{n+1:f'hit-{n}' for n in range(8)},20:'growl',21:'solar-beam',22:'surf',23:'feint-attack',24:'apple-acid'}
+        level,machine=1,4
+        known=[(842,1,level),(842,20,level),(842,23,level),(842,24,level),(842,22,machine),(842,21,machine),(25,1,level),(25,2,level),*[(9,n+1,level) for n in range(8)]]
+        recorded={'0025':['HIT_5'],'0009':[f'HIT_{n}' for n in range(8)]}
+        self.assertEqual(topped_up(recorded,moves,names,known,{842:{'grass','dragon'}}),{'0009':recorded['0009'],'0025':['HIT_5','HIT_0','HIT_1'],'0842':['HIT_0','FAINT_ATTACK','SOLARBEAM','SURF']})
+    def test_a_full_move_list_takes_no_machines(self):
+        moves={f'HIT_{n}':dict(type='normal',power=7) for n in range(9)}
+        known=[(900,n,1) for n in range(8)]+[(900,8,4)]
+        self.assertEqual(len(topped_up({},moves,{n:f'hit-{n}' for n in range(9)},known,{})['0900']),8)
     def test_unparsed_table_is_an_error(self):
         with self.assertRaises(ValueError): effect_table('static const x y[448] = {\n};')
         self.assertEqual(EFFECT_COUNT,448)

@@ -15,7 +15,7 @@ to "work on the music ports". The decisions below were made while building and a
 
 ## Rules
 
-- **Off by default.** Music and sound effects have separate switches and share a volume. They are user
+- **On by default**, at the owner's request (29 December 2026). Music and sound effects each have a switch and a volume. They are user
   settings, so one change applies to every window.
 - One view plays at a time: the full guild when it is visible, then the desktop widget, then the
   Explorer widget. With several VS Code windows, the one used last plays.

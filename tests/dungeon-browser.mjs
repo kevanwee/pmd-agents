@@ -102,13 +102,12 @@ const scenarios={
  },
  async 'the host sends each floor its own wild Pokémon'(){
   const page=await open(),deep=floor('stormysea',4);
-  const chosen=await page.evaluate(()=>window.PMD_BOOT.pack.wild.filter(s=>s.dex>400).slice(0,3));assert.equal(chosen.length,3);
+  const chosen=await page.evaluate(()=>window.PMD_BOOT.pack.wild.splice(0).filter(s=>s.dex>400).slice(0,3));assert.equal(chosen.length,3);
   await show(page,[agent('a','editing')],deep,mons);await until(page,()=>window.sent.some(m=>m.type==='wild'&&m.dungeon==='stormysea'&&m.seed===4));
   await page.evaluate(species=>window.postMessage({type:'wild',dungeon:'stormysea',seed:4,species},'*'),chosen);await page.waitForTimeout(100);
-  const already=(await data(page)).members[0].foe;await page.evaluate(()=>{window.seen=[];});
-  const met=()=>page.evaluate(first=>[...new Set(window.seen.flatMap(s=>s.members.map(m=>m.foe)).filter(foe=>foe&&foe!==first))].sort(),already);
-  await until(page,first=>new Set(window.seen.flatMap(s=>s.members.map(m=>m.foe)).filter(foe=>foe&&foe!==first)).size===3,already,40000);
-  assert.deepEqual(await met(),chosen.map(s=>s.id).sort());await page.close();
+  const standing=await page.evaluate(()=>JSON.parse(document.querySelector('canvas').dataset.wild));
+  assert.ok(standing.length>=6);assert.deepEqual([...new Set(standing.map(foe=>foe.id))].sort(),chosen.map(s=>s.id).sort());await picture(page,'populated');
+  await until(page,()=>window.seen.at(-1).members[0].foe);await page.close();
  },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);

@@ -3,7 +3,7 @@ import type {Species} from './world';
 export interface Effect {file:string;w:number;h:number;rows:number;durations:number[][];origin:number[];attach:'head'|'body'|'ground';loop:boolean}
 export interface Move {name:string;type:string;power:number;body:string;cast?:string;attack?:string;hit?:string;projectile?:string;arc:boolean}
 export interface MoveData {version:1;revision:string;credit:string;effects:Record<string,Effect>;moves:Record<string,Move>;learnsets:Record<string,string[]>;byType:Record<string,string[]>}
-const MAX_ENTRIES=512,MAX_CELL=192,MAX_FRAMES=128,MAX_DURATION=600;
+const MAX_ENTRIES=1200,MAX_CELL=192,MAX_FRAMES=128,MAX_DURATION=600;
 const within=(value:unknown,low:number,high:number)=>Number.isInteger(value)&&(value as number)>=low&&(value as number)<=high;
 const text=(value:unknown,limit=60)=>typeof value==='string'&&value.length>0&&value.length<=limit;
 function table<T>(value:unknown,name:string,valid:(entry:T)=>boolean):Record<string,T>{
@@ -25,8 +25,8 @@ export function parseMoves(value:unknown):MoveData {
  table<string[]>(data.learnsets,'learnsets',known);table<string[]>(data.byType,'type lists',known);
  return data;
 }
-export interface MoveSet {ordinary:Move[];strong:Move;ranged?:Move}
-const ATTACK_POWER=3,ORDINARY_MOVES=3;
+export interface MoveSet {ordinary:Move[];strong:Move[];ranged:Move[]}
+const ATTACK_POWER=3,ORDINARY_MOVES=5,STRONG_MOVES=3;
 const LISTED_AS:Record<string,string>={fairy:'normal'};
 const showsEffect=(move:Move)=>!!(move.attack||move.hit||move.projectile);
 function spread<T>(list:T[],count:number,start:number):T[]{
@@ -39,11 +39,11 @@ export function movesFor(species:Pick<Species,'dex'|'element'>,data:MoveData,typ
  const learned=attacks(data.learnsets[dex]??[]);
  const listed=()=>attacks((types?.[dex]??[species.element??'']).flatMap(type=>data.byType[LISTED_AS[type]??type]??[]));
  const candidates=learned.length?learned:listed(),start=learned.length?0:species.dex??0;
- const strong=candidates.filter(showsEffect).at(-1)??candidates.at(-1);
- if(!strong)return;
- const others=candidates.filter(move=>move!==strong);
+ const vividest=candidates.some(showsEffect)?candidates.filter(showsEffect):candidates;
+ if(!vividest.length)return;
+ const strong=vividest.slice(-Math.max(1,Math.min(STRONG_MOVES,Math.floor(candidates.length/2))));
+ const others=candidates.filter(move=>!strong.includes(move));
  const vivid=spread(others.filter(showsEffect),ORDINARY_MOVES,start);
  const ordinary=[...vivid,...spread(others.filter(move=>!showsEffect(move)),ORDINARY_MOVES-vivid.length,start)];
- const ranged=candidates.filter(move=>move.projectile).at(-1);
- return {ordinary:ordinary.length?ordinary:[strong],strong,...(ranged?{ranged}:{})};
+ return {ordinary:ordinary.length?ordinary:strong,strong,ranged:candidates.filter(move=>move.projectile).slice(-STRONG_MOVES)};
 }

@@ -7,7 +7,7 @@ const animation={file:'a.png',w:16,h:16,rows:1,durations:[6,6,6],anchors:[[[8,8]
 const species={animations:{Attack:animation,Charge:animation}},data=moveData();
 const waterGun:Move={name:'Water Gun',type:'water',power:7,body:'Attack',attack:'21',projectile:'317',hit:'317',arc:false};
 const withCast:Move={...waterGun,cast:'21'};
-const set:MoveSet={ordinary:[data.moves.EMBER,data.moves.SCRATCH,data.moves.GROWL],strong:data.moves.FLAMETHROWER};
+const set:MoveSet={ordinary:[data.moves.EMBER,data.moves.SCRATCH,data.moves.GROWL],strong:[data.moves.FLAMETHROWER,data.moves.EMBER],ranged:[data.moves.EMBER]};
 test('a projectile leaves at the native hit frame and lands before the target reacts',()=>{
  const at=(ms:number)=>playMove(species,waterGun,data,'ordinary',ms);
  assert.deepEqual(at(99).effects,[]);
@@ -48,6 +48,6 @@ test('a looping effect repeats in flight, and no effect outlasts two seconds',()
  assert.equal(playMove(species,long,looping,'ordinary',0).length,2600);
 });
 test('stances pick from the set in turn',()=>{
- assert.equal(nextMove(set,'strong',5),set.strong);
+ assert.deepEqual([0,1,2].map(n=>nextMove(set,'strong',n)),[...set.strong,set.strong[0]]);
  assert.deepEqual([0,1,2,3].map(n=>nextMove(set,'ordinary',n)),[...set.ordinary,set.ordinary[0]]);
 });

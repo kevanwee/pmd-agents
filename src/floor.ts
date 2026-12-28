@@ -2,10 +2,10 @@ export const TILE=24,WALL=0,GROUND=1,POOL=2;
 export type FloorSize='small'|'medium'|'large';
 export interface Tile {x:number;y:number}
 export interface Room extends Tile {w:number;h:number}
-export interface Floor {w:number;h:number;tiles:Uint8Array;rooms:Room[];stairs:Tile;sites:Tile[]}
+export interface Floor {w:number;h:number;tiles:Uint8Array;rooms:Room[];stairs:Tile}
 export interface Reach {cost(tile:Tile):number;path(to:Tile):Tile[]}
 const SHAPES={small:{w:28,h:20,columns:2,rows:2},medium:{w:42,h:26,columns:3,rows:2},large:{w:56,h:32,columns:4,rows:3}};
-const EDGE=2,ROOM_GAP=2,MIN_WIDTH=7,MIN_HEIGHT=5,SITE_COLUMNS=4,SITE_ROWS=2,SMALLEST_POOL=6;
+const EDGE=2,ROOM_GAP=2,MIN_WIDTH=7,MIN_HEIGHT=5,SMALLEST_POOL=6;
 const NEIGHBOURS=[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
 const DIAGONAL=Math.SQRT2;
 export const sizeFor=(agents:number):FloorSize=>agents<=2?'small':agents<=5?'medium':'large';
@@ -55,13 +55,8 @@ export function generateFloor(seed:number,size:FloorSize):Floor{
   }
   if(pool.size>=SMALLEST_POOL)for(const n of pool)tiles[n]=POOL;
  }
- const sites=rooms.flatMap(room=>{
-  const found:Tile[]=[];
-  for(let y=room.y+1;y<room.y+room.h;y+=SITE_ROWS)for(let x=room.x+1;x+1<room.x+room.w;x+=SITE_COLUMNS)found.push({x,y});
-  return found;
- });
  const home=rooms[between(0,rooms.length-1)];
- return {w,h,tiles,rooms,sites,stairs:{x:home.x+between(1,home.w-2),y:home.y+2}};
+ return {w,h,tiles,rooms,stairs:{x:home.x+between(1,home.w-2),y:home.y+2}};
 }
 export const tileAt=(floor:Floor,x:number,y:number)=>x<0||y<0||x>=floor.w||y>=floor.h?WALL:floor.tiles[y*floor.w+x];
 export function maskAt(floor:Floor,x:number,y:number):number{
@@ -71,9 +66,10 @@ export function maskAt(floor:Floor,x:number,y:number):number{
   return (own===GROUND?other!==WALL:other===own)?mask|1<<bit:mask;
  },own===GROUND?0x200:own===POOL?0x100:0);
 }
-export function reach(floor:Floor,from:Tile,overPools:boolean):Reach{
+export function reach(floor:Floor,from:Tile,overPools:boolean,blocked:Tile[]=[]):Reach{
  const costs=new Float64Array(floor.w*floor.h).fill(Infinity),previous=new Int32Array(floor.w*floor.h).fill(-1);
- const open=(x:number,y:number)=>{const tile=tileAt(floor,x,y);return tile===GROUND||overPools&&tile===POOL;};
+ const inTheWay=new Set(blocked.map(({x,y})=>y*floor.w+x));
+ const open=(x:number,y:number)=>{const tile=tileAt(floor,x,y);return (tile===GROUND||overPools&&tile===POOL)&&!inTheWay.has(y*floor.w+x);};
  const start=from.y*floor.w+from.x,queue=[start];costs[start]=0;
  for(let n=0;n<queue.length;n++){
   const index=queue[n],x=index%floor.w,y=Math.floor(index/floor.w);

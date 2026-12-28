@@ -18,7 +18,7 @@ Codex and Claude Code sessions appear in VS Code as Pokémon. They rest at a bas
 | is thinking | explores from room to room |
 | reads or searches files | scouts one room |
 | edits | battles a wild Pokémon with moves it learns in the game |
-| runs a command | battles with its strongest move |
+| runs a command | battles with its strongest moves |
 | works with a subagent | is followed by a partner |
 | gets an error from a tool | steps on a trap |
 | **needs approval or an answer** | **stops where it is with `!` or `?`** |
@@ -39,7 +39,7 @@ Battles are decoration. Winning one never means that the code works, and "Turn f
 - Pick any drawn Pokémon or form from the storage system, and list favorites for new agents to spawn as.
 - Explore ten dungeons with more than 800 wild Pokémon. Swimmers cross water, Fire types cross lava, and the rest walk around.
 - Rest in any of 57 Friend Areas from Red Rescue Team.
-- Turn on **Sound** for the game's own music and effects. Each has its own volume. They start switched off.
+- Hear the game's own music and effects. **Sound** has a switch and a volume for each.
 
 ![The storage system open on Box 1, with Charmander's forms listed](docs/screenshots/storage.png)
 

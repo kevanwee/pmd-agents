@@ -51,32 +51,40 @@ function library(){
  for(const type of ['water','psychic','rock','normal'])data.byType[type]=Object.keys(data.moves).filter(id=>new RegExp('^'+type+'\\d','i').test(id));
  return data;
 }
-const all=(set:ReturnType<typeof movesFor>)=>[...set!.ordinary,set!.strong];
+const all=(set:ReturnType<typeof movesFor>)=>[...set!.ordinary,...set!.strong];
 test('Charmander uses its own attacking moves, strongest for commands',()=>{
  const set=movesFor({dex:4,element:'fire'},library())!;
- assert.equal(set.strong.name,'Flamethrower');assert.deepEqual(set.ordinary.map(m=>m.name),['Ember','Scratch']);
+ assert.deepEqual(set.strong.map(m=>m.name),['Flamethrower']);assert.deepEqual(set.ordinary.map(m=>m.name),['Ember','Scratch']);
  assert.deepEqual(movesFor({dex:4,element:'dragon'},library()),set,'a mega form uses its species\' learnset');
 });
-test('the long-range move is the strongest one that flies',()=>{
- const data=library();assert.equal(movesFor({dex:4,element:'fire'},data)!.ranged!.name,'Ember');assert.equal(movesFor({dex:133,element:'normal'},data)!.ranged,undefined);
- data.moves.FLAMETHROWER.projectile='137';assert.equal(movesFor({dex:4,element:'fire'},data)!.ranged!.name,'Flamethrower');
+test('long-range moves are the strongest ones that fly',()=>{
+ const data=library();assert.deepEqual(movesFor({dex:4,element:'fire'},data)!.ranged.map(m=>m.name),['Ember']);assert.deepEqual(movesFor({dex:133,element:'normal'},data)!.ranged,[]);
+ data.moves.FLAMETHROWER.projectile='137';assert.deepEqual(movesFor({dex:4,element:'fire'},data)!.ranged.map(m=>m.name),['Ember','Flamethrower']);
 });
 test('Eevee mixes Bite with moves that have no effect',()=>{
  const set=movesFor({dex:133,element:'normal'},library())!;
- assert.equal(set.strong.name,'Bite');assert.deepEqual(set.ordinary.map(m=>m.name),['Tackle','Take Down']);
+ assert.deepEqual(set.strong.map(m=>m.name),['Bite']);assert.deepEqual(set.ordinary.map(m=>m.name),['Tackle','Take Down']);
 });
 test('a Pokémon without attacks of its own uses its types',()=>{
  assert.ok(all(movesFor({dex:63,element:'psychic'},library())).every(m=>m.type==='psychic'&&m.power>=3),'Abra');
  const types={'0719':['rock','fairy']};
  assert.deepEqual(new Set(all(movesFor({dex:719,element:'normal'},library(),types)).map(m=>m.type)),new Set(['rock','normal']),'Diancie');
 });
-test('two newer Pokémon of one type get different ordinary moves',()=>{
- const froakie=movesFor({dex:656,element:'water'},library())!,sobble=movesFor({dex:816,element:'water'},library())!;
- assert.ok([...all(froakie),...all(sobble)].every(m=>m.type==='water'));assert.notDeepEqual(froakie.ordinary,sobble.ordinary);
- for(const set of [froakie,sobble]){assert.equal(set.ordinary.length,3);assert.equal(new Set(all(set)).size,4);assert.equal(set.strong.name,'water 7');}
+test('Pokémon without a move list start their type\'s moves at different places',()=>{
+ const [froakie,drizzile]=[656,817].map(dex=>movesFor({dex,element:'water'},library())!);
+ assert.ok([...all(froakie),...all(drizzile)].every(m=>m.type==='water'));assert.notDeepEqual(froakie.ordinary,drizzile.ordinary);
+ for(const set of [froakie,drizzile]){assert.equal(new Set(all(set)).size,8);assert.deepEqual(set.strong.map(m=>m.name),['water 5','water 6','water 7']);}
+});
+test('a Pokémon with many attacks varies both its ordinary and its strong moves',()=>{
+ const data=library();data.learnsets['0842']=[...data.byType.water,...data.byType.normal,'SCRATCH'];const set=movesFor({dex:842,element:'grass'},data)!;
+ assert.equal(set.strong.length,3);assert.equal(set.ordinary.length,5);assert.equal(new Set(all(set)).size,8);
+ assert.ok(Math.min(...set.strong.map(m=>m.power))>=Math.max(...set.ordinary.map(m=>m.power)));
+});
+test('move lists for every species fit',()=>{
+ const data=library();for(let dex=1;dex<=1025;dex++)data.learnsets[String(dex).padStart(4,'0')]=['SCRATCH'];assert.equal(parseMoves(data),data);
 });
 test('a single attack serves both stances and none at all gives nothing',()=>{
  const data=library();data.byType.ghost=['BITE'];
- const single=movesFor({dex:900,element:'ghost'},data)!;assert.deepEqual(single.ordinary,[single.strong]);
+ const single=movesFor({dex:900,element:'ghost'},data)!;assert.deepEqual(single.ordinary,single.strong);
  assert.equal(movesFor({dex:900,element:'bug'},data),undefined);assert.equal(movesFor({},data),undefined);
 });

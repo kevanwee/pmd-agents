@@ -107,13 +107,13 @@
         },
         "pmdAgents.music": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "application",
           "description": "Play Red Rescue Team music for the dungeon or Friend Area you see. Needs an asset pack with sound. Only the VS Code window you used last plays."
         },
         "pmdAgents.soundEffects": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "application",
           "description": "Play Red Rescue Team sound effects for moves, traps and stairs, and when an agent starts to need you."
         },
