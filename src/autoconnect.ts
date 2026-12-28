@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readdir,readFile,stat,writeFile,rename,unlink} from 'node:fs/promises';
 import {resolve,dirname,join} from 'node:path';
 import {realpathSync} from 'node:fs';
+import {processGone,removeAbandoned} from './abandoned';
 function canonical(path:string){let p=resolve(path);try{p=realpathSync.native(p);}catch{}return process.platform==='win32'?p.toLowerCase():p;}
 export function workspaceKey(path:string){return createHash('sha256').update(canonical(path)).digest('hex');}
 function scope(path:string){const parents:string[]=[];for(let p=canonical(path);;p=dirname(p)){parents.push(workspaceKey(p));if(dirname(p)===p)break;}return {key:parents[0],parents};}
@@ -21,6 +22,7 @@ export class WorkspaceLease {
  private record:Lease;
  private file:string;
  private closed=false;
+ private cleaned=false;
  private chain:Promise<void>=Promise.resolve();
  readonly eligible=new Set<string>();
  state:'single'|'ambiguous'|'unavailable'='unavailable';
@@ -33,6 +35,7 @@ export class WorkspaceLease {
    this.eligible.clear();this.state='unavailable';
    try{
     await mkdir(this.directory,{recursive:true,mode:0o700});
+    if(!this.cleaned){await removeAbandoned(this.directory);this.cleaned=true;}
     this.record={...this.record,at:Date.now(),scopes:roots.map(scope)};
     await writeFile(this.file+'.tmp',JSON.stringify(this.record),{mode:0o600});await rename(this.file+'.tmp',this.file);
     const names=(await readdir(this.directory)).filter(n=>/^[a-f0-9-]+\.json$/.test(n));if(names.length>256)return;
@@ -43,7 +46,7 @@ export class WorkspaceLease {
      const p=parseLease(text);
      if(!p){if(expired(renewedAt))continue;return;}
      if(p.id===this.id||expired(p.at))continue;
-     try{process.kill(p.pid,0);}catch(e){if((e as NodeJS.ErrnoException).code==='ESRCH')continue;}
+     if(processGone(p.pid))continue;
      peers.push(p);
     }
     for(const current of this.record.scopes)if(!peers.some(peer=>peer.scopes.some(other=>current.parents.includes(other.key)||other.parents.includes(current.key))))this.eligible.add(current.key);
