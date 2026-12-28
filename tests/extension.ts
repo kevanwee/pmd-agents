@@ -10,6 +10,13 @@ export async function run(){
  while(!extension.isActive&&Date.now()<activationDeadline)await new Promise(r=>setTimeout(r,100));
  assert.ok(extension.isActive,'PMD did not activate automatically in a fresh window');
  const api=extension.exports;
+ if(!vscode.workspace.getConfiguration('pmdAgents').get('autoShowWidget')){
+  const expeditionDeadline=Date.now()+20000;
+  while(!api.view().expedition&&Date.now()<expeditionDeadline)await new Promise(r=>setTimeout(r,100));
+  assert.ok(!api.widgetReady(),'The Explorer widget was opened, so this run proves nothing');
+  assert.ok(api.view().expedition,'The desktop widget has no expedition while the Explorer widget is closed');
+  return;
+ }
  const startupDeadline=Date.now()+15000;
  while(!api.widgetReady()&&Date.now()<startupDeadline)await new Promise(r=>setTimeout(r,100));
  assert.ok(api.widgetReady(),'Explorer widget did not initialize automatically without Show Widget');

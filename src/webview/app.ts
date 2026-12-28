@@ -11,7 +11,7 @@ import {Navigator,terrains,segment,canStand} from '../navigation';
 import {frameAt,facing,type Pack,type Species,type Point} from '../world';
 import {crossingOf,type Dungeon} from '../dungeons';
 import {generateFloor,TILE,type Floor} from '../floor';
-import {Expedition,type ExpeditionState} from '../expedition';
+import {Expedition,atWork,type ExpeditionState} from '../expedition';
 import {Crew,faintLength,FOE_DISTANCE,type Member} from '../crew';
 import {Director,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
@@ -93,7 +93,7 @@ interface Leaver {species:Species;p:Point;direction:number;left:number}
 const LEAVE_TIME=400,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
 const director=new Director();
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
-let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers:Leaver[]=[],markers:Marker[]=[],drawTimes:number[]=[];
+let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=new Map<string,Leaver>(),markers:Marker[]=[],drawTimes:number[]=[];
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
 const mark=(a:Agent)=>a.attention==='none'?'':a.attention==='input'?'?':'!';
@@ -120,7 +120,7 @@ function explore(){
 }
 function follow(){
  if(!pack?.dungeons)return;
- const next=director.choose(shown().map(a=>({id:a.id,needsYou:a.attention==='approval'||a.attention==='input',busy:a.activity!=='idle',lastSeen:a.lastSeen})),Date.now())??'';
+ const next=director.choose(shown().map(a=>({id:a.id,needsYou:a.attention==='approval'||a.attention==='input',busy:atWork(a,Date.now()),lastSeen:a.lastSeen})),Date.now())??'';
  const where=delve?.crew.members.has(next)?'dungeon':'base';
  if(next===following&&where===place)return;
  if(where!==place)camera=undefined;
@@ -151,10 +151,11 @@ function ensureActors(){
  const team=residents(),ids=new Set(team.map(a=>a.id));placement.sync([...ids]);
  for(const [id,actor] of actors)if(!ids.has(id)){
   const agent=delve?.crew.members.has(id)&&!still()?agents.find(a=>a.id===id):undefined,sp=agent&&species(agent);
-  if(sp)leavers.push({species:sp,p:actor.p,direction:actor.direction,left:LEAVE_TIME});
+  if(sp)leavers.set(id,{species:sp,p:actor.p,direction:actor.direction,left:LEAVE_TIME});
   actors.delete(id);
  }
  for(const a of team){
+  leavers.delete(a.id);
   const n=placement.slots.get(a.id)!;
   const old=actors.get(a.id),p=terrain().stations[n%6];
   if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen)});
@@ -164,7 +165,7 @@ function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus 
 function render() {
  explore();ensureActors();follow();
  // Keep a native select open while asynchronous activity arrives.
- if(document.activeElement instanceof HTMLSelectElement&&app.contains(document.activeElement))return;
+ if(document.activeElement instanceof HTMLSelectElement&&app.contains(document.activeElement)){showCards();return;}
  const focusKey=(document.activeElement as HTMLElement)?.dataset?.focusKey;
  const scrollTop=sidebar.scrollTop;
  const team=shown(),candidates=agents.filter(a=>!a.attached&&!a.ended);
@@ -446,6 +447,7 @@ function paint(delta:number){
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#132022';ctx.fillRect(0,0,w,h);
  if(!pack)return;
+ for(const [id,leaver] of leavers){leaver.left-=delta;if(leaver.left<=0||still())leavers.delete(id);}
  if(place==='dungeon'){drawDungeon(delta,w,h,dpr);canvas.dataset.drawCount=String(drawCount);return;}
  canvas.dataset.dungeon='[]';canvas.dataset.markers='[]';markers=[];
  const map=scene()!,bg=img(map.file);
@@ -461,8 +463,9 @@ function paint(delta:number){
  if(showPaths){ctx.fillStyle='#70dab72b';ctx.strokeStyle='#70dab7';for(const [index,polygon] of [...(terrain().zones??[terrain().ground]),...terrain().obstacles].entries()){ctx.beginPath();polygon.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=index>=(terrain().zones?.length??1)?'#e86c664d':'#70dab72b';ctx.fill();ctx.stroke();}}
  canvas.dataset.map=map.id;canvas.dataset.environment=JSON.stringify(environmentFrames);canvas.dataset.worldTime=String(worldTime);
  const list=inClearing();
- for(const leaver of leavers){leaver.left-=delta;ctx.globalAlpha=Math.max(0,leaver.left/LEAVE_TIME);drawSprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
- ctx.globalAlpha=1;leavers=leavers.filter(leaver=>leaver.left>0);
+ canvas.dataset.leaving=String(leavers.size);
+ for(const leaver of leavers.values()){ctx.globalAlpha=leaver.left/LEAVE_TIME;drawSprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
+ ctx.globalAlpha=1;
  const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&['working','editing','running'].includes(a.activity);
  for(const a of list){
   const actor=actors.get(a.id)!;

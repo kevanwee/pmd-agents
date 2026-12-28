@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Expedition,RETURN_TIME} from '../src/expedition';
+import {Expedition,RETURN_TIME,SILENT_TIME,atWork} from '../src/expedition';
 import type {Activity} from '../src/core';
-const team=(...activities:Activity[])=>activities.map(activity=>({activity}));
+const team=(...activities:Activity[])=>activities.map(activity=>({activity,lastSeen:0}));
 const DUNGEONS=['tinywoods','mtblaze','skytower'];
 const clock=()=>{let time=0;return {now:()=>time,pass:(milliseconds:number)=>{time+=milliseconds;}};};
 test('an expedition starts with the first worker, stays while anyone works and ends when all are back at base',()=>{
@@ -23,6 +23,15 @@ test('a prompt during the walk back continues the same expedition, a later one s
  expedition.update(team('idle'),DUNGEONS);time.pass(RETURN_TIME);
  assert.notEqual(expedition.update(team('running'),DUNGEONS)!.seed,first.seed,'even when nobody asked in between');
 });
+test('an agent without an event for half an hour no longer holds the floor',()=>{
+ const time=clock(),expedition=new Expedition(Math.random,time.now),server={activity:'running' as const,lastSeen:0};
+ const first=expedition.update([server],DUNGEONS)!;time.pass(SILENT_TIME-1);
+ assert.ok(atWork(server,time.now()));assert.deepEqual(expedition.update([server],DUNGEONS),first,'a long build keeps its floor');
+ time.pass(1);assert.ok(!atWork(server,time.now()));
+ const next=expedition.update([server,{activity:'working',lastSeen:time.now()}],DUNGEONS)!;
+ assert.notEqual(next.dungeon,first.dungeon,'also when no snapshot was asked for in between');
+ time.pass(SILENT_TIME);assert.equal(expedition.update([server],DUNGEONS),undefined,'silence alone does not start one');
+});
 test('the size is fixed when the floor is created',()=>{
  const time=clock(),expedition=new Expedition(Math.random,time.now);
  assert.equal(expedition.update(team('working'),DUNGEONS)!.size,'small');
@@ -40,7 +49,7 @@ test('the same dungeon is never picked twice in a row unless it is the only one'
  assert.equal(only.update(team('working'),['tinywoods'])!.dungeon,'tinywoods');
 });
 test('there is no expedition without dungeons, and a pack that lost the current one starts another',()=>{
- const expedition=new Expedition();
+ const expedition=new Expedition(Math.random,clock().now);
  assert.equal(expedition.update(team('working'),[]),undefined);
  const first=expedition.update(team('working'),['tinywoods'])!;assert.equal(first.dungeon,'tinywoods');
  assert.equal(expedition.update(team('working'),['mtblaze'])!.dungeon,'mtblaze');

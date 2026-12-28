@@ -1,15 +1,17 @@
 import type {Agent} from './core';
 import {sizeFor,type FloorSize} from './floor';
 export interface ExpeditionState {dungeon:string;floor:number;seed:number;size:FloorSize}
-export const RETURN_TIME=20000;
+export const RETURN_TIME=20000,SILENT_TIME=30*60000;
+type Worker=Pick<Agent,'activity'|'lastSeen'>;
+export const atWork=(agent:Worker,now:number)=>agent.activity!=='idle'&&now-agent.lastSeen<SILENT_TIME;
 export class Expedition {
- private current?:ExpeditionState;private previous?:string;private idleSince?:number;
+ private current?:ExpeditionState;private previous?:string;private over=0;
  constructor(private readonly random:()=>number=Math.random,private readonly now:()=>number=Date.now){}
- update(team:Pick<Agent,'activity'>[],dungeons:string[]):ExpeditionState|undefined{
-  const working=team.some(agent=>agent.activity!=='idle'),returned=this.idleSince!==undefined&&this.now()-this.idleSince>=RETURN_TIME;
-  if(returned||this.current&&!dungeons.includes(this.current.dungeon))this.current=undefined;
-  this.idleSince=working?undefined:this.idleSince??this.now();
-  if(working&&!this.current&&dungeons.length)this.current=this.start(team.length,dungeons);
+ update(team:Worker[],dungeons:string[]):ExpeditionState|undefined{
+  const now=this.now(),working=team.filter(agent=>atWork(agent,now));
+  if(now>=this.over||this.current&&!dungeons.includes(this.current.dungeon))this.current=undefined;
+  this.over=working.length?Math.max(...working.map(agent=>agent.lastSeen))+SILENT_TIME:Math.min(this.over,now+RETURN_TIME);
+  if(working.length&&!this.current&&dungeons.length)this.current=this.start(team.length,dungeons);
   return this.current;
  }
  private start(agents:number,dungeons:string[]):ExpeditionState{

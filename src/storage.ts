@@ -19,8 +19,9 @@ export async function locked<T>(path:string,operation:()=>Promise<T>,timeout=100
  for(;;){
   try{handle=await open(lock,'wx');break;}
   catch(error){
-   if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;
-   if(Date.now()>=deadline)throw Error('Asset update is locked: '+lock+'. Close other importers; if a previous importer crashed, remove this lock and retry.');
+   const {code}=error as NodeJS.ErrnoException,beingDeleted=code==='EPERM';
+   if(code!=='EEXIST'&&!beingDeleted)throw error;
+   if(Date.now()>=deadline)throw beingDeleted?error:Error('Asset update is locked: '+lock+'. Close other importers; if a previous importer crashed, remove this lock and retry.');
    await delay(25);
   }
  }

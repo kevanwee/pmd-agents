@@ -204,7 +204,7 @@ In **Activity**, use the source picker to switch between Codex, Claude and termi
 
 Battles, wild Pokémon, floors and stairs are decoration. A wild Pokémon fainting never means the code works, and leaving by the stairs means “turn finished”, never “task succeeded”. Codex reports most of its work as one general command tool, so its agents mostly show the command scene.
 
-A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. All views show the same floor, though positions can differ slightly between them.
+A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor, though positions can differ slightly between them.
 
 A pack without dungeons keeps the earlier scenes: agents train against Substitute in the Friend Area.
 

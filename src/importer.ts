@@ -86,6 +86,13 @@ export async function importSpecies(req:ImportRequest,get:Fetch,names:string):Pr
   source:RAW+root,artists:artistsOf(credit,names),creditRecord:credit,animations,portrait:dir+'portrait.png',portraitCredits:artistsOf(portraitCredit,names),...(portraitPath!==req.path?{portraitFrom:portraitPath}:{})} as Species;
  return {species,files,written,skipped};
 }
+export async function together<T>(items:T[],limit:number,work:(item:T)=>Promise<void>){
+ const queue=[...items],failures:unknown[]=[];
+ await Promise.all(Array.from({length:limit},async()=>{
+  while(queue.length&&!failures.length)try{await work(queue.shift()!);}catch(error){failures.push(error);}
+ }));
+ if(failures.length)throw failures[0];
+}
 /** Write an import into the pack and append it to the manifest atomically. Existing entries with the same id are replaced. */
 export async function writeImport(root:string,result:ImportResult,validate:(root:string,s:Species)=>Promise<void>,list:'sprites'|'wild'='sprites'){
  return locked(resolve(root,'manifest.json'),async()=>{

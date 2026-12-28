@@ -4,7 +4,7 @@ import {readFile,mkdtemp,rm,writeFile,mkdir,cp} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
-import {importSpecies,writeImport,ensurePortraits,artistsOf,cachedFetch,OPTIONAL_ANIMATIONS} from '../src/importer';
+import {importSpecies,writeImport,together,ensurePortraits,artistsOf,cachedFetch,OPTIONAL_ANIMATIONS} from '../src/importer';
 import {validateSpecies,loadPack} from '../src/assets';
 import {portraitFile} from '../src/dex';
 const hasPack=existsSync('assets/local/manifest.json');
@@ -87,6 +87,13 @@ test('writing an import validates it, appends receipts and keeps the manifest lo
   const cached=cachedFetch(dir,async()=>new Uint8Array([1]));
   assert.equal(new TextDecoder().decode(await cached('sprite/0133/credits.txt')),'cached');assert.deepEqual([...await cached('sprite/0133/other.txt')],[1]);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('after a failure no new item starts, and the running ones finish before it is reported',async()=>{
+ const started:number[]=[],finished:number[]=[];
+ const work=async(item:number)=>{started.push(item);await new Promise(done=>setTimeout(done,item===1?5:30));if(item===1)throw Error('offline');finished.push(item);};
+ await assert.rejects(together([1,2,3,4,5],3,work),/offline/);
+ assert.deepEqual([started,finished],[[1,2,3],[2,3]]);
+ finished.length=0;await together([2,3,4],2,work);assert.deepEqual(finished.sort(),[2,3,4]);
 });
 test('credit lines resolve through spritebot names and keep unknown ids',()=>{
  const names='Audino\tDiscord:<@!117780585635643396>\tContact:x\n';

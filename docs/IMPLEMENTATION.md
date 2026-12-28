@@ -452,6 +452,9 @@ building:
 - An expedition ends 20 seconds after the last agent goes idle, not at once. "Everyone is
   back at base" includes the walk, and a quick follow-up prompt must turn a lone agent round
   instead of moving it to another dungeon.
+- An agent without an event for 30 minutes neither holds the floor nor attracts Auto. Otherwise
+  one dev server keeps the same dungeon all day. "Status unconfirmed" starts after two minutes,
+  which is too soon: a long build would come back to a different dungeon.
 - Views place agents directly on first display or when a floor is replaced under them.
   Otherwise they enter by the stairs.
 - Auto follows agents that need approval or input. A failed turn is marked red but does not
@@ -477,6 +480,12 @@ Validated on 28 December 2026: `npm run check`, the 26 importer tests, `test:bro
 `test:training`, `test:widget`, `test:dungeon`, `test:native`, `test:extension` and
 `test:package` all exit 0. The packaged VSIX has 16 files and no artwork or game data.
 The owner's installed pack has not been upgraded.
+
+An independent review of the branch found five problems, now fixed with tests that failed first:
+Pokémon drawn twice after returning to base, no dungeon in the desktop widget while the Explorer
+widget is closed, a pack left locked by a failed `import:wild` download, cards frozen while the
+Friend Area menu has focus, and the dev-server case above. Checking the download fix also showed
+that a lock being deleted on Windows was reported as an error; writers now wait for it.
 
 Not in this stage: errors and traps, partners, to-dos, web search, failed and interrupted
 scenes, deeper floors. The label always says Floor 1.

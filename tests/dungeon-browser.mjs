@@ -11,7 +11,7 @@ const open=async({width=1000,height=800,presentation='full',prepare=async()=>{}}
  await page.addInitScript(()=>{window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>window.sent.push(m),getState:()=>({}),setState:()=>{}});});
  await page.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>window.PMD_BOOT.presentation='${presentation}'</script><script src="/media/app.js">`)});});
  await prepare(page);await page.goto(preview.url);
- await page.evaluate(()=>{window.seen=[];const watch=()=>{const data=document.querySelector('canvas').dataset;if(data.dungeon)window.seen.push({place:data.place,following:data.following,members:JSON.parse(data.dungeon)});requestAnimationFrame(watch);};watch();});
+ await page.evaluate(()=>{window.seen=[];const watch=()=>{const data=document.querySelector('canvas').dataset;if(data.dungeon)window.seen.push({leaving:Number(data.leaving),place:data.place,following:data.following,members:JSON.parse(data.dungeon)});requestAnimationFrame(watch);};watch();});
  return page;
 };
 const show=(page,agents,expedition,{assignments={},...rest}={})=>page.evaluate(m=>window.postMessage(m,'*'),{type:'snapshot',scene:'forest',quiet:false,agents,assignments,expedition,...rest});
@@ -99,6 +99,27 @@ const scenarios={
    assert.ok(await page.locator('.cards').evaluate(c=>c.scrollWidth>c.clientWidth));assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth));await picture(page,'short-'+presentation);
    await page.close();
   }
+ },
+ async 'nobody is drawn twice at the base'(){
+  const page=await open(),woods=floor('tinywoods',5),home=[agent('a','idle'),agent('b','idle')],away=[agent('a','working'),agent('b','idle')];
+  const atBase=()=>until(page,()=>document.querySelector('canvas').dataset.place==='base'),inside=()=>until(page,()=>document.querySelector('canvas').dataset.place==='dungeon');
+  await show(page,home,undefined,mons);await atBase();await page.waitForTimeout(100);
+  await show(page,away,woods,mons);await inside();await page.evaluate(()=>{window.seen=[];});
+  await show(page,home,woods,mons);await until(page,()=>document.querySelector('canvas').dataset.place==='base',undefined,20000);await page.waitForTimeout(150);
+  assert.deepEqual(await page.evaluate(()=>[...new Set(window.seen.filter(s=>s.place==='base').map(s=>s.leaving))]),[0],'coming home');
+  await show(page,away,woods,mons);await inside();
+  await show(page,home,woods,{...mons,quiet:true});await atBase();await page.waitForTimeout(150);
+  assert.equal((await data(page)).leaving,'0','coming home in Quiet');
+  await show(page,home,woods,mons);await page.locator('.team-row').filter({hasText:'Squirtle'}).click();await page.waitForTimeout(100);
+  await page.evaluate(()=>{window.seen=[];});await show(page,away,woods,mons);await until(page,()=>window.seen.some(s=>s.leaving===1));
+  await until(page,()=>window.seen.at(-1).leaving===0);await page.close();
+ },
+ async 'cards update while the Friend Area menu has focus'(){
+  const page=await open({width:270,height:440,presentation:'widget'}),stormy=floor('stormysea',4);
+  await show(page,[agent('a','working'),agent('b','working')],stormy,mons);await until(page,()=>document.querySelectorAll('.card').length===2);await page.locator('#scene').focus();
+  await show(page,[agent('a','working',{attention:'approval'}),agent('b','working')],stormy,mons);
+  await until(page,()=>document.querySelector('.card[data-id=a]').classList.contains('alarmed'),undefined,3000);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'scene');await page.close();
  },
  async 'the team list and Auto move the camera in the full guild'(){
   const page=await open(),team=[agent('a','working'),agent('b','editing',{lastSeen:Date.now()-5000}),agent('c','idle')];

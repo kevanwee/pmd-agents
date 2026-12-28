@@ -122,14 +122,18 @@ export async function activate(context:vscode.ExtensionContext) {
    if(typeof e.exitCode==='number')emit(id,e.exitCode===0?'finish':'failure',{turn:tool});
   })
  );
+ async function openPack(directory:string){
+  const pack=await loadPack(directory);
+  pack.sprites.forEach(addToPack);
+  dungeons=pack.dungeons?.dungeons.map(dungeon=>dungeon.id)??[];
+  return pack;
+ }
  async function mount(webview:vscode.Webview,presentation:'full'|'widget') {
   initializedViews.delete(webview);const generation=Symbol();mounts.set(webview,generation);handlers.get(webview)?.dispose();handlers.delete(webview);
   const configured=vscode.workspace.getConfiguration('pmdAgents').get<string>('assetPath');
   const local=join(context.extensionPath,'assets','local');
   let directory=configured||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets')),pack:Pack|undefined,assetError='';
-  try{pack=await loadPack(directory);}catch{assetError='Choose a local PMD asset pack to bring the guild to life.';}
-  pack?.sprites.forEach(addToPack);
-  if(pack)dungeons=pack.dungeons?.dungeons.map(dungeon=>dungeon.id)??[];
+  try{pack=await openPack(directory);}catch{assetError='Choose a local PMD asset pack to bring the guild to life.';}
   if(disposed||!views.has(webview)||mounts.get(webview)!==generation)return;
   // The living Pokédex: catalog, box portraits and species imports are pinned SpriteCollab fetches into the local pack, one at a time.
   let dex:Dex|undefined,types:GameTypes|undefined,importQueue=Promise.resolve(),gameImport:Promise<unknown>|undefined;
@@ -309,8 +313,7 @@ export async function activate(context:vscode.ExtensionContext) {
  if(process.platform==='win32'&&!vscode.env.remoteName){
   const local=join(context.extensionPath,'assets','local');
   const directory=vscode.workspace.getConfiguration('pmdAgents').get<string>('assetPath')||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets'));
-  void loadPack(directory).then(pack=>{
-   pack.sprites.forEach(addToPack);
+  void openPack(directory).then(pack=>{
    desktopBoot??={boot:{...snapshot(),pack,assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop'},assetDirectory:directory,mediaDirectory:join(context.extensionPath,'media')};startDesktop();
   }).catch(()=>{});
  }
