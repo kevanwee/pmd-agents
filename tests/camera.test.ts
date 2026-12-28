@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SILENT_TIME} from '../src/expedition';
 import {spreadMarkers} from '../src/webview/dungeon';
-import {Director,candidateOf,edgeMarker,glide,origin,type Candidate} from '../src/camera';
+import {Director,Zoom,candidateOf,edgeMarker,glide,origin,type Candidate} from '../src/camera';
 const one=(id:string,lastSeen:number,needsYou=false,busy=true):Candidate=>({id,lastSeen,needsYou,busy});
 test('Auto follows whoever acted last and stays at least four seconds',()=>{
  const director=new Director();
@@ -71,4 +71,14 @@ test('edge markers point to someone outside the view',()=>{
  assert.deepEqual(at(50,150),{x:20,y:100});assert.deepEqual(at(400,150),{x:380,y:100});
  assert.deepEqual(at(200,50),{x:200,y:20});assert.deepEqual(at(200,400),{x:200,y:180});
  assert.deepEqual([at(0,0),at(900,0),at(0,900),at(900,900)],[{x:20,y:20},{x:380,y:20},{x:20,y:180},{x:380,y:180}]);
+});
+test('the closest dungeon view is two screen pixels to one, and it opens farther out',()=>{
+ const zoom=new Zoom();assert.equal(zoom.scale('dungeon'),1.5);
+ zoom.by('dungeon',1);assert.equal(zoom.scale('dungeon'),2);assert.equal(zoom.can('dungeon',1),false);
+ zoom.by('dungeon',1);assert.equal(zoom.scale('dungeon'),2);
+ zoom.by('dungeon',-1);zoom.by('dungeon',-1);assert.equal(zoom.scale('dungeon'),1);assert.equal(zoom.can('dungeon',-1),false);
+});
+test('the base opens on the whole map and keeps its own zoom',()=>{
+ const zoom=new Zoom();assert.equal(zoom.scale('base'),1);assert.equal(zoom.can('base',-1),false);
+ zoom.by('base',1);assert.ok(zoom.scale('base')>1);assert.equal(zoom.scale('dungeon'),1.5);
 });

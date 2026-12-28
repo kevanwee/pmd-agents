@@ -26,6 +26,7 @@ assert.equal(await page.locator('canvas').getAttribute('data-simulation-time'),b
 await page.getByRole('button',{name:'Credits',exact:true}).click();assert.ok(await page.getByText('A PMD fan project',{exact:true}).isVisible());
 // The storage system: National Dex boxes, forms behind a menu, keyboard navigation, and a choice that reaches the host.
 const manifest=JSON.parse(await readFile('assets/local/manifest.json','utf8'));
+const PIKACHU='dex/wild-0025/',{species:wildPikachu}=JSON.parse(await readFile('assets/local/wild/0025.json','utf8'));
 const dexSpecies=(dex,name,forms)=>({dex,name,id:name.toLowerCase(),forms:forms||[{path:String(dex).padStart(4,'0'),label:'Normal',id:name.toLowerCase(),ready:true,portrait:true,complete:2,credit:'CHUNSOFT',actions:36}]});
 const dexFixture={version:1,revision:'47e5b9920bc5b2b491c53b18076300dc6813f103',built:'2026-10-10T00:00:00.000Z',species:[
  ...['Bulbasaur','Ivysaur','Venusaur','Charmander','Charmeleon','Charizard','Squirtle','Wartortle','Blastoise'].map((n,i)=>dexSpecies(i+1,n)),
@@ -51,7 +52,7 @@ const gameRequest=(await page.evaluate(()=>window.sent)).find(m=>m.type==='gameA
 assert.ok(gameRequest.dexes.includes(25)&&gameRequest.dexes.includes(1)&&gameRequest.dexes.length===30,'the whole box is requested once');
 assert.equal(await page.locator('.gs-front-portrait').count(),1,'the PMD portrait stands in until the front sprite arrives');
 await page.evaluate(()=>window.postMessage({type:'gameTypes',types:{'0025':['electric'],'0133':['normal'],'0004':['fire']}},'*'));
-await page.evaluate(()=>window.postMessage({type:'gameAssets',ready:{'icon:0025':'eevee/portrait.png','front:0025':'eevee/portrait.png','shiny:0025':'riolu/portrait.png','front:0133':'eevee/portrait.png','icon:0133':'eevee/portrait.png'},failed:['icon:0200','front:0200','shiny:0200']},'*'));
+await page.evaluate(PIKACHU=>window.postMessage({type:'gameAssets',ready:{'icon:0025':PIKACHU+'portrait.png','front:0025':PIKACHU+'portrait.png','shiny:0025':PIKACHU+'portrait.png','front:0133':'eevee/portrait.png','icon:0133':'eevee/portrait.png'},failed:['icon:0200','front:0200','shiny:0200']},'*'),PIKACHU);
 await page.locator('.gs-front[alt="Eevee"]').waitFor();assert.equal(await page.locator('.gs-types .type').textContent(),'NORMAL');
 assert.equal(await page.locator('.pc-slot[data-dex="25"] img.gs-icon').count(),1);assert.equal(await page.locator('.pc-slot[data-dex="200"] .gs-icon-missing').count(),1);
 // Guild team replaces the summary on the left; the box stays browsable and choices keep the storage open while the team is dressed.
@@ -69,7 +70,7 @@ await page.getByRole('button',{name:/Switch to the guild view/}).click();
 assert.equal(await page.locator('.pc-body').getAttribute('data-view'),'guild');
 const portraitRequest=(await page.evaluate(()=>window.sent)).find(m=>m.type==='dexPortraits');
 assert.ok(portraitRequest.paths.includes('0025')&&!portraitRequest.paths.includes('0001'),'only species outside the pack need fetched portraits');
-await page.evaluate(()=>window.postMessage({type:'dexPortraits',ready:{'0025':'eevee/portrait.png'},failed:['0200']},'*'));
+await page.evaluate(PIKACHU=>window.postMessage({type:'dexPortraits',ready:{'0025':PIKACHU+'portrait.png'},failed:['0200']},'*'),PIKACHU);
 await page.locator('.pc-slot[data-dex="25"] img').waitFor();assert.equal(await page.locator('.pc-slot[data-dex="200"] img').count(),0);
 await page.getByRole('searchbox').fill('#133');await page.getByRole('searchbox').press('Enter');
 await page.keyboard.press('ArrowLeft');assert.equal(await page.locator('.pc-slot[aria-pressed=true]').getAttribute('data-dex'),'25');
@@ -95,7 +96,7 @@ await page.locator('.gs-favtile').first().click();assert.ok(await page.locator('
 await page.locator('.gs-box-head').click();assert.equal(await page.locator('.gs-favedit').count(),0);
 await page.getByRole('button',{name:'Favorites',exact:true}).click();
 if(await page.getByRole('button',{name:'Switch to the guild view with PMD portraits'}).count())await page.getByRole('button',{name:'Switch to the guild view with PMD portraits'}).click();
-const imported={...manifest.sprites.find(s=>s.id==='eevee'),id:'pikachu-shiny',name:'Pikachu (Shiny)',dex:25,form:{path:'0025/0000/0001',label:'Shiny'}};
+const imported={...wildPikachu,id:'pikachu-shiny',name:'Pikachu (Shiny)',dex:25,form:{path:'0025/0000/0001',label:'Shiny'}};
 // Change the selected teammate while the original Codex import is still pending.
 await page.getByRole('button',{name:/Switch to the game view/}).click();
 await page.getByRole('button',{name:'Guild team',exact:true}).click();
@@ -143,9 +144,9 @@ await page.getByRole('button',{name:'Resume motion',exact:true}).click();
 const initial=await page.locator('canvas').getAttribute('data-training');
 await page.waitForFunction(p=>document.querySelector('canvas').dataset.training!==p,initial,{timeout:5000});
 await page.waitForFunction(()=>JSON.parse(document.querySelector('canvas').dataset.training).some(a=>a.hit),null,{timeout:6000});
-assert.ok(await page.locator('select[aria-label="Pokémon for selected session"] option').count()>=12,'the roster select lists the pack, including storage-system imports');
+assert.equal(await page.locator('#details select').count(),0,'Pokémon are chosen in the PC, not in a second menu');
 for(const name of ['bulbasaur','ivysaur','venusaur','charmander','charmeleon','charizard','squirtle','wartortle','blastoise']){
- await page.getByRole('combobox',{name:'Pokémon for selected session'}).selectOption(name);
+ snapshot.assignments={...snapshot.assignments,'codex:fixture':name};await page.evaluate(s=>window.postMessage(s,'*'),snapshot);
  await page.waitForFunction(()=>[...document.images].every(i=>i.complete&&i.naturalWidth));
  assert.equal(await page.locator('.portrait').getAttribute('alt'),name[0].toUpperCase()+name.slice(1));
 }
@@ -228,7 +229,7 @@ await maps.getByRole('button',{name:'Try demo',exact:true}).click();
 const patrolStart=JSON.parse(await maps.locator('canvas').getAttribute('data-positions')).find(a=>a.id==='demo-claude');
 await maps.waitForFunction(p=>{const a=JSON.parse(document.querySelector('canvas').dataset.positions).find(a=>a.id===p.id);return Math.hypot(a.x-p.x,a.y-p.y)>50;},patrolStart,{timeout:6000});
 await maps.getByRole('button',{name:'Walkable area',exact:true}).click();await maps.screenshot({path:'artifacts/meadow-paths.png'});
-await maps.getByRole('button',{name:'Zoom in',exact:true}).click();const canvasBox=await maps.locator('canvas').boundingBox();await maps.mouse.move(canvasBox.x+100,canvasBox.y+100);await maps.mouse.down();await maps.mouse.move(canvasBox.x+160,canvasBox.y+130);await maps.mouse.up();await maps.getByRole('button',{name:'Fit map',exact:true}).click();
+await maps.getByRole('button',{name:'Zoom in',exact:true}).click();const canvasBox=await maps.locator('canvas').boundingBox();await maps.mouse.move(canvasBox.x+100,canvasBox.y+100);await maps.mouse.down();await maps.mouse.move(canvasBox.x+160,canvasBox.y+130);await maps.mouse.up();await maps.getByRole('button',{name:'Zoom out',exact:true}).click();assert.ok(await maps.getByRole('button',{name:'Zoom out',exact:true}).isDisabled(),'the whole map is the farthest view');
 await maps.setViewportSize({width:320,height:850});assert.equal(await maps.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 await maps.emulateMedia({reducedMotion:'reduce'});await maps.waitForTimeout(100);const frozen=await maps.locator('canvas').getAttribute('data-world-time');await maps.waitForTimeout(250);assert.equal(await maps.locator('canvas').getAttribute('data-world-time'),frozen);
 await maps.getByRole('button',{name:'Activity',exact:true}).click();assert.ok(await maps.getByRole('combobox',{name:'Activity source'}).isVisible());

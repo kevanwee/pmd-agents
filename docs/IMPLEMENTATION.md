@@ -614,3 +614,11 @@ All 380 songs and effects render without an error.
   works and keeps the lists by type.
 - Upgrade the extension before the pack: 0.7.102 and earlier refuse move data with this many species.
 - The README animations, the site clips and the ten-second tour still show the earlier battles.
+
+## A wider camera and one place to choose a Pokémon (29 December 2026)
+
+- The dungeon camera has three distances and opens at the middle one. The closest is the former default.
+  The buttons are on the map, so both widgets have them too.
+- The species menu beside a selected session is gone. The Pokémon PC does the same and shows every form.
+- The narrow test screenshots showed Pikachu with Eevee's portrait. That was the test's stand-in data,
+  not the extension; the test now uses Pikachu's own artwork.

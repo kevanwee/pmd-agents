@@ -26,6 +26,14 @@ export class Director {
   this.answering=answering;return id;
  }
 }
+const LEVELS={base:[1,1.35,1.75],dungeon:[1,1.5,2]};
+export type Place=keyof typeof LEVELS;
+export class Zoom {
+ private readonly level={base:0,dungeon:1};
+ scale(place:Place){return LEVELS[place][this.level[place]];}
+ can(place:Place,step:1|-1){return LEVELS[place][this.level[place]+step]!==undefined;}
+ by(place:Place,step:1|-1){if(this.can(place,step))this.level[place]+=step;}
+}
 const clamp=(center:number,world:number,visible:number)=>world<=visible?(world-visible)/2:Math.max(0,Math.min(world-visible,center-visible/2));
 export function origin(center:Point,world:Size,screen:Size,scale:number):Point{
  return {x:clamp(center.x,world.width,screen.width/scale),y:clamp(center.y,world.height,screen.height/scale)};

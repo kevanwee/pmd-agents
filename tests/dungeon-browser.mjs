@@ -109,6 +109,16 @@ const scenarios={
   assert.ok(standing.length>=6);assert.deepEqual([...new Set(standing.map(foe=>foe.id))].sort(),chosen.map(s=>s.id).sort());await picture(page,'populated');
   await until(page,()=>window.seen.at(-1).members[0].foe);await page.close();
  },
+ async 'every view zooms out from the closest camera'(){
+  await Promise.all([['full',1000],['desktop',460],['widget',270]].map(async([presentation,width])=>{
+   const page=await open({width,height:presentation==='full'?800:440,presentation}),scale=()=>page.evaluate(()=>document.querySelector('canvas').dataset.scale),closer=page.getByRole('button',{name:'Zoom in',exact:true}),farther=page.getByRole('button',{name:'Zoom out',exact:true});
+   await show(page,[agent('a','working')],floor('tinywoods',5,'medium'),mons);await until(page,()=>document.querySelector('canvas').dataset.place==='dungeon');await page.waitForTimeout(100);
+   assert.equal(await scale(),'1.5');await closer.click();assert.equal(await scale(),'2');assert.ok(await closer.isDisabled());
+   await farther.click();await farther.click();assert.equal(await scale(),'1');assert.ok(await farther.isDisabled());await page.waitForTimeout(400);await picture(page,'far-'+presentation);
+   const box=await page.locator('canvas').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.wheel(0,-100);await until(page,()=>document.querySelector('canvas').dataset.scale==='1.5');
+   await page.mouse.wheel(0,100);await until(page,()=>document.querySelector('canvas').dataset.scale==='1');await page.close();
+  }));
+ },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
   await show(page,[agent('swimmer','working')],floor('tinywoods',2),swimmer);
