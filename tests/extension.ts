@@ -106,6 +106,24 @@ export async function run(){
   api.sessions.detach('codex:probe');assert.equal(api.sessions.links.size,0);
   assert.equal(api.snapshot().find((a:any)=>a.id==='codex:probe').ended,false);
   api.sessions.attach('codex:probe');assert.equal(api.sessions.link('codex:probe',terminal.id),true);
+  const speaking=()=>api.view().sound.speaking,speaks=async(view:string,why:string)=>{
+   const heard=Date.now()+8000;while(speaking()!==view&&Date.now()<heard)await new Promise(r=>setTimeout(r,100));
+   assert.equal(speaking(),view,why);
+  };
+  const guildTabs=()=>vscode.window.tabGroups.all.flatMap(group=>group.tabs).filter(tab=>tab.input instanceof vscode.TabInputWebview&&tab.input.viewType.includes('pmdAgents'));
+  await vscode.commands.executeCommand('pmdAgents.open');await speaks('full','The open guild plays');
+  await vscode.window.tabGroups.close(guildTabs());
+  await speaks('widget','The Explorer widget takes over when the guild tab closes');
+  await vscode.commands.executeCommand('pmdAgents.open');assert.equal(guildTabs().length,1,'The guild opens again after it was closed');
+  await speaks('full','The reopened guild plays');await vscode.window.tabGroups.close(guildTabs());
+  if(process.platform==='win32'){
+   const settings=vscode.workspace.getConfiguration('pmdAgents');
+   await vscode.commands.executeCommand('pmdAgents.desktop');await speaks('desktop','The pop-out plays while it is shown');
+   await settings.update('desktopWidget',false,vscode.ConfigurationTarget.Global);await speaks('widget','The Explorer widget takes over when the pop-out goes away');
+   await settings.update('desktopWidget',true,vscode.ConfigurationTarget.Global);
+   const rebound=Date.now()+20000;while(!api.desktopState().bound&&Date.now()<rebound)await new Promise(r=>setTimeout(r,200));
+   assert.ok(api.desktopState().bound,'The pop-out did not restart');await speaks('widget','A restarted pop-out that nobody opened does not take the sound');
+  }
  }finally{t.dispose();}
  await new Promise(r=>setTimeout(r,400));
  assert.ok(api.snapshot().some((a:any)=>a.provider==='terminal'&&a.ended));

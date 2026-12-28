@@ -291,17 +291,17 @@ export async function activate(context:vscode.ExtensionContext) {
  async function open(){
   if(disposed)return;
   if(panel){panel.reveal();return;}
-  const current=panel=vscode.window.createWebviewPanel('pmdAgents','PMD Agents',vscode.ViewColumn.Beside,{enableScripts:true,retainContextWhenHidden:true});
-  views.set(current.webview,()=>current.visible);
-  current.onDidDispose(()=>{removeView(current.webview);if(panel===current){panel=undefined;pendingSetup=undefined;}});
+  const current=panel=vscode.window.createWebviewPanel('pmdAgents','PMD Agents',vscode.ViewColumn.Beside,{enableScripts:true,retainContextWhenHidden:true}),{webview}=current;
+  views.set(webview,()=>current.visible);
+  current.onDidDispose(()=>{removeView(webview);if(panel===current){panel=undefined;pendingSetup=undefined;}publish();});
   current.onDidChangeViewState(()=>{visibility();publish();});
-  await mount(current.webview,'full');
+  await mount(webview,'full');
  }
  /** The size the desktop widget opens at (pmdAgents.desktopWidgetWidth/Height). */
  function widgetSize(){const c=vscode.workspace.getConfiguration('pmdAgents');return {width:c.get<number>('desktopWidgetWidth',460),height:c.get<number>('desktopWidgetHeight',440)};}
  function startDesktop(){
   if(disposed||desktop||!desktopBoot||process.platform!=='win32'||process.arch!=='x64'||vscode.env.remoteName||!vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))return;
-  indicator.accessibilityInformation={label:marker};desktopBound=false;
+  indicator.accessibilityInformation={label:marker};desktopBound=false;desktopShown=false;
   desktopError='';
   const current=desktop=new DesktopWidget(desktopExecutable(context.extensionPath),async message=>{
    if(disposed||desktop!==current)return;
@@ -309,7 +309,7 @@ export async function activate(context:vscode.ExtensionContext) {
    if(message.type==='desktopBounds'&&['left','top','width','height'].every(key=>Number.isFinite(message[key])))await context.workspaceState.update('desktopBounds',{left:message.left,top:message.top,width:message.width,height:message.height});
    if(message.type==='desktopState'){ownerMinimized=message.ownerMinimized===true;desktopShown=message.visible===true;visibility();publish();}
    if(message.type==='desktopError'){desktopError=message.error;indicator.tooltip='PMD Agents: '+desktopError;}
-   if(message.type==='desktopStopped'){desktop=undefined;desktopBound=false;ownerMinimized=false;visibility();}
+   if(message.type==='desktopStopped'){desktop=undefined;desktopBound=false;ownerMinimized=false;visibility();publish();}
    if(message.type==='ready'){desktop?.send({type:'message',message:snapshot()});}
    if(message.type==='openGuild')await open();
    if(message.type==='wild')current.send({type:'message',message:await castFor(message)});
@@ -343,7 +343,7 @@ export async function activate(context:vscode.ExtensionContext) {
   await (state.focused?speaker.claim():speaker.refresh());publish();
  }),
  vscode.workspace.onDidChangeConfiguration(event=>{if(['music','soundEffects','musicVolume','soundEffectsVolume'].some(name=>event.affectsConfiguration('pmdAgents.'+name)))publish();}),
- vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('pmdAgents.desktopWidgetWidth')||event.affectsConfiguration('pmdAgents.desktopWidgetHeight')){desktop?.send({type:'size',...widgetSize()});return;}if(event.affectsConfiguration('pmdAgents.desktopWidget')){if(vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))startDesktop();else{desktop?.dispose();desktop=undefined;ownerMinimized=false;visibility();}}}),
+ vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('pmdAgents.desktopWidgetWidth')||event.affectsConfiguration('pmdAgents.desktopWidgetHeight')){desktop?.send({type:'size',...widgetSize()});return;}if(event.affectsConfiguration('pmdAgents.desktopWidget')){if(vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))startDesktop();else{desktop?.dispose();desktop=undefined;ownerMinimized=false;visibility();publish();}}}),
  {dispose(){disposed=true;desktop?.dispose();for(const handler of handlers.values())handler.dispose();handlers.clear();views.clear();}}
  );
  context.subscriptions.push(vscode.commands.registerCommand('pmdAgents.open',open),
