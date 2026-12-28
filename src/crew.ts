@@ -14,7 +14,7 @@ interface Body extends Member {species:Species;moves?:MoveSet;overPools:boolean;
 export const FOE_DISTANCE=29,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,FOE_ARRIVES=600,FOE_READY=300,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
 const TOWARDS_VIEWER=0,TOWARDS_FOE=2;
-const SCENES:Record<Agent['activity'],Act>={idle:'rest',working:'explore',reading:'scout',editing:'battle',running:'battle'};
+const SCENES:Record<Agent['activity'],Act>={idle:'rest',working:'explore',reading:'scout',editing:'battle',running:'battle',browsing:'scout',planning:'explore',delegating:'explore'};
 const AROUND=[-1,0,1].flatMap(dx=>[-1,0,1].map(dy=>[dx,dy]));
 const key=(tile:Tile)=>tile.x+':'+tile.y;
 const center=(tile:Tile):Point=>({x:tile.x*TILE+TILE/2,y:tile.y*TILE+TILE/2});

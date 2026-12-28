@@ -65,6 +65,40 @@ test('wire contract rejects extra private fields, invalid tools and timestamps',
  assert.equal(validEvent(event('session',{at:NaN})),false);
  assert.equal(validEvent(event('session')),true);
 });
+test('tool names decide the category and nothing else does',()=>{
+ const categories={reading:['Read','Grep','Glob'],editing:['Edit','Write','MultiEdit','NotebookEdit','apply_patch'],running:['Bash','PowerShell','exec','shell','shell_command','exec_command'],browsing:['WebFetch','WebSearch','web_search','web_fetch'],planning:['TodoWrite','TaskCreate','TaskUpdate','update_plan'],delegating:['Task','Agent','spawn_agent'],working:['Skill','mcp__browser__click','']};
+ for(const [activity,names] of Object.entries(categories))for(const tool_name of names){
+  const start=normalize('claude',{session_id:'s',hook_event_name:'PreToolUse',tool_use_id:'t',tool_name})!;
+  assert.equal(start.activity,activity,tool_name);assert.ok(validEvent(start));
+ }
+});
+test('with several tools open the most telling one shows',()=>{
+ const s=new GuildStore(),order=['editing','running','browsing','reading','planning','delegating'] as const,labels=['Editing','Running command','Searching the web','Reading / searching','Updating its plan','Working with a helper'];
+ for(const activity of order)s.apply(event('tool-start',{tool:activity,activity}));
+ for(const [n,activity] of order.entries()){const a=s.snapshot()[0];assert.equal(a.activity,activity);assert.equal(status(a),labels[n]);s.apply(event('tool-end',{tool:activity}));}
+ assert.equal(s.snapshot()[0].activity,'working');
+});
+test('an agent counts what it started, finished and got wrong',()=>{
+ const s=new GuildStore(),counts=()=>{const {started,finished,errors,latest}=s.snapshot()[0];return [started,finished,errors,latest];};
+ s.apply(event('turn'));assert.deepEqual(counts(),[0,0,0,undefined]);
+ s.apply(event('tool-start',{tool:'a',activity:'reading'}));assert.deepEqual(counts(),[1,0,0,'reading']);
+ s.apply(event('tool-end',{tool:'a',failed:true}));s.apply(event('tool-end',{tool:'a',failed:true}));assert.deepEqual(counts(),[1,1,1,'reading'],'a repeated end counts once');
+ s.apply(event('tool-end',{tool:'unseen'}));assert.deepEqual(counts(),[1,1,1,'reading']);
+ s.apply(event('tool-end',{tool:'item',activity:'editing'}));assert.deepEqual(counts(),[2,1,1,'editing'],'only its end was seen');
+ s.resetObservation('codex:one');assert.deepEqual(counts(),[0,0,0,'editing']);
+});
+test('a reported error shows until the agent carries on',()=>{
+ for(const next of [event('pulse'),event('tool-start',{tool:'b'}),event('turn')]){
+  const s=new GuildStore();s.apply(event('turn'));s.apply(event('tool-start',{tool:'a',activity:'running'}));s.apply(event('tool-end',{tool:'a',failed:true}));
+  assert.equal(status(s.snapshot()[0]),'Tool reported an error');s.apply(event('approval'));assert.equal(status(s.snapshot()[0]),'Approval needed');
+  s.apply({...next,id:'n'+next.id});assert.equal(s.snapshot()[0].erred,false);
+ }
+ const s=new GuildStore();s.apply(event('tool-start',{tool:'a'}));s.apply(event('tool-end',{tool:'a',failed:true}));s.apply(event('finish'));assert.equal(status(s.snapshot()[0]),'Turn finished');
+ assert.equal(validEvent(event('tool-start',{tool:'a',failed:true})),false);assert.equal(validEvent({...event('tool-end',{tool:'a'}),failed:'text'}),false);assert.ok(validEvent(event('tool-end',{tool:'a',failed:true})));
+});
+test('a subagent is at work from the moment it starts',()=>{
+ const s=new GuildStore();s.apply(normalize('claude',{session_id:'s',agent_id:'child',hook_event_name:'SubagentStart'})!);assert.equal(s.snapshot()[0].activity,'working');
+});
 test('meadow positions avoid the tree and routes stay within clearing',()=>{
  for(const p of slots){assert.ok(walkable(p));assert.ok(clearPath(p,p));}
  assert.equal(walkable({x:230,y:230}),false);

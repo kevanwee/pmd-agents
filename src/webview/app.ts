@@ -97,6 +97,7 @@ let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=ne
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
 const mark=(a:Agent)=>a.attention==='none'?'':a.attention==='input'?'?':'!';
+const trainsAtBase=(activity:Agent['activity'])=>activity!=='idle'&&activity!=='reading';
 function visit(id:string){
  selectedByUser=true;selected=id;director.pick(id);
  if(placement.slots.has(id))area=placement.page(id);
@@ -237,8 +238,8 @@ function render() {
    sourceSelect.value=a.id;sourceSelect.onchange=()=>visit(sourceSelect.value);sidebar.append(sourceSelect);
    if(a.provider==='terminal')sidebar.append(node('p','Showing terminal events. Choose Codex or Claude above for chat activity.','muted'));
    const frozen=quiet||reduced.matches||a.attention!=='none'||uncertain(a);
-   const scouting={idle:'Resting at base',working:'Exploring the dungeon',reading:'Scouting a dungeon room',editing:'Battling wild Pokémon',running:'Battling with its strongest move'};
-   const motion=a.ended?'Left the clearing':frozen?'Movement paused':pack?.dungeons?scouting[a.activity]:['working','editing','running'].includes(a.activity)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
+   const scouting={idle:'Resting at base',working:'Exploring the dungeon',reading:'Scouting a dungeon room',editing:'Battling wild Pokémon',running:'Battling with its strongest move',browsing:'Looking far away',planning:'Going over its plan',delegating:'Exploring with a partner'};
+   const motion=a.ended?'Left the clearing':frozen?'Movement paused':pack?.dungeons?scouting[a.activity]:trainsAtBase(a.activity)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
    sidebar.append(node('p',motion+' · '+Object.keys(a.tools).length+' active tools','muted'));
    if(a.parent)sidebar.append(node('p','Child of '+a.parent.slice(-6),'muted'));
    sidebar.append(node('p',demo?'Simulated activity for this demo.':'Observed events only. Chat text and commands are not retained.','muted'));
@@ -467,7 +468,7 @@ function paint(delta:number){
  canvas.dataset.leaving=String(leavers.size);
  for(const leaver of leavers.values()){ctx.globalAlpha=leaver.left/LEAVE_TIME;drawSprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
  ctx.globalAlpha=1;
- const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&['working','editing','running'].includes(a.activity);
+ const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&trainsAtBase(a.activity);
  for(const a of list){
   const actor=actors.get(a.id)!;
   const sp=species(a);if(!sp)continue;

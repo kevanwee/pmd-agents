@@ -5,7 +5,7 @@ import {startPreview} from './preview-server.mjs';
 await mkdir('artifacts',{recursive:true});
 const preview=await startPreview({dungeons:true}),browser=await chromium.launch({headless:true}),errors=[];
 const floor=(dungeon,seed,size='small')=>({dungeon,floor:1,seed,size});
-const agent=(id,activity,extra={})=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{},...extra});
+const agent=(id,activity,extra={})=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{},started:0,finished:0,errors:0,erred:false,...extra});
 const open=async({width=1000,height=800,presentation='full',prepare=async()=>{}}={})=>{
  const page=await browser.newPage({viewport:{width,height}});page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>window.sent.push(m),getState:()=>({}),setState:()=>{}});});

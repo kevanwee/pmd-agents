@@ -10,6 +10,10 @@ test('journal stores only observation enums, never prompts, tool arguments or ID
  const entries=journal.snapshot()['codex:a'];assert.deepEqual(Object.keys(entries[0]).sort(),['activity','at','kind','source']);
  assert.equal(journalText(entries[0],'codex'),'Editing started');assert.ok(!JSON.stringify(entries).includes('secret'));assert.ok(!JSON.stringify(entries).includes('sensitive'));
 });
+test('the journal names searches, plans, helpers and errors',()=>{
+ const text=(kind:Event['kind'],extra:Partial<Event>)=>{const journal=new ActivityJournal();journal.record(event(1,kind,{tool:'t',...extra}),'transcript');return journalText(journal.snapshot()['codex:a'][0],'codex');};
+ assert.deepEqual([text('tool-start',{activity:'browsing'}),text('tool-start',{activity:'planning'}),text('tool-start',{activity:'delegating'}),text('tool-end',{failed:true}),text('tool-end',{})],['Web search started','Plan updated','Helper started','Tool reported an error','Tool ended']);
+});
 test('journal bounds history, coalesces generation pulses and drops evicted sessions',()=>{
  const journal=new ActivityJournal();for(let n=0;n<100;n++)journal.record(event(n,'tool-end'),'transcript');
  assert.equal(journal.snapshot()['codex:a'].length,32);

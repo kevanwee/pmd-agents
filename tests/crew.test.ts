@@ -10,7 +10,7 @@ const species=(id:string,dex:number,extra:string[]=[]):Species=>({id,name:id,dex
 const WILD=[species('wild-0016',16),species('wild-0191',191),species('wild-0265',265)];
 const pack=(changes:Partial<Pack>={}):Pack=>({version:1,sprites:[],maps:[],moves:moveData(),dungeons:dungeonData(),wild:WILD,...changes});
 const eevee=species('eevee',133,['LookUp']),charmander=species('charmander',4),squirtle=species('squirtle',7);
-const agent=(id:string,activity:Activity,changes:Partial<Agent>={}):Agent=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:0,tools:{},...changes});
+const agent=(id:string,activity:Activity,changes:Partial<Agent>={}):Agent=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:0,tools:{},started:0,finished:0,errors:0,erred:false,...changes});
 const entry=(id:string,activity:Activity,mon=eevee,changes:Partial<Agent>={},uncertain=false)=>({agent:agent(id,activity,changes),species:mon,uncertain});
 const start=(seed=1,changes:Partial<Pack>={},floor=generateFloor(seed,'small'),wild=WILD.slice(0,2))=>({floor,crew:new Crew(floor,'water',pack(changes),wild)});
 const run=(crew:Crew,milliseconds:number,each:()=>void=()=>{})=>{for(let time=0;time<milliseconds;time+=50){crew.step(50);each();}};

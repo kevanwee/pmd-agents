@@ -1,27 +1,31 @@
 export type Provider = 'codex' | 'claude' | 'terminal';
-export type Activity = 'idle' | 'working' | 'reading' | 'editing' | 'running';
+const activities=['idle','working','reading','editing','running','browsing','planning','delegating'] as const;
+export type Activity = typeof activities[number];
 export type Kind = 'session' | 'turn' | 'pulse' | 'tool-start' | 'tool-end' | 'approval' | 'input' | 'finish' | 'failure' | 'interrupt' | 'end';
 export interface Event {
  v:1; id:string; session:string; provider:Provider; kind:Kind; at:number;
- tool?:string; turn?:string; parent?:string; activity?:Activity;
+ tool?:string; turn?:string; parent?:string; activity?:Activity; failed?:true;
 }
 export interface Agent {
  id:string; provider:Provider; parent?:string; attached:boolean; activity:Activity;
  attention:'none'|'approval'|'input'|'error'; outcome:''|'finished'|'failed'|'interrupted';
  attentionTool?:string;
  ended:boolean; lastSeen:number; tools:Record<string,Activity>; turn?:string;
+ latest?:Activity; started:number; finished:number; errors:number; erred:boolean;
 }
+const BUSIEST:Activity[]=['editing','running','browsing','reading','planning','delegating'];
 const kinds:Kind[]=['session','turn','pulse','tool-start','tool-end','approval','input','finish','failure','interrupt','end'];
 export function validEvent(x:unknown):x is Event {
  if(!x || typeof x!=='object') return false;
  const e=x as Event;
- const keys=['v','id','session','provider','kind','at','tool','turn','parent','activity'];
+ const keys=['v','id','session','provider','kind','at','tool','turn','parent','activity','failed'];
  return Object.keys(e).every(k=>keys.includes(k)) && e.v===1 &&
  ['codex','claude','terminal'].includes(e.provider) && kinds.includes(e.kind) &&
  [e.id,e.session].every(v=>typeof v==='string' && /^[a-zA-Z0-9:_-]{1,160}$/.test(v)) &&
  ['tool','turn','parent'].every(k=>e[k as keyof Event]===undefined || /^[a-zA-Z0-9:_-]{1,160}$/.test(String(e[k as keyof Event]))) &&
  Number.isFinite(e.at) && Math.abs(Date.now()-e.at)<86400000 &&
- (e.activity===undefined || ['idle','working','reading','editing','running'].includes(e.activity)) &&
+ (e.activity===undefined || activities.includes(e.activity)) &&
+ (e.failed===undefined || e.failed===true&&e.kind==='tool-end') &&
  (!['tool-start','tool-end'].includes(e.kind) || !!e.tool);
 }
 export class GuildStore {
@@ -39,7 +43,7 @@ export class GuildStore {
     const old=[...this.agents.values()].find(s=>s.ended||!s.attached);
     if(!old) return false; this.agents.delete(old.id);
    }
-   a={id:e.session,provider:e.provider,parent:e.parent,attached,activity:'idle',attention:'none',outcome:'',ended:false,lastSeen:e.at,tools:{}};
+   a={id:e.session,provider:e.provider,parent:e.parent,attached,activity:'idle',attention:'none',outcome:'',ended:false,lastSeen:e.at,tools:{},started:0,finished:0,errors:0,erred:false};
    this.agents.set(a.id,a);
   }
   a.attached ||= attached;
@@ -53,14 +57,17 @@ export class GuildStore {
   if(['tool-start','tool-end','approval','input'].includes(e.kind)&&e.tool&&this.done.has(key))return false;
   if(e.turn && e.turn!==a.turn) {a.turn=e.turn; a.tools={}; a.attention='none'; a.attentionTool=undefined; a.outcome='';}
   a.lastSeen=Math.max(a.lastSeen,e.at);
+  if(['tool-start','pulse','turn','finish','failure','interrupt'].includes(e.kind))a.erred=false;
   switch(e.kind) {
    case 'session': break;
    case 'pulse': if(a.activity==='idle'&&!a.outcome)a.activity='working';break;
    case 'turn': a.tools={};a.activity='working';a.attention='none';a.attentionTool=undefined;a.outcome='';break;
    case 'tool-start':
-    if(!this.done.has(key)) {a.tools[e.tool!]=e.activity||'working';if(!a.attentionTool||a.attentionTool===e.tool){a.attention='none';a.attentionTool=undefined;}a.outcome='';}
+    if(!this.done.has(key)) {a.tools[e.tool!]=e.activity||'working';if(!a.attentionTool||a.attentionTool===e.tool){a.attention='none';a.attentionTool=undefined;}a.outcome='';a.started++;a.latest=a.tools[e.tool!];}
     a.activity=this.activity(a);break;
    case 'tool-end':
+    if(a.tools[e.tool!])a.finished++;else if(e.activity){a.started++;a.latest=e.activity;}
+    if(e.failed){a.errors++;a.erred=true;}
     this.done.add(key);delete a.tools[e.tool!];if(a.attentionTool===e.tool){a.attention='none';a.attentionTool=undefined;}
     a.activity=Object.keys(a.tools).length?this.activity(a):(e.provider==='terminal'?'idle':'working');break;
    case 'approval': if(!e.tool||!this.done.has(key)){a.attention='approval';a.attentionTool=e.tool;}break;
@@ -80,13 +87,13 @@ export class GuildStore {
  }
  private activity(a:Agent):Activity {
   const values=Object.values(a.tools);
-  return values.includes('editing')?'editing':values.includes('running')?'running':values.includes('reading')?'reading':'working';
+  return BUSIEST.find(activity=>values.includes(activity))??'working';
  }
  attach(id:string) {const a=this.agents.get(id);if(a)a.attached=true;}
  detach(id:string) {const a=this.agents.get(id);if(a)a.attached=false;}
  resetObservation(id:string) {
   const a=this.agents.get(id);if(!a||a.ended)return;
-  a.tools={};a.turn=undefined;a.attention='none';a.attentionTool=undefined;a.outcome='';a.activity='idle';
+  a.tools={};a.turn=undefined;a.attention='none';a.attentionTool=undefined;a.outcome='';a.activity='idle';a.started=0;a.finished=0;a.errors=0;a.erred=false;
   for(const set of [this.done,this.settled])for(const key of set)if(key.startsWith(id+':'))set.delete(key);
  }
  snapshot(){return [...this.agents.values()].map(a=>({...a,tools:{...a.tools}}));}
@@ -97,7 +104,8 @@ export function status(a:Agent,now=Date.now()) {
  if(a.attention==='approval')return 'Approval needed';
  if(a.attention==='input')return 'Needs input';
  if(a.attention==='error')return 'Failed';
+ if(a.erred&&a.activity!=='idle')return 'Tool reported an error';
  if(a.outcome)return {finished:a.provider==='terminal'?'Command exited 0':'Turn finished',failed:'Failed',interrupted:'Interrupted'}[a.outcome];
  if(a.provider==='terminal'&&a.activity==='idle')return 'Terminal present';
- return {idle:'Idle',working:'Working',reading:'Reading / searching',editing:'Editing',running:'Running command'}[a.activity];
+ return {idle:'Idle',working:'Working',reading:'Reading / searching',editing:'Editing',running:'Running command',browsing:'Searching the web',planning:'Updating its plan',delegating:'Working with a helper'}[a.activity];
 }
