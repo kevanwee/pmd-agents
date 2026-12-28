@@ -582,3 +582,15 @@ Validated on 28 December 2026: `npm run check`, the Python importer tests, `test
 `test:training`, `test:widget`, `test:dungeon`, `test:native` and `test:extension` exit 0. The browser
 scenarios measure the real audio output for music, moves, the attention cue, Quiet and another view.
 All 380 songs and effects render without an error.
+
+## README, recordings, clip and site (28 December 2026)
+
+- The former README is the [technical guide](TECHNICAL.md). The new README is for people who want to
+  use the extension.
+- `npm run record` stages simulated sessions on a stepped clock and records the real guild, so the same
+  run looks the same each time. It produces the two README animations and the site's clips.
+- `docs/index.html` with `docs/site` is a static page for GitHub Pages, served from `docs`. It loads
+  nothing from other hosts. Each section is a floor with a recorded scene; Quiet and reduced motion stop them.
+- `docs/site/tour.mp4` is a ten-second clip made from the same recordings. Its music is a Happy Beats
+  track from ende.app, not the game's.
+- The page was checked in Edge at 1440 × 900, 1280 × 600 and 390 × 844. It is not published yet.

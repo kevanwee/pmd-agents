@@ -2,7 +2,7 @@
 
 Download the VSIX and matching checksum from
 [GitHub Releases](https://github.com/kevanwee/pmd-agents/releases).
-The README provides the current release's direct download links.
+The README explains how to add the artwork.
 
 ## Requirements
 

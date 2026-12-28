@@ -15,7 +15,7 @@ private IP review notes out of Git.
 - Confirm the target platforms and live-provider claims against dated evidence.
   Distinguish live Claude CLI evidence from native-chat UI coverage; remote hosts
   and non-Windows support remain unverified.
-- Update `package.json`, `package-lock.json`, README and the release notes together.
+- Update `package.json`, `package-lock.json`, `docs/TECHNICAL.md` and the release notes together.
 - Review the complete PR diff and run source checks. Merge the reviewed PR, then
   build the exact clean main commit to be tagged.
 
@@ -66,7 +66,7 @@ gh release create v0.7.2 artifacts/pmd-agents-0.7.2.vsix artifacts/pmd-agents-0.
 Inspect the draft's commit, notes, files and checksums. When publication is
 authorised after any outstanding distribution questions are disclosed, publish it in GitHub's
 release editor. Then download the public files and compare their hashes with the
-tested files. Update README's release-status notice as part of that release.
+tested files. Update the release-status notice in `docs/TECHNICAL.md` as part of that release.
 Keep the tag fixed; make a new patch release for corrections. Never replace an
 existing public asset silently. Marketplace publication is a separate channel.
 
