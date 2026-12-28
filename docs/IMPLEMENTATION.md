@@ -362,11 +362,12 @@ independent causes were reproduced from its real state:
   activity instead of an unsupported message.
 
 Two teammates could also share a Pokémon: a shiny or Mega form counted as a
-different one, and a saved choice was restored even when a current teammate had
-taken it. Uniqueness is now by species. Teammates already present and choices the
-user made keep their Pokémon; arrivals that clash get another one. Duplicates
-chosen before this version are not recorded as deliberate, so they are separated
-once.
+different one, and a new agent could take the Pokémon of a chat that was only
+closed for a while. Uniqueness is now by species. The owner's rule is that an agent
+keeps its Pokémon and new agents take another one, so saved Pokémon of Codex and
+Claude chats stay reserved while they are away. Closed terminals and finished child
+agents cannot return and reserve nothing. When reservations cover the whole pack,
+the oldest is shared first. Duplicates saved by earlier versions are left alone.
 
 Validation: regression tests for each cause; a live native Claude 2.1.358 chat was
 discovered and attached by the watcher against the real log directory and a copy

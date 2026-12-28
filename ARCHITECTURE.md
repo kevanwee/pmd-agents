@@ -53,7 +53,7 @@ flowchart LR
 | `provider.ts`, `core.ts`, `sessions.ts` | Normalising provider records into events; the session model, attention and ordering rules |
 | `autoconnect.ts` | Workspace-scoped automatic attachment with a lease, paused when guild windows overlap |
 | `journal.ts` | A bounded activity journal of tool and status lines, with no raw chat text |
-| `favorites.ts` | Spawning: a new teammate gets the first favorite no active teammate is using, then a random unused species; forms of one species count as the same Pokémon; favorites come from the `pmdAgents.favorites` setting |
+| `favorites.ts` | Spawning: an agent keeps its Pokémon for good; a new one gets the first favorite no known agent has, then a random unused species; forms of one species count as the same Pokémon; favorites come from the `pmdAgents.favorites` setting |
 | `storage.ts` | Atomic writes and file locks for state shared between windows |
 | `desktop.ts`, `native/PmdWidget.cs` | The Windows desktop companion window |
 

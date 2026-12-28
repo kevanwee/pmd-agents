@@ -53,18 +53,16 @@ export async function activate(context:vscode.ExtensionContext) {
  const terminalNames=new Map<string,string>();
  let terminalSequence=0;
  const assignments={...context.workspaceState.get<Record<string,string>>('characters',{})};
- // New teammates get a Pokémon here, once: favourites first in order, then a random species no active teammate is using.
  const packForms=new Map<string,string|number>(),favoriteImports=new Set<string>();
  const addToPack=(form:Species)=>packForms.set(form.id,form.dex??form.id);
- const chosenByUser=new Set(context.workspaceState.get<string[]>('chosenCharacters',[]));
- let team:string[]=[];
+ const isChat=(id:string)=>/^(codex|claude):[^:]+$/.test(id);
+ const mayReturn=(id:string)=>isChat(id)||store.agents.get(id)?.ended===false;
  let importFavorites:(()=>void)|undefined;
  const favorites=()=>sanitizeFavorites(vscode.workspace.getConfiguration('pmdAgents').get('favorites',[]));
  const spawn=()=>{
   if(!packForms.size)return;
   const active=[...store.agents.values()].filter(a=>a.attached&&!a.ended).map(a=>a.id);
-  if(assignSpawns(active,assignments,favorites(),packForms,new Set([...team,...chosenByUser])))void context.workspaceState.update('characters',assignments);
-  team=active;
+  if(assignSpawns(active,assignments,favorites(),packForms,mayReturn))void context.workspaceState.update('characters',assignments);
  };
  // Automatic membership is workspace scoped; simultaneous overlapping windows pause it.
  // Explicit links remain activation-local; exclusions and character choices persist.
@@ -187,8 +185,7 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='rescan')await watcher?.rescan();
     if(msg.type==='addWorkspaceFolder')await vscode.commands.executeCommand('workbench.action.addRootFolder');
     if(msg.type==='character'&&typeof msg.id==='string'&&store.agents.has(msg.id)&&pack?.sprites.some(s=>s.id===msg.species)){
-     assignments[msg.id]=msg.species;chosenByUser.add(msg.id);
-     await context.workspaceState.update('characters',assignments);await context.workspaceState.update('chosenCharacters',[...chosenByUser]);publish();
+     assignments[msg.id]=msg.species;await context.workspaceState.update('characters',assignments);publish();
     }
     if(msg.type==='focus'&&typeof msg.id==='string'){
      const t=[...terminals.entries()].find(([,id])=>id===(sessions.links.get(msg.id)||msg.id))?.[0];
