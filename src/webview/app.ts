@@ -4,6 +4,7 @@ import {GuildStore,status,type Agent,type Event} from '../core';
 import {ActivityJournal,journalText,type JournalEntry} from '../journal';
 import {trainingAt} from '../training';
 import {nextMove,playMove,type EffectPlay,type Stance} from '../battle';
+import {restAction} from '../rest';
 import {movesFor,type Move,type MoveSet} from '../moves';
 import {Placement} from '../placement';
 import {Navigator,terrains,segment,canStand} from '../navigation';
@@ -52,7 +53,7 @@ const empty=app.querySelector<HTMLDivElement>('#empty')!;
 const imageCache=new Map<string,HTMLImageElement>();
 const failedImages=new Set<string>();
 interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
-const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove}>();
+const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;resting:number}>();
 const placement=new Placement();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let frame=0,last=0,drawCount=0;
@@ -82,7 +83,7 @@ function ensureActors(){
  for(const a of team){
   const n=placement.slots.get(a.id)!;
   const old=actors.get(a.id),p=terrain().stations[n%6];
-  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0});
+  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,resting:Math.max(0,Date.now()-a.lastSeen)});
  }
 }
 function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus terminal':'Open '+label(a)+' panel';}
@@ -341,9 +342,13 @@ function draw(delta:number){
   if(actor.current)actor.current.elapsed+=delta;
   const attacking=active&&motion.attacking;
   const walking=!still&&!attention&&actor.walking;
-  const action=attacking?motion.action:walking?'Walk':a.activity==='idle'&&!attention&&now-a.lastSeen>30000?'Sleep':'Idle';
+  const resting=a.activity==='idle'&&!attention&&!walking;
+  if(!resting)actor.resting=0;
+  const rest=resting?restAction(sp,actor.resting,actor.slot):undefined;
+  if(rest&&!still)actor.resting+=delta;
+  const action=attacking?motion.action:walking?'Walk':rest?.action??'Idle';
   if(active)actor.direction=2;
-  const anim=sp.animations[action],f=still?0:frameAt(anim,attacking?motion.cycle:actor.elapsed),row=anim.rows===1?0:actor.direction;
+  const anim=sp.animations[action],f=still?0:frameAt(anim,attacking?motion.cycle:rest?.elapsed??actor.elapsed),row=anim.rows===1?0:actor.direction;
   const sheet=img(anim.file),target={x:home.x+29,y:home.y};
   const substitute=training?dummy(target,active&&motion.hit,active?motion.hit?motion.hurtTime:actor.elapsed:0):undefined;
   trainingFrames.push({id:a.id,action,frame:f,hit:active&&motion.hit,projectile:active?motion.projectile:undefined,move:play?.move.name,effects:(play?.effects??[]).map(e=>e.at+':'+e.id)});

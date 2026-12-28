@@ -12,7 +12,7 @@ const open=async withMoves=>{
  await page.evaluate(()=>{window.frames=[];const watch=()=>{const [frame]=JSON.parse(document.querySelector('canvas').dataset.training||'[]');if(frame)window.frames.push(frame);requestAnimationFrame(watch);};watch();});
  return page;
 };
-const show=(page,id,sprite,activity,attention='none')=>page.evaluate(m=>{if(m.fresh)window.frames=[];window.postMessage(m.snapshot,'*');},{fresh:attention==='none',snapshot:{type:'snapshot',scene:'forest',quiet:false,agents:[{id,provider:'codex',attached:true,activity,attention,outcome:'',ended:false,lastSeen:Date.now(),tools:{}}],assignments:{[id]:sprite}}});
+const show=(page,id,sprite,activity,attention='none',quietFor=0)=>page.evaluate(m=>{if(m.fresh)window.frames=[];window.postMessage(m.snapshot,'*');},{fresh:attention==='none',snapshot:{type:'snapshot',scene:'forest',quiet:false,agents:[{id,provider:'codex',attached:true,activity,attention,outcome:'',ended:false,lastSeen:Date.now()-quietFor,tools:{}}],assignments:{[id]:sprite}}});
 const until=(page,check,argument,timeout=14000)=>page.waitForFunction(check,argument,{timeout});
 const picture=(page,name)=>page.locator('canvas').screenshot({path:'artifacts/training-'+name+'.png'});
 try{
@@ -40,6 +40,13 @@ try{
  assert.ok(stopped.every(f=>f.action==='Idle'&&!f.move&&!f.effects.length&&!f.hit&&f.projectile===undefined),'an approval clears the move');
  const all=await page.evaluate(()=>window.frames),resting=all.findIndex((f,n)=>n&&all[n-1].effects.length&&f.action==='Idle'&&!f.move);
  assert.ok(resting>0&&all.slice(resting).every(f=>f.action==='Idle'&&!f.effects.length),'every effect stops on the same frame');
+ await show(page,'resting','charmander','idle','none',45500);
+ await until(page,()=>['Sit','Eat','LookUp','DeepBreath','Pose'].includes(window.frames.at(-1)?.action),undefined,3000);
+ await picture(page,'charmander-rest');
+ await show(page,'sleeping','charmander','idle','none',120000);
+ await until(page,()=>['EventSleep','Sleep'].includes(window.frames.at(-1)?.action),undefined,3000);
+ await show(page,'sleeping','charmander','idle','approval',120000);
+ await until(page,()=>window.frames.at(-1)?.action==='Idle',undefined,3000);
  await page.getByRole('button',{name:'Credits',exact:true}).first().click();
  await page.getByText(/original move effects and move data/).waitFor();
  await page.close();
