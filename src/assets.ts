@@ -5,8 +5,9 @@ import {terrainSizes} from './navigation';
 import {pngSize} from './png';
 import {cachedTypes} from './gamedata';
 import {parseMoves,type MoveData} from './moves';
+import {parseDungeons,type DungeonData} from './dungeons';
 const PATH=/^[-a-zA-Z0-9_./]+$/;
-const CHECKED_TOGETHER=16;
+const CHECKED_TOGETHER=16,TILE=24,MAX_WILD=128;
 async function checkAll<T>(items:T[],check:(item:T)=>Promise<void>){
  const queue=[...items];
  await Promise.all(Array.from({length:CHECKED_TOGETHER},async()=>{for(let item=queue.shift();item!==undefined;item=queue.shift())await check(item);}));
@@ -48,6 +49,22 @@ async function loadMoves(root:string,name:unknown):Promise<MoveData> {
  });
  return data;
 }
+async function loadDungeons(root:string,name:unknown):Promise<DungeonData> {
+ const data=parseDungeons(JSON.parse(await readFile(await safePath(root,name),'utf8')));
+ await checkAll([[data.stairs,1,1] as const,...Object.values(data.tilesets).map(t=>[t.file,t.columns,Math.ceil((t.still+t.live*t.frames)/t.columns)] as const)],async([file,columns,rows])=>{
+  const size=pngSize(await header(root,file));
+  if(!size||size.width!==columns*TILE||size.height!==rows*TILE)throw Error(file+' has the wrong size');
+ });
+ return data;
+}
+async function usableWild(root:string,wild:unknown,taken:Set<string>):Promise<Pick<Pack,'wild'|'dungeonsError'>> {
+ const listed=(Array.isArray(wild)?wild as Species[]:[]).slice(0,MAX_WILD),damaged=new Map<Species,string>();
+ await checkAll(listed,async species=>{
+  try{await validateSpecies(root,species);if(taken.has(species.id))throw Error('Repeated species');}
+  catch{damaged.set(species,String(species?.id));}
+ });
+ return {wild:listed.filter(species=>!damaged.has(species)),...(damaged.size?{dungeonsError:'Some wild Pokémon are unavailable: '+[...damaged.values()].join(', ')}:{})};
+}
 export async function loadPack(directory:string):Promise<Pack> {
  const root=await realpath(directory);
  const manifestPath=resolve(root,'manifest.json');
@@ -73,9 +90,11 @@ export async function loadPack(directory:string):Promise<Pack> {
   }
  }
  await safePath(root,'PixelifySans.woff2');
- const {moves:movesFile,...pack}=p as Omit<Pack,'moves'>&{moves?:unknown};
- const optional:Pick<Pack,'moves'|'movesError'>={};
+ const {moves:movesFile,dungeons:dungeonsFile,wild,...pack}=p as Omit<Pack,'moves'|'dungeons'>&{moves?:unknown;dungeons?:unknown};
+ const optional:Pick<Pack,'moves'|'movesError'|'dungeons'|'dungeonsError'|'wild'>={};
  if(movesFile!==undefined)try{optional.moves=await loadMoves(root,movesFile);}
  catch(error){optional.movesError='Move effects unavailable: '+(error instanceof Error?error.message:'unknown error');}
+ if(dungeonsFile!==undefined)try{optional.dungeons=await loadDungeons(root,dungeonsFile);Object.assign(optional,await usableWild(root,wild,ids));}
+ catch(error){optional.dungeonsError='Dungeons unavailable: '+(error instanceof Error?error.message:'unknown error');}
  return {...pack,...optional,types:await cachedTypes(root)};
 }
