@@ -55,6 +55,17 @@ const scenarios={
    if(!blocked)await picture(page,'trap');assert.ok(await page.locator('#empty').isHidden());await until(page,()=>window.seen.at(-1).members.every(m=>!m.trap));await page.close();
   }));
  },
+ async 'failed and interrupted turns end differently'(){
+  await Promise.all([['failed','error','Faint'],['interrupted','none','Rotate']].map(async([outcome,attention,action])=>{
+   const page=await open({width:460,height:440,presentation:'desktop'}),woods=floor('tinywoods',5);
+   await show(page,[agent('a','working')],woods,mons);await until(page,()=>document.querySelector('canvas').dataset.place==='dungeon');await page.waitForTimeout(600);
+   await show(page,[agent('a','idle',{outcome,attention})],woods,mons);
+   await until(page,wanted=>window.seen.at(-1).members.some(m=>m.action===wanted),action,3000);await page.waitForTimeout(300);await picture(page,outcome);
+   await until(page,()=>document.querySelector('canvas').dataset.place==='base',undefined,4000);
+   if(outcome==='failed'){await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.training)[0].action==='Sleep',undefined,1200);await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.training)[0].action==='Idle',undefined,3000);}
+   assert.equal(await page.locator('.card.alarmed').count(),outcome==='failed'?1:0);await page.close();
+  }));
+ },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
   await show(page,[agent('swimmer','working')],floor('tinywoods',2),swimmer);

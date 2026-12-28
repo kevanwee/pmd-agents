@@ -9,12 +9,15 @@ export type Act='rest'|'explore'|'scout'|'battle'|'browse'|'plan'|'wait';
 export interface Scene {place:'base'|'dungeon';act:Act;stance:Stance;faded:boolean}
 export interface Foe {species?:Species;state:'idle'|'hurt'|'fainting';elapsed:number}
 export interface Seen {started:number;errors:number}
-export interface Member {id:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;foeDistance:number;trap:boolean;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:Play&{move:Move};foe?:Foe}
+export interface Member {id:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;foeDistance:number;trap:boolean;opacity:number;lift:number;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:Play&{move:Move};foe?:Foe}
 export interface Teammate {agent:Agent;species:Species;uncertain:boolean}
+type Exit='stairs'|'faint'|'warp';
 interface Lingering {act:Act;stance:Stance;left:number}
-interface Body extends Member {toolOpen:boolean;lingering?:Lingering;trapPending:boolean;trapped?:number;span:number;species:Species;moves?:MoveSet;overPools:boolean;seed:number;doing?:Act|'leave';goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
-export const FOE_DISTANCE=29,FAR=77,LINGER=1600,TRAP_TIME=1200,FAINT_TIME=700;
+interface Body extends Member {toolOpen:boolean;lingering?:Lingering;trapPending:boolean;trapped?:number;exit:Exit;ending:number;span:number;species:Species;moves?:MoveSet;overPools:boolean;seed:number;doing?:Act|'leave';goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
+export const FOE_DISTANCE=29,FAR=77,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,FOE_ARRIVES=600,FOE_READY=300,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
+const FADE=300,RISE=40;
+const EXITS:Partial<Record<Agent['outcome'],Exit>>={failed:'faint',interrupted:'warp'};
 const TOWARDS_VIEWER=0,TOWARDS_FOE=2;
 const SCENES:Record<Agent['activity'],Act>={idle:'rest',working:'explore',reading:'scout',editing:'battle',running:'battle',browsing:'browse',planning:'plan',delegating:'explore'};
 const stanceOf=(activity:Agent['activity']):Stance=>activity==='running'?'strong':'ordinary';
@@ -53,6 +56,7 @@ export class Crew {
    }
    if(body.species!==species)this.become(body,species);
    body.scene=scene;body.leaving=scene.place==='base';body.toolOpen=agent.activity!=='working';
+   const exit=EXITS[agent.outcome]??'stairs';if(exit!==body.exit){body.exit=exit;if(body.doing==='leave')body.doing=undefined;}
    if(before&&agent.latest&&agent.started>before.started)body.lingering={act:SCENES[agent.latest],stance:stanceOf(agent.latest),left:LINGER};
    if(before&&agent.errors>before.errors)body.trapPending=true;
    if(body.foe?.species&&this.team.has(body.foe.species.dex)){body.foe=undefined;body.gone=FOE_ARRIVES;}
@@ -70,7 +74,7 @@ export class Crew {
   }
  }
  private arrive(id:string,scene:Scene,species:Species):Body{
-  const body:Body={id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,trap:false,trapPending:false,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
+  const body:Body={id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,trap:false,trapPending:false,opacity:1,lift:0,exit:'stairs',ending:0,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
   this.become(body,species);return body;
  }
  private become(body:Body,species:Species){
@@ -80,7 +84,7 @@ export class Crew {
  }
  private begin(body:Body,act:Act|'leave'){
   if(body.doing===act)return;
-  body.doing=act;body.play=undefined;body.foe=undefined;body.striking=undefined;body.gone=FOE_ARRIVES;body.hits=0;body.paused=0;body.goal=undefined;body.route=[];body.span=0;
+  body.doing=act;body.play=undefined;body.foe=undefined;body.striking=undefined;body.gone=FOE_ARRIVES;body.hits=0;body.paused=0;body.goal=undefined;body.route=[];body.span=0;body.ending=0;body.opacity=1;body.lift=0;
   if(act==='wait'){if(key(body.tile)===key(this.floor.stairs))this.travel(body,tiles=>tiles);this.makeRoom(body);}
   else this.choose(body);
  }
@@ -148,6 +152,7 @@ export class Crew {
   body.arrived||=body.present>=ARRIVAL;
   if(this.sprung(body,act,delta))return;
   if(act==='wait'||body.striking===undefined)this.begin(body,act);
+  if(body.doing==='leave'&&body.exit!=='stairs'){this.end(body,delta);return;}
   const halted=body.doing==='wait'&&!body.goal;
   if(!halted&&(body.next||body.route.length)){this.walk(body,delta);this.place(body);return;}
   body.walking=false;
@@ -162,6 +167,14 @@ export class Crew {
   const scouting=body.doing==='scout';
   this.show(body,scouting&&body.species.animations.LookUp?'LookUp':'Idle',delta);body.paused+=delta;
   if(body.paused>=(scouting?SCOUT_PAUSE:EXPLORE_PAUSE)){body.paused=0;this.choose(body);}
+ }
+ private end(body:Body,delta:number){
+  const fainting=body.exit==='faint',length=fainting?faintLength(body.species):WARP_TIME;
+  body.ending+=delta;body.walking=false;
+  if(body.ending>=length){this.bodies.delete(body.id);return;}
+  body.opacity=fainting?Math.min(1,(length-body.ending)/FADE):1-body.ending/length;body.lift=fainting?0:RISE*body.ending/length;
+  const poses=(fainting?['Faint','Hurt']:['Rotate']).filter(pose=>body.species.animations[pose]);
+  this.show(body,poses[0]??'Idle',delta);
  }
  private sprung(body:Body,act:Act|'leave',delta:number){
   if(act==='wait'){body.trapped=undefined;body.trap=false;return false;}

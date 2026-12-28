@@ -61,7 +61,7 @@ const empty=app.querySelector<HTMLDivElement>('#empty')!;
 const imageCache=new Map<string,HTMLImageElement>();
 const failedImages=new Set<string>(),brokenImages=new Set<string>();
 interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
-const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number}>();
+const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number;wakesAt?:number}>();
 const placement=new Placement();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let frame=0,last=0,drawCount=0;
@@ -90,10 +90,11 @@ const shown=()=>{const linked=new Set(demo?[]:Object.entries(links).filter(([id]
 const still=()=>quiet||reduced.matches;
 interface Delve {key:string;dungeon:Dungeon;state:ExpeditionState;floor:Floor;crew:Crew;time:number;painted?:Painted;sheet?:HTMLImageElement}
 interface Leaver {species:Species;p:Point;direction:number;left:number}
-const LEAVE_TIME=400,HURT_SPARKS=300,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
+const LEAVE_TIME=400,WAKE_TIME=1500,HURT_SPARKS=300,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
 const director=new Director();
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
 const seen=new Map<string,Seen>();
+let insiders=new Set<string>();
 let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=new Map<string,Leaver>(),markers:Marker[]=[],drawTimes:number[]=[];
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
@@ -160,8 +161,10 @@ function ensureActors(){
   leavers.delete(a.id);
   const n=placement.slots.get(a.id)!;
   const old=actors.get(a.id),p=terrain().stations[n%6];
-  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen)});
+  const wakesAt=a.outcome==='failed'&&insiders.has(a.id)&&!still()?Date.now()+WAKE_TIME:undefined;
+  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen),wakesAt});
  }
+ insiders=new Set(delve?.crew.members.keys());
 }
 function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus terminal':'Open '+label(a)+' panel';}
 function render() {
@@ -389,10 +392,10 @@ function drawFoe(member:Member,ground:Point):Attachment|undefined{
 }
 function drawMember(member:Member,sp:Species):Attachment{
  const {x,y}=member.p,crossing=crossingOf(sp,pack!.dungeons!,pack!.types),swimming=member.overPool&&crossing==='swim';
- ctx.globalAlpha=member.scene.faded?.45:1;
+ ctx.globalAlpha=(member.scene.faded?.45:1)*member.opacity;
  if(member.id===(compact?following:selected))drawRing(Math.round(x),Math.round(y));
  if(!swimming)drawShadow(Math.round(x),Math.round(y));
- const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:crossing==='float'?y-HOVER:y},true,swimming);
+ const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:y-member.lift-(crossing==='float'?HOVER:0)},true,swimming);
  if(swimming){ctx.strokeStyle='#e8f7ffcc';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y)-WATERLINE,9,2,0,0,Math.PI*2);ctx.stroke();}
  ctx.globalAlpha=1;return drawn??{ground:member.p,head:{x,y:y-20}};
 }
@@ -516,7 +519,7 @@ function paint(delta:number){
   if(!resting)actor.restingSince=now;
   const restingFor=now-actor.restingSince;
   const rest=resting?restAction(sp,paused&&restingFor<ASLEEP_AFTER?0:restingFor,actor.slot):undefined;
-  const wanted=attacking?motion.action:walking?'Walk':rest?.action??'Idle';
+  const wanted=attacking?motion.action:walking?'Walk':rest?.action??(actor.wakesAt!==undefined&&now<actor.wakesAt?'Sleep':'Idle');
   if(active)actor.direction=2;
   const ready=!!sheetOf(sp,wanted),action=ready?wanted:'Idle';
   const anim=sp.animations[action],f=paused?0:frameAt(anim,ready&&attacking?motion.cycle:ready&&rest?rest.elapsed:actor.elapsed),row=anim.rows===1?0:actor.direction;

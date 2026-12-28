@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Crew,sceneOf,FAR,FOE_DISTANCE,LINGER,TRAP_TIME,type Member,type Seen} from '../src/crew';
+import {Crew,sceneOf,FAR,FOE_DISTANCE,LINGER,TRAP_TIME,WARP_TIME,faintLength,type Member,type Seen} from '../src/crew';
 import {generateFloor,tileAt,TILE,GROUND,POOL,type Floor} from '../src/floor';
 import type {Activity,Agent} from '../src/core';
 import type {Pack,Species} from '../src/world';
@@ -129,6 +129,39 @@ test('old errors, a fresh start and Quiet set off no trap',()=>{
  const {crew}=start();crew.sync([entry('a','working',eevee,{errors:9})]);assert.deepEqual(traps(crew,3000),[]);
  crew.sync([entry('a','working',eevee,{errors:2})]);assert.deepEqual(traps(crew,3000),[]);
  crew.sync([entry('a','working',eevee,{errors:3})]);crew.settle();assert.deepEqual(traps(crew,3000),[]);
+});
+const ENDINGS=[['failed','error','Faint'],['interrupted','none','Rotate']] as const,actor=species('actor',4,['Faint','Rotate']);
+actor.animations.Faint={...animation,durations:[60]};
+const ended=(outcome:'failed'|'interrupted',attention:'error'|'none',mon=actor)=>entry('a','idle',mon,{outcome,attention});
+test('a failed turn faints and an interrupted one warps, wherever the agent is',()=>{
+ for(const [outcome,attention,action] of ENDINGS)for(const [activity,changes] of [['working',{}],['editing',{}],['working',{attention:'approval'}]] as [Activity,Partial<Agent>][]){
+  const {crew}=start();crew.sync([entry('a',activity,actor,changes)]);run(crew,6500);const member=crew.members.get('a')!;
+  crew.sync([ended(outcome,attention)]);for(let time=0;member.play&&time<5000;time+=50)crew.step(50);
+  const at={...member.p};let opacity=1;const length=outcome==='failed'?faintLength(actor):WARP_TIME;
+  for(let time=50;time<length;time+=50){crew.step(50);assert.ok(crew.members.has('a'));assert.deepEqual([member.p,member.action],[at,action]);assert.ok(member.opacity<=opacity);opacity=member.opacity;}
+  assert.ok(opacity<.4,outcome+' '+opacity);assert.equal(member.lift>0,outcome==='interrupted');run(crew,100);assert.equal(crew.members.size,0);
+ }
+});
+test('an ending over a pool stays there, and a sprite without the poses still ends',()=>{
+ const swimmer=species('squirtle',7);let tried=0;
+ for(let seed=0;seed<40&&tried<2;seed++){
+  const {crew}=start(seed);crew.sync([entry('a','working',swimmer)]);const member=crew.members.get('a')!;for(let time=0;time<30000&&!member.overPool;time+=50)crew.step(50);
+  if(!member.overPool)continue;const [outcome,attention]=ENDINGS[tried++],at={...member.p};
+  crew.sync([ended(outcome,attention,swimmer)]);crew.step(50);assert.deepEqual([member.p,member.overPool,member.action],[at,true,outcome==='failed'?'Hurt':'Idle']);run(crew,1500);assert.equal(crew.members.size,0);
+ }
+ assert.equal(tried,2);
+});
+test('a new prompt during either ending carries on from the same spot, fully visible',()=>{
+ for(const [outcome,attention] of ENDINGS){
+  const {crew}=start();crew.sync([entry('a','working',actor)]);run(crew,3000);const member=crew.members.get('a')!;
+  crew.sync([ended(outcome,attention)]);run(crew,outcome==='failed'?faintLength(actor)-100:500);assert.ok(member.opacity<1);const at={...member.p};
+  crew.sync([entry('a','working',actor)]);crew.step(50);assert.equal(crew.members.get('a'),member);assert.deepEqual([member.opacity,member.lift],[1,0]);assert.ok(Math.hypot(member.p.x-at.x,member.p.y-at.y)<=5);
+  run(crew,4000);assert.notDeepEqual(member.p,at);
+  crew.sync([ended(outcome,attention)]);run(crew,300);crew.sync([entry('a','idle',actor,{outcome:'finished'})]);run(crew,100);assert.equal(member.opacity,1);run(crew,20000);assert.equal(crew.members.size,0);
+ }
+});
+test('in Quiet a failed or interrupted agent is simply gone',()=>{
+ for(const [outcome,attention] of ENDINGS){const {crew}=start();crew.sync([entry('a','working',actor)]);crew.sync([ended(outcome,attention)]);crew.settle();assert.equal(crew.members.size,0);}
 });
 test('a wild Pokémon faints after three hits and another arrives',()=>{
  const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();
