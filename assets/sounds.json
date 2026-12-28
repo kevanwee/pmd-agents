@@ -1,0 +1,5 @@
+{
+ "base":"MUS_RESCUE_TEAM_BASE",
+ "dungeons":{"tinywoods":"MUS_TINY_WOODS","thunderwavecave":"MUS_THUNDERWAVE_CAVE","mtsteel":"MUS_MT_STEEL","sinisterwoods":"MUS_SINISTER_WOODS","silentchasm":"MUS_SILENT_CHASM","greatcanyon":"MUS_GREAT_CANYON","mtblaze":"MUS_MT_BLAZE","frostyforest":"MUS_FROSTY_FOREST","skytower":"MUS_SKY_TOWER","stormysea":"MUS_STORMY_SEA"},
+ "cues":{"hit":609,"foeFaint":343,"faint":342,"trap":348,"down":341,"up":340,"warp":884,"attention":304}
+}
