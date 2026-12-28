@@ -1,6 +1,7 @@
 # Working on PMD Agents
 
 Read `docs/PLAN.md`, `docs/RESEARCH.md`, `docs/ATTRIBUTION.md`, and `tasks/lessons.md` first.
+Follow the coding rules in `CLAUDE.md`; `npm run check` must exit 0 before a task is finished.
 
 - The owner authorized implementation on 9 October 2026. Build and validate usable increments; public publishing is separate. See docs/IMPLEMENTATION.md for actual status and remaining gaps.
 - On 10 October 2026 the owner authorized pushing this project to GitHub with a proper README, curated demo screenshots and Mermaid diagrams, then continuing implementation. Keep that repository updated with completed, validated work.

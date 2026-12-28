@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,readFile,readdir,writeFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,readFile,readdir,utimes,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {WorkspaceLease,workspaceKey} from '../src/autoconnect';
@@ -18,6 +18,18 @@ test('workspace leases handle reload, overlap, unrelated windows and stale regis
   await writeFile(join(dir,'bad.json'),JSON.stringify({id:'old',pid:process.pid,at:Date.now()-60000,scopes:[{key:workspaceKey(folder),parents:[workspaceKey(folder)]}]}));
   await b.refresh([folder]);assert.equal(b.state,'single');
  }finally{await a.dispose();await b.dispose();await rm(root,{recursive:true,force:true});}
+});
+test('a lease left unreadable by a crash stops pausing auto-attach once no live window could still own it',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pmd-crash-')),dir=join(root,'leases'),lease=new WorkspaceLease(dir),crashed=join(dir,'dead.json');
+ try{
+  await mkdir(dir);
+  for(const [damage,contents] of [['zero-filled',Buffer.alloc(576)],['truncated','{"id":"old","pid":1'],['wrong shape','{}'],['oversized',' '.repeat(70000)]] as const){
+   await writeFile(crashed,contents);
+   await lease.refresh([root]);assert.equal(lease.state,'unavailable',damage+': a fresh unreadable lease may belong to a live window');
+   const minuteAgo=new Date(Date.now()-60000);await utimes(crashed,minuteAgo,minuteAgo);
+   await lease.refresh([root]);assert.equal(lease.state,'single',damage+': an abandoned lease must not block this window');
+  }
+ }finally{await lease.dispose();await rm(root,{recursive:true,force:true});}
 });
 test('auto membership respects exclusions after reload and preserves deliberate attachments on conflict',()=>{
  const event:Event={v:1,id:'one',session:'codex:one',provider:'codex',kind:'turn',at:Date.now()},source={source:'transcript' as const,workspace:'scope'};

@@ -46,3 +46,5 @@
 - Architecture review (16 October 2026): run Fallow and verify its findings before cleanup; implement polymorphic classes where behaviour warrants a shared contract, retain runtime-neutral logic, and show implemented classes in C4/component and code-level diagrams. Distinguish completed refactors, remaining findings and validation failures.
 
 - Refactor constraint (16 October 2026): preserve the existing user-facing appearance and interactions during code-quality cleanup; verify affected behaviour against the pre-refactor implementation and browser checks.
+
+- 28 December 2026: Automatic attachment must survive crashes and client updates. One damaged state file must not disable every window, and an exact patch-version list breaks with each release. Avoid two teammates with the same Pokémon wherever the pack allows it, counting forms of a species as the same. Coding conventions are in `CLAUDE.md`.

@@ -16,7 +16,7 @@ import {loadDex,trackerFetch} from './catalog';
 import {portraitFile,portraitPath,type Dex} from './dex';
 import {cachedFetch,ensurePortraits,importSpecies,writeImport} from './importer';
 import {allGameAssets,ensureFiles,fetchUrl,gameAssets,loadTypes,LAST_DEX,type GameTypes} from './gamedata';
-import type {Pack} from './world';
+import type {Pack,Species} from './world';
 import {startTranscriptWatcher,type Evidence} from './transcripts';
 export async function activate(context:vscode.ExtensionContext) {
  const sessions=new Sessions(context.workspaceState.get<string[]>('excludedSessions',[])),store=sessions.store;
@@ -54,13 +54,17 @@ export async function activate(context:vscode.ExtensionContext) {
  let terminalSequence=0;
  const assignments={...context.workspaceState.get<Record<string,string>>('characters',{})};
  // New teammates get a Pokémon here, once: favourites first in order, then a random species no active teammate is using.
- const packIds=new Set<string>(),favoriteImports=new Set<string>();
+ const packForms=new Map<string,string|number>(),favoriteImports=new Set<string>();
+ const addToPack=(form:Species)=>packForms.set(form.id,form.dex??form.id);
+ const chosenByUser=new Set(context.workspaceState.get<string[]>('chosenCharacters',[]));
+ let team:string[]=[];
  let importFavorites:(()=>void)|undefined;
  const favorites=()=>sanitizeFavorites(vscode.workspace.getConfiguration('pmdAgents').get('favorites',[]));
  const spawn=()=>{
-  if(!packIds.size)return;
+  if(!packForms.size)return;
   const active=[...store.agents.values()].filter(a=>a.attached&&!a.ended).map(a=>a.id);
-  if(assignSpawns(active,assignments,favorites(),[...packIds]))void context.workspaceState.update('characters',assignments);
+  if(assignSpawns(active,assignments,favorites(),packForms,new Set([...team,...chosenByUser])))void context.workspaceState.update('characters',assignments);
+  team=active;
  };
  // Automatic membership is workspace scoped; simultaneous overlapping windows pause it.
  // Explicit links remain activation-local; exclusions and character choices persist.
@@ -120,7 +124,7 @@ export async function activate(context:vscode.ExtensionContext) {
   const local=join(context.extensionPath,'assets','local');
   let directory=configured||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets')),pack:Pack|undefined,assetError='';
   try{pack=await loadPack(directory);}catch{assetError='Choose a local PMD asset pack to bring the guild to life.';}
-  for(const s of pack?.sprites||[])packIds.add(s.id);
+  pack?.sprites.forEach(addToPack);
   if(disposed||!views.has(webview)||mounts.get(webview)!==generation)return;
   // The living Pokédex: catalog, box portraits and species imports are pinned SpriteCollab fetches into the local pack, one at a time.
   let dex:Dex|undefined,types:GameTypes|undefined,importQueue=Promise.resolve(),gameImport:Promise<unknown>|undefined;
@@ -136,13 +140,13 @@ export async function activate(context:vscode.ExtensionContext) {
    const element=pack.sprites.find(s=>s.dex===species.dex)?.element||types?.[String(species.dex).padStart(4,'0')]?.[0];
    const result=await importSpecies({id,name:species.name,dex:species.dex,path,label:form.label,element,portraitPath:portraitPath(species,path)},cachedFetch(directory),await spriteNames());
    await writeImport(directory,result,validateSpecies);
-   pack.sprites.push(result.species);packIds.add(result.species.id);return result.species;
+   pack.sprites.push(result.species);addToPack(result.species);return result.species;
   };
   // Favourites missing from the pack import in the background, one at a time, so they can spawn.
   importFavorites=()=>{
    if(!pack)return;
    for(const id of favorites()){
-    if(packIds.has(id)||favoriteImports.has(id))continue;favoriteImports.add(id);
+    if(packForms.has(id)||favoriteImports.has(id))continue;favoriteImports.add(id);
     importQueue=importQueue.then(async()=>{
      try{
       dex??=await loadDex(directory,trackerFetch);
@@ -183,7 +187,8 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='rescan')await watcher?.rescan();
     if(msg.type==='addWorkspaceFolder')await vscode.commands.executeCommand('workbench.action.addRootFolder');
     if(msg.type==='character'&&typeof msg.id==='string'&&store.agents.has(msg.id)&&pack?.sprites.some(s=>s.id===msg.species)){
-     assignments[msg.id]=msg.species;await context.workspaceState.update('characters',assignments);publish();
+     assignments[msg.id]=msg.species;chosenByUser.add(msg.id);
+     await context.workspaceState.update('characters',assignments);await context.workspaceState.update('chosenCharacters',[...chosenByUser]);publish();
     }
     if(msg.type==='focus'&&typeof msg.id==='string'){
      const t=[...terminals.entries()].find(([,id])=>id===(sessions.links.get(msg.id)||msg.id))?.[0];
@@ -301,6 +306,7 @@ export async function activate(context:vscode.ExtensionContext) {
   const local=join(context.extensionPath,'assets','local');
   const directory=vscode.workspace.getConfiguration('pmdAgents').get<string>('assetPath')||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets'));
   void loadPack(directory).then(pack=>{
+   pack.sprites.forEach(addToPack);
    desktopBoot??={boot:{...snapshot(),pack,assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop'},assetDirectory:directory,mediaDirectory:join(context.extensionPath,'media')};startDesktop();
   }).catch(()=>{});
  }

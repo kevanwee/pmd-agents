@@ -135,6 +135,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "import:scenery": "python scripts/import_scenery.py",
+    "check": "npm run typecheck && npm run build && npm test",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "node tests/browser.mjs",

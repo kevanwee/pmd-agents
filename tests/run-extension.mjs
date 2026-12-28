@@ -1,6 +1,6 @@
 import {runTests,resolveCliPathFromVSCodeExecutablePath} from '@vscode/test-electron';
 import {join,resolve} from 'node:path';
-import {mkdir,writeFile,mkdtemp,readFile,readdir} from 'node:fs/promises';
+import {mkdir,writeFile,mkdtemp,readFile,readdir,utimes} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 delete process.env.ELECTRON_RUN_AS_NODE;
 const packaged=process.argv.includes('--package');
@@ -33,7 +33,10 @@ await writeFile(logs+'/fixture.jsonl',[
 const claudeHome=join(base,'test-claude');
 const claudeLogs=join(claudeHome,'projects',resolve('artifacts/test-workspace').replace(/[^a-zA-Z0-9-]/g,'-'));
 await mkdir(claudeLogs,{recursive:true});
-await writeFile(join(claudeLogs,'fixture.jsonl'),JSON.stringify({type:'user',sessionId:'automatic-claude-session',cwd:resolve('artifacts/test-workspace'),version:'2.1.296',entrypoint:'claude-vscode',uuid:'claude-fixture-turn',timestamp:date.toISOString(),message:{role:'user',content:'Synthetic integration fixture'}})+'\n');
+await writeFile(join(claudeLogs,'fixture.jsonl'),JSON.stringify({type:'user',sessionId:'automatic-claude-session',cwd:resolve('artifacts/test-workspace'),version:'2.1.358',entrypoint:'claude-vscode',uuid:'claude-fixture-turn',timestamp:date.toISOString(),message:{role:'user',content:'Synthetic integration fixture'}})+'\n');
+const registry=join(base,'test-registry'),crashedLease=join(registry,'workspaces','dead.json'),yesterday=new Date(Date.now()-86400000);
+await mkdir(join(registry,'workspaces'),{recursive:true});
+await writeFile(crashedLease,Buffer.alloc(576));await utimes(crashedLease,yesterday,yesterday);
 const emptyPack=join(base,'empty-pack');if(packaged)await mkdir(emptyPack);
 await writeFile(profile+'/User/settings.json',JSON.stringify({'security.workspace.trust.enabled':false,'terminal.integrated.shellIntegration.enabled':true,'terminal.integrated.defaultProfile.windows':'PowerShell','workbench.startupEditor':'none',...(packaged?{'pmdAgents.assetPath':emptyPack}:{'pmdAgents.favorites':['squirtle','pikachu','charmander']})}));
 await runTests({
@@ -41,6 +44,6 @@ await runTests({
  extensionDevelopmentPath:extensionPath,
  extensionTestsPath:resolve('dist/extension-test.cjs'),
  launchArgs:[resolve('artifacts/test-workspace'),'--user-data-dir',profile,'--extensions-dir',extensions,'--disable-extensions','--skip-welcome','--skip-release-notes','--disable-workspace-trust'],
- extensionTestsEnv:{PMD_AGENTS_REGISTRY:join(base,'test-registry'),CODEX_HOME:codexHome,CLAUDE_CONFIG_DIR:claudeHome}
+ extensionTestsEnv:{PMD_AGENTS_REGISTRY:registry,CODEX_HOME:codexHome,CLAUDE_CONFIG_DIR:claudeHome}
 });
 if(packaged)console.log('Installed VSIX passed in a fresh profile with an explicitly empty asset pack: '+base);

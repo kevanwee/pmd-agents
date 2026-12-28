@@ -10,15 +10,17 @@ import {workspaceKey} from './autoconnect';
 export interface Evidence {source:'transcript'|'hook'|'terminal';version?:string;client?:string;project?:string;workspace?:string;partial?:boolean;connection?:'observing'|'unavailable'|'paused'}
 export interface Metadata {provider:Provider;id:string;cwd:string;version:string;client:string}
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex').slice(0,32);
+const supportsCodex=(version:string)=>Number(/^0\.(\d+)\./.exec(version)?.[1])>=153;
+const supportsClaude=(version:string)=>Number(/^2\.1\.(\d+)$/.exec(version)?.[1])>=77;
 export function metadata(provider:Provider,record:any):Metadata|undefined {
  if(!record||typeof record!=='object')return;
  if(provider==='codex'&&record.type==='session_meta'){
   const p=record.payload;
   if(typeof p?.id!=='string'||typeof p.cwd!=='string'||typeof p.cli_version!=='string')return;
-  if(!/^0\.(153|159|162)\./.test(p.cli_version))return;
+  if(!supportsCodex(p.cli_version))return;
   return {provider,id:p.id,cwd:p.cwd,version:p.cli_version,client:p.source==='vscode'?'VS Code':p.source==='cli'?'CLI':'Other client'};
  }
- if(provider==='claude'&&typeof record.sessionId==='string'&&typeof record.cwd==='string'&&typeof record.version==='string'&&/^2\.1\.(77|289|292|295|296)$/.test(record.version)&&!record.isSidechain)
+ if(provider==='claude'&&typeof record.sessionId==='string'&&typeof record.cwd==='string'&&typeof record.version==='string'&&supportsClaude(record.version)&&!record.isSidechain)
   return {provider,id:record.sessionId,cwd:record.cwd,version:record.version,client:record.entrypoint==='claude-vscode'?'VS Code':'CLI / other'};
 }
 export function inWorkspace(cwd:string,roots:string[]){

@@ -74,7 +74,7 @@ Move colours follow the species' primary type for every type, from the pack's ow
 
 ### Favorites
 
-Every new teammate gets its own Pokémon. The guild reviews who is already on the team and spawns the first **favorite** nobody is using, top to bottom; once the favorites are all in use, it picks a random species from your pack that no active teammate has. A teammate keeps its Pokémon until you change it.
+Every new teammate gets its own Pokémon. The guild reviews who is already on the team and spawns the first **favorite** nobody is using, top to bottom; once the favorites are all in use, it picks a random species from your pack that no active teammate has. Another form of the same species, such as a shiny, counts as the same Pokémon. Species repeat only when your pack has fewer than the team needs. A teammate keeps its Pokémon while it is on the team; one that returns after its Pokémon was taken gets a new one, unless you chose it yourself.
 
 Add favorites from any Pokémon's menu in the storage system (**☆ Add to favorites**, or per form under **Forms**), then manage them under the **Favorites** tab: a grid of equal-size icons numbered by priority. Drag a tile (or press Alt+arrow keys) to reorder, and click it to switch its form or remove it. They are saved in the `pmdAgents.favorites` setting as Pokédex form ids (for example `appletun` or `pawmot-shiny`), so you can also edit or sync them like any setting. Favorites that are not in your pack yet are imported in the background from the pinned SpriteCollab revision, with the usual receipts.
 
@@ -149,8 +149,8 @@ The storage system needs no Python: the extension builds `dex.json` from the pin
 
 | Source | What works today | Practical limit |
 | --- | --- | --- |
-| Codex native VS Code chat | Live transcript observation verified on 0.162.0-alpha.17.2; hook adapter available | Workspace auto-connect; native hook/approval coverage still needs validation |
-| Claude native VS Code chat | Actual 2.1.295/2.1.296 records replayed; synthetic automatic attachment verified | A live native chat remains unverified |
+| Codex native VS Code chat | Live transcript observation verified on 0.162.0-alpha.17.2; 0.153 and later 0.x releases are read; hook adapter available | Workspace auto-connect; native hook/approval coverage still needs validation |
+| Claude native VS Code chat | Live 2.1.358 chat discovered and matched to its workspace; 2.1.77 and later 2.1.x releases are read | Live approvals and child-agent lifecycle remain unverified |
 | Claude CLI | Live turn start, activity and finish verified on standalone 2.1.77 and bundled 2.1.296 | Native chat UI, live approvals and child-agent lifecycle remain unverified |
 | VS Code terminal | Open/close, shell command start/end and exit result verified | Without shell integration: terminal presence only |
 | Other agent CLIs | Generic terminal activity | Internal reasoning, tools and children require an adapter |

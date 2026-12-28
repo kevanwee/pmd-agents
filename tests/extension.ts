@@ -32,7 +32,7 @@ export async function run(){
   const automatic=api.snapshot().find((a:any)=>a.provider==='codex'&&a.attached);
   assert.ok(automatic,'Local chat did not automatically connect');assert.equal(api.sessions.membership.get(automatic.id),'workspace');
   const claude=api.snapshot().find((a:any)=>a.provider==='claude'&&a.attached);
-  assert.ok(claude,'Claude 2.1.296 chat did not automatically connect');assert.equal(api.sessions.membership.get(claude.id),'workspace');
+  assert.ok(claude,'Claude 2.1.358 chat did not automatically connect');assert.equal(api.sessions.membership.get(claude.id),'workspace');
   // Each new teammate gets a Pokémon from favourites first (Pikachu is not in the pack, so it is skipped), never a shared one.
   if(api.assignments){
    const team=()=>api.snapshot().filter((a:any)=>a.attached&&!a.ended).map((a:any)=>api.assignments()[a.id]);
@@ -45,7 +45,7 @@ export async function run(){
   }
   const cwd=vscode.workspace.workspaceFolders![0].uri.fsPath;
   const claudeFile=join(process.env.CLAUDE_CONFIG_DIR!,'projects',cwd.replace(/[^a-zA-Z0-9-]/g,'-'),'fixture.jsonl');
-  await appendFile(claudeFile,JSON.stringify({type:'assistant',sessionId:'automatic-claude-session',cwd,version:'2.1.296',timestamp:new Date().toISOString(),message:{content:[{type:'text',text:'Synthetic fixture complete'}],stop_reason:'end_turn'}})+'\n');
+  await appendFile(claudeFile,JSON.stringify({type:'assistant',sessionId:'automatic-claude-session',cwd,version:'2.1.358',timestamp:new Date().toISOString(),message:{content:[{type:'text',text:'Synthetic fixture complete'}],stop_reason:'end_turn'}})+'\n');
   const claudeDeadline=Date.now()+5000;
   while(api.snapshot().find((a:any)=>a.id===claude.id)?.outcome!=='finished'&&Date.now()<claudeDeadline)await new Promise(r=>setTimeout(r,100));
   assert.equal(api.snapshot().find((a:any)=>a.id===claude.id)?.outcome,'finished','Claude turn end did not stream into the guild');

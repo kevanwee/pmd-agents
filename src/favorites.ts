@@ -10,25 +10,27 @@ export function sanitizeFavorites(value:unknown):string[]{
  return out;
 }
 
-/** The Pokémon for a newly spawned teammate: the first favourite in the pack that no active teammate is using, then a random
- *  species nobody is using, then any species when every one is taken. Undefined only for an empty pack. */
-export function pickSpawn(favorites:readonly string[],available:readonly string[],inUse:Iterable<string>,random:()=>number=Math.random):string|undefined{
- const have=new Set(available),taken=new Set(inUse);
- for(const id of favorites)if(have.has(id)&&!taken.has(id))return id;
- const free=available.filter(id=>!taken.has(id)),pool=free.length?free:[...available];
- return pool.length?pool[Math.min(pool.length-1,Math.floor(random()*pool.length))]:undefined;
+export type SpeciesByForm=ReadonlyMap<string,string|number>;
+
+export function pickSpawn(favorites:readonly string[],pack:SpeciesByForm,formsInUse:Iterable<string>,random:()=>number=Math.random):string|undefined{
+ const usedForms=new Set(formsInUse),usedSpecies=new Set([...usedForms].map(form=>pack.get(form)));
+ const forms=[...pack.keys()],ofUnusedSpecies=forms.filter(form=>!usedSpecies.has(pack.get(form)));
+ const favorite=favorites.find(form=>ofUnusedSpecies.includes(form));if(favorite)return favorite;
+ const pool=[ofUnusedSpecies,forms.filter(form=>!usedForms.has(form)),forms].find(candidates=>candidates.length);
+ return pool?.[Math.min(pool.length-1,Math.floor(random()*pool.length))];
 }
 
-/** Give every active teammate without a valid Pokémon one, in arrival order, reviewing who is already on the team first.
- *  Returns true when any assignment changed. */
-export function assignSpawns(active:readonly string[],assignments:Record<string,string>,favorites:readonly string[],available:readonly string[],random:()=>number=Math.random):boolean{
- const have=new Set(available),inUse=new Set<string>();
- for(const id of active){const species=assignments[id];if(species&&have.has(species))inUse.add(species);}
+export function assignSpawns(active:readonly string[],assignments:Record<string,string>,favorites:readonly string[],pack:SpeciesByForm,keepsPokemon:ReadonlySet<string>=new Set(),random:()=>number=Math.random):boolean{
+ const formsInUse=new Set<string>(),speciesInUse=new Set<string|number>(),needsPokemon:string[]=[];
+ for(const id of [...active.filter(id=>keepsPokemon.has(id)),...active.filter(id=>!keepsPokemon.has(id))]){
+  const form=assignments[id],species=pack.get(form);
+  if(species===undefined||speciesInUse.has(species)&&!keepsPokemon.has(id)){needsPokemon.push(id);continue;}
+  formsInUse.add(form);speciesInUse.add(species);
+ }
  let changed=false;
- for(const id of active){
-  if(assignments[id]&&have.has(assignments[id]))continue;
-  const species=pickSpawn(favorites,available,inUse,random);if(!species)break;
-  assignments[id]=species;inUse.add(species);changed=true;
+ for(const id of needsPokemon){
+  const form=pickSpawn(favorites,pack,formsInUse,random);if(!form)break;
+  assignments[id]=form;formsInUse.add(form);changed=true;
  }
  return changed;
 }
