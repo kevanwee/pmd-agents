@@ -1,13 +1,15 @@
 import type {Agent} from './core';
 import {sizeFor,type FloorSize} from './floor';
 export interface ExpeditionState {dungeon:string;floor:number;seed:number;size:FloorSize}
+export const RETURN_TIME=20000;
 export class Expedition {
- private current?:ExpeditionState;private previous?:string;
- constructor(private readonly random:()=>number=Math.random){}
+ private current?:ExpeditionState;private previous?:string;private idleSince?:number;
+ constructor(private readonly random:()=>number=Math.random,private readonly now:()=>number=Date.now){}
  update(team:Pick<Agent,'activity'>[],dungeons:string[]):ExpeditionState|undefined{
-  if(this.current&&!dungeons.includes(this.current.dungeon))this.current=undefined;
-  if(!team.some(agent=>agent.activity!=='idle'))this.current=undefined;
-  else if(!this.current&&dungeons.length)this.current=this.start(team.length,dungeons);
+  const working=team.some(agent=>agent.activity!=='idle'),returned=this.idleSince!==undefined&&this.now()-this.idleSince>=RETURN_TIME;
+  if(returned||this.current&&!dungeons.includes(this.current.dungeon))this.current=undefined;
+  this.idleSince=working?undefined:this.idleSince??this.now();
+  if(working&&!this.current&&dungeons.length)this.current=this.start(team.length,dungeons);
   return this.current;
  }
  private start(agents:number,dungeons:string[]):ExpeditionState{

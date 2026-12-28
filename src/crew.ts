@@ -15,6 +15,7 @@ export const FOE_DISTANCE=29,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,FOE_ARRIVES=600,FOE_READY=300,HITS_TO_FAINT=3,LONGEST_FAINT=1500;
 const TOWARDS_VIEWER=0,TOWARDS_FOE=2;
 const SCENES:Record<Agent['activity'],Act>={idle:'rest',working:'explore',reading:'scout',editing:'battle',running:'battle'};
+const AROUND=[-1,0,1].flatMap(dx=>[-1,0,1].map(dy=>[dx,dy]));
 const key=(tile:Tile)=>tile.x+':'+tile.y;
 const center=(tile:Tile):Point=>({x:tile.x*TILE+TILE/2,y:tile.y*TILE+TILE/2});
 const inside=(tile:Tile,room:Room)=>tile.x>=room.x&&tile.x<room.x+room.w&&tile.y>=room.y&&tile.y<room.y+room.h;
@@ -79,9 +80,10 @@ export class Crew {
   body.picks++;
   if(body.doing==='leave')this.travel(body,()=>[this.floor.stairs]);
   else if(body.doing==='battle'){
-   const claimed=this.claimed(body),fits=(tile:Tile)=>!claimed.has(key(tile))&&!claimed.has(key({x:tile.x+1,y:tile.y}))&&tileAt(this.floor,tile.x+1,tile.y)===GROUND;
-   const sites=this.floor.sites.filter(fits);
-   this.travel(body,tiles=>sites.length?sites:tiles.filter(fits));
+   const claimed=this.claimed(body),fits=(tile:Tile)=>[tile,{x:tile.x+1,y:tile.y}].every(at=>!claimed.has(key(at))&&tileAt(this.floor,at.x,at.y)===GROUND);
+   const clear=(tile:Tile)=>[tile,{x:tile.x+1,y:tile.y}].every(at=>!AROUND.some(([dx,dy])=>claimed.has(key({x:at.x+dx,y:at.y+dy}))));
+   const fitting=this.floor.sites.filter(fits),roomy=fitting.filter(clear);
+   this.travel(body,()=>roomy.length?roomy:fitting.length?fitting:this.ground.filter(fits));
   }else{
    const paths=this.reachOf(body),free=this.free(body),current=this.floor.rooms.find(room=>inside(body.tile,room));
    const near=[...this.floor.rooms].sort((a,b)=>paths.cost(a)-paths.cost(b));
@@ -110,7 +112,11 @@ export class Crew {
   }
   return claimed;
  }
- private free(body:Body){const claimed=this.claimed(body);return this.ground.filter(tile=>!claimed.has(key(tile)));}
+ private free(body:Body){
+  const claimed=this.claimed(body),free=this.ground.filter(tile=>!claimed.has(key(tile)));
+  const roomy=free.filter(tile=>!AROUND.some(([dx,dy])=>claimed.has(key({x:tile.x+dx,y:tile.y+dy}))));
+  return roomy.length?roomy:free;
+ }
  private advance(body:Body,delta:number){
   const act=body.leaving?'leave':body.scene.act;
   if(act==='wait'||body.striking===undefined)this.begin(body,act);

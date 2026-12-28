@@ -9,8 +9,14 @@ import {movesFor,type Move,type MoveSet} from '../moves';
 import {Placement} from '../placement';
 import {Navigator,terrains,segment,canStand} from '../navigation';
 import {frameAt,facing,type Pack,type Species,type Point} from '../world';
+import {crossingOf,type Dungeon} from '../dungeons';
+import {generateFloor,TILE,type Floor} from '../floor';
+import {Expedition,type ExpeditionState} from '../expedition';
+import {Crew,faintLength,FOE_DISTANCE,type Member} from '../crew';
+import {Director,edgeMarker,glide,origin} from '../camera';
+import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
 import {PokemonPc} from './pc';
-declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
+declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
 const pack=boot.pack;
@@ -29,6 +35,7 @@ let evidence=boot.evidence||{};
 let journal=boot.journal||{};
 let links=boot.links||{},diagnostics=boot.diagnostics,observationEnabled=boot.observationEnabled;
 const displayStatus=(a:Agent)=>a.ended?status(a):!demo&&evidence[a.id]?.connection==='paused'?'Observation paused':!demo&&evidence[a.id]?.connection==='unavailable'?'Observation unavailable':status(a);
+const uncertain=(a:Agent)=>['Status unconfirmed','Observation unavailable','Observation paused'].includes(displayStatus(a));
 const sourceLabel=(a:Agent)=>{const e=evidence[a.id];return e?.source==='transcript'?'Local transcript · '+(e.client||'client')+' '+(e.version||'')+(e.partial?' · partial history':''):e?.source==='hook'?'Observer hook':'Shell integration';};
 let selected='',selectedByUser=false,demo=false,quiet=boot.quiet??host?.getState()?.quiet??false,visible=true,area=0;
 let hookSetup:{id:string;provider:string;remove?:boolean;file:string;preview:string;installing?:boolean}|undefined;
@@ -36,7 +43,7 @@ let hookResult:{provider?:string;remove?:boolean;error?:string}|undefined,review
 let tab:'team'|'activity'|'connections'|'credits'='team';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`<header><div class="brand"><span class="guild-mark" aria-hidden="true">✦</span><div><span class="eyebrow">EXPLORATION GUILD</span><h1>PMD Agents</h1></div></div><div class="header-actions"><span id="mode" class="mode">Current window</span><button id="quiet" aria-pressed="false" title="Pause world animations">Quiet</button><button id="demo">Try demo</button></div></header>
-<main><section class="world-panel" aria-label="Guild world"><div class="scene-heading"><div><span class="eyebrow">FRIEND AREA 01</span><h2>Thunder Meadow</h2></div><div class="scene-controls"><select id="scene" aria-label="Friend area"></select><button id="zoom">Zoom in</button><button id="paths" aria-pressed="false">Walkable area</button></div></div><div class="canvas-wrap"><canvas aria-label="Pokémon guild. Use the team list to select a session."></canvas><div id="empty" class="empty"></div><div class="world-tools"><span id="population"></span><button id="area" hidden>Next clearing</button></div></div><section id="details" class="dialogue" aria-label="Selected session"></section></section><aside><nav aria-label="Guild information"><button data-tab="team" aria-pressed="true">Team</button><button data-tab="activity">Activity</button><button data-tab="connections">Connections</button><button data-tab="credits">Credits</button></nav><div id="sidebar"></div></aside></main><footer><span>Unofficial, non-commercial fan project</span><button id="credits">Credits & sources</button><span id="live-status" role="status" aria-live="polite"></span></footer>`;
+<main><section class="world-panel" aria-label="Guild world"><div class="scene-heading"><div><span class="eyebrow">FRIEND AREA 01</span><h2>Thunder Meadow</h2></div><div class="scene-controls"><select id="scene" aria-label="Friend area"></select><button id="zoom">Zoom in</button><button id="paths" aria-pressed="false">Walkable area</button></div></div><div class="canvas-wrap"><canvas aria-label="Pokémon guild. Use the team list to select a session."></canvas><div id="place" class="place-label" hidden></div><div id="empty" class="empty"></div><div class="world-tools"><span id="population"></span><button id="area" hidden>Next clearing</button></div></div><section id="details" class="dialogue" aria-label="Selected session"></section></section><aside><nav aria-label="Guild information"><button data-tab="team" aria-pressed="true">Team</button><button data-tab="activity">Activity</button><button data-tab="connections">Connections</button><button data-tab="credits">Credits</button></nav><div id="sidebar"></div></aside></main><footer><span>Unofficial, non-commercial fan project</span><button id="credits">Credits & sources</button><span id="live-status" role="status" aria-live="polite"></span></footer>`;
 const canvas=app.querySelector('canvas')!;
 const compact=boot.presentation==='widget'||boot.presentation==='desktop';
 if(compact){
@@ -51,7 +58,7 @@ const sidebar=app.querySelector<HTMLDivElement>('#sidebar')!;
 const details=app.querySelector<HTMLDivElement>('#details')!;
 const empty=app.querySelector<HTMLDivElement>('#empty')!;
 const imageCache=new Map<string,HTMLImageElement>();
-const failedImages=new Set<string>();
+const failedImages=new Set<string>(),brokenImages=new Set<string>();
 interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
 const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number}>();
 const placement=new Placement();
@@ -61,7 +68,7 @@ const send=(msg:unknown)=>host?.postMessage(msg);
 const REQUIRED_SHEETS=['Idle','Walk','Attack','Sleep'];
 const sheetOf=(sp:Species,action:string)=>img(sp.animations[action].file,REQUIRED_SHEETS.includes(action));
 const img=(file:string,required=true)=>{
- if(!imageCache.has(file)){const el=new Image();el.onload=()=>{draw(0);};el.onerror=()=>{if(required){failedImages.add(file);render();}};el.src=boot.assetBase+file;imageCache.set(file,el);}
+ if(!imageCache.has(file)){const el=new Image();el.onload=()=>{draw(0);};el.onerror=()=>{brokenImages.add(file);if(required){failedImages.add(file);render();}};el.src=boot.assetBase+file;imageCache.set(file,el);}
  const el=imageCache.get(file)!;return el.complete&&el.naturalWidth?el:undefined;
 };
 const button=(text:string,action:()=>void,className='')=>{const b=document.createElement('button');b.textContent=text;b.className=className;b.dataset.focusKey=className+':'+text;b.onclick=action;return b;};
@@ -72,16 +79,69 @@ const label=(a:Agent)=>a.provider==='terminal'?(terminalNames[a.id]||'Terminal')
 const pc=new PokemonPc(app,{send,assetBase:boot.assetBase,pack:()=>pack,
  session:()=>{const a=agents.find(x=>x.id===selected&&x.attached&&!x.ended);return a?{id:a.id,label:label(a),species:species(a)?.id}:undefined;},
  sessions:()=>shown().map(a=>({id:a.id,label:label(a),species:species(a)?.id})),
- select:id=>{if(!agents.some(a=>a.id===id))return;selectedByUser=true;selected=id;area=placement.page(id);render();},
+ select:id=>{if(agents.some(a=>a.id===id))visit(id);},
  choose:(id,sessionId)=>{if(!agents.some(a=>a.id===sessionId&&a.attached&&!a.ended)||!pack?.sprites.some(s=>s.id===id))return;assignments[sessionId]=id;if(!demo)send({type:'character',id:sessionId,species:id});render();},
  favorites:()=>favorites,setFavorites:ids=>{favorites=ids;send({type:'favorites',ids});},
  recall:()=>host?.getState()?.pc,remember:state=>host?.setState({...host.getState(),pc:state})});
 /** Move colours by type: two tones per type, original decorative values. */
 const MOVE_COLORS:Record<string,string[]>={normal:['#ebc8ff','#fff0ff'],fire:['#ff9843','#fff1a5'],water:['#70d5ff','#e2faff'],grass:['#7ec950','#ddf899'],electric:['#ffe45c','#fffbd1'],ice:['#a8ecf5','#f0fdff'],fighting:['#ffd287','#fff7d1'],poison:['#d78cf0','#f6e3ff'],ground:['#e6c37a','#fff3cf'],flying:['#c2b8ff','#f1eeff'],psychic:['#ff8fb8','#ffe3ee'],bug:['#c6e05a','#f3ffc6'],rock:['#d2bd7c','#f5ecd0'],ghost:['#9a86d9','#e6dfff'],dragon:['#8f7cff','#e3deff'],dark:['#8d7f7a','#e4d9d5'],steel:['#c9c9e8','#f3f3ff'],fairy:['#ffb3cf','#ffe9f1']};
 const shown=()=>{const linked=new Set(demo?[]:Object.entries(links).filter(([id])=>agents.some(a=>a.id===id&&a.attached&&!a.ended)).map(([,terminal])=>terminal));return agents.filter(a=>a.attached&&!a.ended&&!linked.has(a.id));};
-const inClearing=()=>{const pages=placement.pages(),page=pages.includes(area)?area:pages[0]??0;return shown().filter(a=>placement.page(a.id)===page);};
+const still=()=>quiet||reduced.matches;
+interface Delve {key:string;dungeon:Dungeon;state:ExpeditionState;floor:Floor;crew:Crew;time:number;painted?:Painted;sheet?:HTMLImageElement}
+interface Leaver {species:Species;p:Point;direction:number;left:number}
+const LEAVE_TIME=400,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
+const director=new Director();
+let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
+let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers:Leaver[]=[],markers:Marker[]=[],drawTimes:number[]=[];
+const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
+function visit(id:string){
+ selectedByUser=true;selected=id;director.pick(id);
+ if(placement.slots.has(id))area=placement.page(id);
+ render();
+}
+function explore(){
+ if(!pack?.dungeons)return;
+ const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent)}]:[];});
+ const state=demo?demoExpedition.update(shown(),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
+ const entering=!!state&&!!dungeon&&delve?.key!==key,settled=firstDisplay||!!delve?.crew.members.size;
+ if(entering){
+  const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
+  for(const sp of wild)for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);
+  delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild),time:0};camera=undefined;
+ }
+ delve?.crew.sync(team);
+ if(entering&&settled||still())delve?.crew.settle();
+ if(!state&&!delve?.crew.members.size)delve=undefined;
+ if(team.length)firstDisplay=false;
+ for(const {species:sp} of team){const set=movesOf(sp);if(set)for(const move of [...set.ordinary,set.strong])for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(pack.moves!.effects[id].file,false);}
+}
+function follow(){
+ if(!pack?.dungeons)return;
+ const next=director.choose(shown().map(a=>({id:a.id,needsYou:a.attention==='approval'||a.attention==='input',busy:a.activity!=='idle',lastSeen:a.lastSeen})),Date.now())??'';
+ const where=delve?.crew.members.has(next)?'dungeon':'base';
+ if(next===following&&where===place)return;
+ if(where!==place)camera=undefined;
+ following=next;place=where;
+ if(placement.slots.has(next))area=placement.page(next);
+ showPlace();
+}
+function showPlace(){
+ const inside=place==='dungeon'&&delve,name=inside?inside.dungeon.name+' · Floor '+inside.state.floor:scene()?.name||'Exploration guild';
+ app.querySelector('.scene-heading h2')!.textContent=name;
+ app.querySelector('.scene-heading .eyebrow')!.textContent=inside?'DUNGEON':'FRIEND AREA 01';
+ const tag=app.querySelector<HTMLDivElement>('#place')!;tag.textContent=name;tag.hidden=!compact||!inside;
+ app.querySelector<HTMLSpanElement>('#population')!.hidden=compact&&!!inside;
+ app.querySelector('#zoom')!.textContent=zoom===1?'Zoom in':inside?'Zoom out':'Fit map';
+ (app.querySelector('#area') as HTMLButtonElement).hidden=!!inside||placement.pages().length<=1;
+}
+const inClearing=()=>{const pages=placement.pages(),page=pages.includes(area)?area:pages[0]??0;return residents().filter(a=>placement.page(a.id)===page);};
 function ensureActors(){
- const team=shown(),ids=new Set(team.map(a=>a.id));placement.sync([...ids]);for(const id of actors.keys())if(!ids.has(id))actors.delete(id);
+ const team=residents(),ids=new Set(team.map(a=>a.id));placement.sync([...ids]);
+ for(const [id,actor] of actors)if(!ids.has(id)){
+  const agent=delve?.crew.members.has(id)&&!still()?agents.find(a=>a.id===id):undefined,sp=agent&&species(agent);
+  if(sp)leavers.push({species:sp,p:actor.p,direction:actor.direction,left:LEAVE_TIME});
+  actors.delete(id);
+ }
  for(const a of team){
   const n=placement.slots.get(a.id)!;
   const old=actors.get(a.id),p=terrain().stations[n%6];
@@ -90,7 +150,7 @@ function ensureActors(){
 }
 function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus terminal':'Open '+label(a)+' panel';}
 function render() {
- ensureActors();
+ explore();ensureActors();follow();
  // Keep a native select open while asynchronous activity arrives.
  if(document.activeElement instanceof HTMLSelectElement&&app.contains(document.activeElement))return;
  const focusKey=(document.activeElement as HTMLElement)?.dataset?.focusKey;
@@ -99,11 +159,9 @@ function render() {
  if(!selectedByUser&&team.find(a=>a.id===selected)?.provider==='terminal'){const chat=team.find(a=>a.provider!=='terminal');if(chat)selected=chat.id;}
  if(!team.some(a=>a.id===selected)&&!(tab==='activity'&&agents.some(a=>a.id===selected&&a.attached&&a.ended)))selected=(team.find(a=>a.provider!=='terminal')||team[0])?.id||'';
  app.querySelector('#mode')!.textContent=demo?'DEMO · simulated sessions':autoAttach?'Auto-attach':autoConnect?'Workspace auto':'Current window';
- app.querySelector('.scene-heading h2')!.textContent=scene()?.name||'Exploration guild';
  const mapSelect=app.querySelector<HTMLSelectElement>('#scene')!;
  if(!mapSelect.options.length)for(const map of pack?.maps||[]){const option=document.createElement('option');option.value=map.id;option.textContent=map.name;mapSelect.append(option);}
  mapSelect.value=scene()?.id||'';
- app.querySelector('#zoom')!.textContent=zoom===1?'Zoom in':'Fit map';
  app.querySelector('#paths')!.setAttribute('aria-pressed',String(showPaths));
  app.querySelector('#mode')!.className='mode'+(demo?' demo':'');
  app.querySelector('#demo')!.textContent=demo?'Exit demo':'Try demo';
@@ -113,7 +171,7 @@ function render() {
  const pages=Math.max(1,placement.pages().length);
  if(!placement.pages().includes(area))area=placement.pages()[0]??0;
  app.querySelector('#population')!.textContent=team.length+' '+(team.length===1?'session':'sessions')+(pages>1?' · clearing '+(placement.pages().indexOf(area)+1)+' / '+pages:'');
- (app.querySelector('#area') as HTMLButtonElement).hidden=pages===1;
+ showPlace();
  empty.replaceChildren();empty.hidden=!!pack&&team.length>0&&!failedImages.size;
  if(!empty.hidden){empty.append(node('h3',failedImages.size?'An artwork file could not load':!pack?'Your guild is ready':'A quiet moment'));
   empty.append(node('p',failedImages.size?'Choose the complete asset pack again.':!pack?boot.assetError||'Choose your local PMD asset pack.':connectionStatus({workspaces,autoConnect,autoAttach,autoState,observationEnabled,diagnostics})));
@@ -147,7 +205,7 @@ function render() {
   const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
   for(const member of [...team].sort((a,b)=>rank(a)-rank(b))){
    const sp=species(member);
-   const row=button('',()=>{selectedByUser=true;selected=member.id;area=placement.page(member.id);render();},'team-row');
+   const row=button('',()=>visit(member.id),'team-row');
    row.dataset.focusKey='team:'+member.id;
    row.setAttribute('aria-pressed',String(selected===member.id));
    if(sp){const portrait=document.createElement('img');portrait.src=boot.assetBase+sp.portrait;portrait.alt='';row.append(portrait);}
@@ -164,10 +222,11 @@ function render() {
    sidebar.append(node('h3',label(a)+' · '+(species(a)?.name||'Session')),node('p',displayStatus(a),'activity-status'));
    const sourceSelect=document.createElement('select');sourceSelect.setAttribute('aria-label','Activity source');sourceSelect.dataset.focusKey='activity-source';
    for(const member of team){const option=document.createElement('option');option.value=member.id;option.textContent=label(member)+' · '+(species(member)?.name||'Session');sourceSelect.append(option);}
-   sourceSelect.value=a.id;sourceSelect.onchange=()=>{selectedByUser=true;selected=sourceSelect.value;area=placement.page(selected);render();};sidebar.append(sourceSelect);
+   sourceSelect.value=a.id;sourceSelect.onchange=()=>visit(sourceSelect.value);sidebar.append(sourceSelect);
    if(a.provider==='terminal')sidebar.append(node('p','Showing terminal events. Choose Codex or Claude above for chat activity.','muted'));
-   const frozen=quiet||reduced.matches||a.attention!=='none'||['Status unconfirmed','Observation unavailable','Observation paused'].includes(displayStatus(a));
-   const motion=a.ended?'Left the clearing':frozen?'Movement paused':['working','editing','running'].includes(a.activity)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
+   const frozen=quiet||reduced.matches||a.attention!=='none'||uncertain(a);
+   const scouting={idle:'Resting at base',working:'Exploring the dungeon',reading:'Scouting a dungeon room',editing:'Battling wild Pokémon',running:'Battling with its strongest move'};
+   const motion=a.ended?'Left the clearing':frozen?'Movement paused':pack?.dungeons?scouting[a.activity]:['working','editing','running'].includes(a.activity)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
    sidebar.append(node('p',motion+' · '+Object.keys(a.tools).length+' active tools','muted'));
    if(a.parent)sidebar.append(node('p','Child of '+a.parent.slice(-6),'muted'));
    sidebar.append(node('p',demo?'Simulated activity for this demo.':'Observed events only. Chat text and commands are not retained.','muted'));
@@ -184,6 +243,8 @@ function render() {
   if(recent.length){sidebar.append(node('h3','Recently closed'));for(const ended of recent)sidebar.append(button(label(ended)+' · '+ended.id.slice(-6),()=>{selected=ended.id;render();},'recent-session'));}
  }else if(tab==='connections'){
   if(pack?.movesError)sidebar.append(node('p',pack.movesError,'muted'));
+  if(pack?.dungeonsError)sidebar.append(node('p',pack.dungeonsError,'muted'));
+  else if(pack&&!pack.dungeons)sidebar.append(node('p','This asset pack has no dungeons yet, so agents train at the base. Run npm run import:scenery and then npm run import:wild on it to add them.','muted'));
   sidebar.append(node('div','PROVIDER CONNECTIONS','section-label'));
   sidebar.append(node('h3','Keep your own chats'),node('p','Supported local chats are discovered continuously. Workspace auto mode brings them into the guild without scanning or adding each one.','muted'));
   const spawn=button(autoAttach?'Auto-attach: on':'Auto-attach: off',()=>send({type:'autoAttach',enabled:!autoAttach}));spawn.setAttribute('aria-pressed',String(autoAttach));sidebar.append(spawn);
@@ -240,6 +301,8 @@ function render() {
   for(const map of pack?.maps||[]){sidebar.append(node('h3',map.name),node('p',map.credit,'muted'));for(const layer of map.layers||[])sidebar.append(node('p',layer.credit,'muted'));}
   sidebar.append(node('p','Scenery uses native Red Rescue Team palette frames and timings. Map geometry is authored for this project, not extracted game collision data.','muted'),node('p','Pixelify Sans Project Authors · SIL OFL. Substitute: SpriteCollab source credits above. Move particles: original decorative effects.','muted'));
   if(pack?.moves)sidebar.append(node('h3','Moves'),node('p',pack.moves.credit,'muted'));
+  if(pack?.dungeons)sidebar.append(node('h3','Dungeons'),node('p',pack.dungeons.credit,'muted'),node('p','Levitate data for newer Pokémon comes from PokeAPI (BSD-3-Clause). Floor layouts are original.','muted'));
+  if(pack?.wild?.length){sidebar.append(node('h3','Wild Pokémon'));for(const s of pack.wild)sidebar.append(node('p',s.name+': '+[...new Set([...s.artists,...s.portraitCredits])].join(' · '),'credit-text'));}
   sidebar.append(node('h3','Storage system'),node('p','Box icons come from the Smogon / Pokémon Showdown sprite repository (pinned): Gen 6/7 menu sprites, with Generation VIII and IX icons drawn by the Smogon community in the same style. Front and shiny sprites come from the PokeAPI sprites repository (pinned), whose later-generation fronts are the Smogon Sprite Project’s Gen 5-style sprites. All artwork depicts Nintendo, Creatures Inc. and GAME FREAK characters and is kept only in your local pack. Types come from PokeAPI data (BSD-3-Clause). The storage frames, wallpaper and menus are original CSS.','muted'));
  }
  const live=team.filter(a=>a.attention!=='none').length;
@@ -283,8 +346,86 @@ function drawEffect(play:EffectPlay,user:Attachment,target:Attachment,direction:
  const row=effect.rows===1?0:direction,f=frameAt({durations:effect.durations[row]},play.elapsed);
  ctx.drawImage(sheet,f*effect.w,row*effect.h,effect.w,effect.h,Math.round(at.x-effect.origin[0]),Math.round(at.y-effect.origin[1]),effect.w,effect.h);
 }
+function drawBubble(x:number,y:number,text:string){
+ ctx.fillStyle='#f7e8b6';ctx.fillRect(x-6,y-38,13,14);ctx.fillRect(x-2,y-24,4,3);
+ ctx.fillStyle='#432e24';ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillText(text,x+1,y-27);
+}
+function drawParticles(target:Point,color:string[],hurtTime:number){
+ const spread=5+Math.floor(hurtTime/35);ctx.fillStyle=color[0];
+ for(let n=0;n<6;n++){const angle=n*Math.PI/3;ctx.fillRect(Math.round(target.x+Math.cos(angle)*spread),Math.round(target.y-12+Math.sin(angle)*spread),2,3);}
+ ctx.fillStyle=color[1];ctx.fillRect(target.x-2,target.y-14,4,4);
+}
+function drawShadow(x:number,y:number){ctx.fillStyle='#17252355';ctx.beginPath();ctx.ellipse(x,y,7,2,0,0,Math.PI*2);ctx.fill();}
+function drawRing(x:number,y:number){ctx.strokeStyle='#fff2a8';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y+1,12,4,0,0,Math.PI*2);ctx.stroke();}
+function drawSprite(sp:Species,wanted:string,time:number,direction:number,p:Point,required=true,waterline=false):Attachment|undefined{
+ const load=(action:string)=>img(sp.animations[action].file,required&&REQUIRED_SHEETS.includes(action));
+ const ready=load(wanted),sheet=ready??load('Idle');if(!sheet)return;
+ const anim=sp.animations[ready?wanted:'Idle'],f=still()?0:frameAt(anim,time),row=anim.rows===1?0:direction,anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]??anchor;
+ const left=Math.round(p.x)-anchor[0],top=Math.round(p.y)-anchor[1],height=waterline?Math.min(anim.h,anchor[1]-WATERLINE):anim.h;
+ ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,height,left,top,anim.w,height);
+ return {ground:p,head:{x:left+head[0],y:top+head[1]}};
+}
+function drawFoe(member:Member,ground:Point):Attachment|undefined{
+ const foe=member.foe!,known=foe.species&&!brokenImages.has(foe.species.animations.Idle.file)?foe.species:undefined;
+ ctx.globalAlpha=foe.state==='fainting'?Math.max(0,1-foe.elapsed/faintLength(foe.species)):1;
+ drawShadow(ground.x,ground.y);
+ const action=foe.state==='fainting'&&known?.animations.Faint?'Faint':foe.state==='idle'?'Idle':'Hurt';
+ const drawn=known?drawSprite(known,known.animations[action]?action:'Idle',foe.elapsed,6,ground,false):dummy(ground,foe.state!=='idle',foe.elapsed);
+ ctx.globalAlpha=1;return drawn;
+}
+function drawMember(member:Member,sp:Species):Attachment{
+ const {x,y}=member.p,crossing=crossingOf(sp,pack!.dungeons!,pack!.types),swimming=member.overPool&&crossing==='swim';
+ ctx.globalAlpha=member.scene.faded?.45:1;
+ if(member.id===(compact?following:selected))drawRing(Math.round(x),Math.round(y));
+ if(!swimming)drawShadow(Math.round(x),Math.round(y));
+ const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:crossing==='float'?y-HOVER:y},true,swimming);
+ if(swimming){ctx.strokeStyle='#e8f7ffcc';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y)-WATERLINE,9,2,0,0,Math.PI*2);ctx.stroke();}
+ ctx.globalAlpha=1;return drawn??{ground:member.p,head:{x,y:y-20}};
+}
+function drawDungeon(delta:number,w:number,h:number,dpr:number){
+ const {crew,floor,dungeon,state}=delve!,target=crew.members.get(following)!,tileset=pack!.dungeons!.tilesets[dungeon.tileset],sheet=img(tileset.file,false);
+ if(!delve!.painted||sheet!==delve!.sheet){delve!.sheet=sheet;delve!.painted=sheet?paintFloor(floor,tileset,sheet,state.seed):plainFloor(floor,dungeon.pools);}
+ if(!still())delve!.time+=delta;
+ const scale=(zoom===1?2:3)*dpr,world={width:floor.w*TILE,height:floor.h*TILE},screen={width:w,height:h},goal={x:target.p.x,y:target.p.y-10};
+ camera=!camera||still()?goal:glide(camera,goal,delta);
+ const at=origin(camera,world,screen,scale);view={x:Math.round(-at.x*scale),y:Math.round(-at.y*scale),scale};
+ ctx.translate(view.x,view.y);ctx.scale(scale,scale);ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(delve!.painted.canvas,0,0);
+ if(sheet)drawLive(ctx,delve!.painted,tileset,sheet,delve!.time,{left:at.x,top:at.y,right:at.x+w/scale,bottom:at.y+h/scale});
+ const stairs=img(pack!.dungeons!.stairs,false);if(stairs)ctx.drawImage(stairs,floor.stairs.x*TILE,floor.stairs.y*TILE);
+ const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
+ const places=team.map(({member,sp})=>{
+  const foePoint={x:member.p.x+FOE_DISTANCE,y:member.p.y},foe=member.foe&&drawFoe(member,foePoint);
+  return {user:drawMember(member,sp),foe,foePoint};
+ });
+ for(const [n,{member,agent,sp}] of team.entries()){
+  const {user,foe,foePoint}=places[n],{play}=member;
+  if(play&&foe)for(const effect of play.effects)drawEffect(effect,user,foe,member.direction,play.move.arc);
+  if(member.foe?.state==='hurt'&&!play?.move.hit)drawParticles(foePoint,MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal,member.foe.elapsed);
+  if(member.scene.act==='wait')drawBubble(Math.round(member.p.x),Math.round(member.p.y),member.scene.faded?'…':agent.attention==='input'?'?':'!');
+ }
+ markers=spreadMarkers(team.flatMap(({member})=>{const edge=edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,MARKER*dpr*.6);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,screen);
+ ctx.setTransform(1,0,0,1,0,0);
+ for(const marker of markers){
+  const {agent,sp}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(sp.portrait,false),alarmed=agent.attention!=='none';
+  ctx.fillStyle=alarmed?'#e2503f':'#d7bd73';ctx.fillRect(marker.x-size/2,marker.y-size/2,size,size);
+  ctx.fillStyle='#14242b';ctx.fillRect(marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);
+  if(portrait)ctx.drawImage(portrait,marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);
+ }
+ canvas.dataset.dungeon=JSON.stringify(team.map(({member:m})=>({id:m.id,act:m.scene.act,action:m.action,move:m.play?.move.name,foe:m.foe&&(m.foe.species&&!brokenImages.has(m.foe.species.animations.Idle.file)?m.foe.species.id:'substitute'),tile:m.tile.x+':'+m.tile.y,overPool:m.overPool})));
+ canvas.dataset.markers=JSON.stringify(markers.map(marker=>({...marker,needsYou:agents.find(a=>a.id===marker.id)!.attention!=='none'})));
+ canvas.dataset.training='[]';canvas.dataset.actors=String(team.length);
+}
 function draw(delta:number){
- ensureActors();
+ const started=performance.now();
+ if(!still())delve?.crew.step(delta);
+ ensureActors();follow();paint(delta);
+ canvas.dataset.place=place;canvas.dataset.following=following;
+ if(!delta)return;
+ drawTimes=[...drawTimes,performance.now()-started].slice(-FRAMES_TIMED);
+ canvas.dataset.drawMs=(drawTimes.reduce((sum,time)=>sum+time,0)/drawTimes.length).toFixed(2);
+}
+function paint(delta:number){
  drawCount++;
  const box=canvas.getBoundingClientRect(),dpr=devicePixelRatio||1;
  if(!box.width||!box.height)return;
@@ -292,6 +433,8 @@ function draw(delta:number){
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#132022';ctx.fillRect(0,0,w,h);
  if(!pack)return;
+ if(place==='dungeon'){drawDungeon(delta,w,h,dpr);canvas.dataset.drawCount=String(drawCount);return;}
+ canvas.dataset.dungeon='[]';canvas.dataset.markers='[]';markers=[];
  const map=scene()!,bg=img(map.file);
  const scale=Math.min(w/map.width,h/map.height)*zoom;
  pan.x=Math.max(-Math.max(0,(map.width*scale-w)/2),Math.min(Math.max(0,(map.width*scale-w)/2),pan.x));
@@ -305,19 +448,21 @@ function draw(delta:number){
  if(showPaths){ctx.fillStyle='#70dab72b';ctx.strokeStyle='#70dab7';for(const [index,polygon] of [...(terrain().zones??[terrain().ground]),...terrain().obstacles].entries()){ctx.beginPath();polygon.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=index>=(terrain().zones?.length??1)?'#e86c664d':'#70dab72b';ctx.fill();ctx.stroke();}}
  canvas.dataset.map=map.id;canvas.dataset.environment=JSON.stringify(environmentFrames);canvas.dataset.worldTime=String(worldTime);
  const list=inClearing();
- const now=Date.now(),still=quiet||reduced.matches;
+ for(const leaver of leavers){leaver.left-=delta;ctx.globalAlpha=Math.max(0,leaver.left/LEAVE_TIME);drawSprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
+ ctx.globalAlpha=1;leavers=leavers.filter(leaver=>leaver.left>0);
+ const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&['working','editing','running'].includes(a.activity);
  for(const a of list){
   const actor=actors.get(a.id)!;
   const sp=species(a);if(!sp)continue;
-  actor.elapsed+=still?0:delta;
-  const uncertain=['Status unconfirmed','Observation unavailable','Observation paused'].includes(displayStatus(a)),attention=a.attention!=='none'||uncertain;
-  const training=['working','editing','running'].includes(a.activity),home=terrain().stations[actor.slot%6];
+  actor.elapsed+=paused?0:delta;
+  const unsure=uncertain(a),attention=a.attention!=='none'||unsure;
+  const training=trains(a),home=terrain().stations[actor.slot%6];
   const exploring=training&&(actor.elapsed+actor.slot*1100)%24000>15000;
   const roaming=a.activity==='reading'||exploring||a.activity==='idle'&&now-a.lastSeen<45000;
   const mode=attention?'attention':roaming?'roam':training?'train':'rest';
   if(mode!==actor.mode){actor.path=[];actor.mode=mode;actor.rest=0;if(mode==='train')actor.path=navigator().route(actor.p,home);}
   actor.walking=false;
-  if(!still&&!attention){
+  if(!paused&&!attention){
    if(mode==='roam'&&!actor.path.length){actor.rest+=delta;if(actor.rest>700){actor.path=navigator().wander(actor.p,++actor.trip,[...actors.values()].filter(v=>v!==actor).map(v=>v.p));actor.rest=0;}}
    if(actor.path.length){
     const target=actor.path[0],dist=Math.hypot(target.x-actor.p.x,target.y-actor.p.y),step=Math.min(dist,delta*.032);
@@ -334,32 +479,32 @@ function draw(delta:number){
  const trainingFrames:unknown[]=[];
  for(const a of [...list].sort((a,b)=>actors.get(a.id)!.p.y-actors.get(b.id)!.p.y)){
   const actor=actors.get(a.id)!,sp=species(a);if(!sp)continue;
-  const uncertain=['Status unconfirmed','Observation unavailable','Observation paused'].includes(displayStatus(a)),attention=a.attention!=='none'||uncertain;
-  const training=['working','editing','running'].includes(a.activity);
+  const unsure=uncertain(a),attention=a.attention!=='none'||unsure;
+  const training=trains(a);
   const home=terrain().stations[actor.slot%6],atHome=Math.hypot(actor.p.x-home.x,actor.p.y-home.y)<=1;
-  const active=training&&!attention&&!still&&atHome&&actor.mode==='train';
+  const active=training&&!attention&&!paused&&atHome&&actor.mode==='train';
   if(!active){actor.trainingElapsed=0;actor.current=undefined;}
   const play=active?currentPlay(actor,sp,a.activity==='running'?'strong':'ordinary'):undefined;
   const motion=play?{action:play.body,cycle:play.bodyElapsed,attacking:play.acting,hit:play.hurt,hurtTime:play.hurtTime,projectile:play.effects.find(e=>e.at==='flight')?.progress}:trainingAt(sp,actor.trainingElapsed);
   if(active)actor.trainingElapsed+=delta;
   if(actor.current)actor.current.elapsed+=delta;
   const attacking=active&&motion.attacking;
-  const walking=!still&&!attention&&actor.walking;
+  const walking=!paused&&!attention&&actor.walking;
   const resting=a.activity==='idle'&&!attention&&!walking;
   if(!resting)actor.restingSince=now;
   const restingFor=now-actor.restingSince;
-  const rest=resting?restAction(sp,still&&restingFor<ASLEEP_AFTER?0:restingFor,actor.slot):undefined;
+  const rest=resting?restAction(sp,paused&&restingFor<ASLEEP_AFTER?0:restingFor,actor.slot):undefined;
   const wanted=attacking?motion.action:walking?'Walk':rest?.action??'Idle';
   if(active)actor.direction=2;
   const ready=!!sheetOf(sp,wanted),action=ready?wanted:'Idle';
-  const anim=sp.animations[action],f=still?0:frameAt(anim,ready&&attacking?motion.cycle:ready&&rest?rest.elapsed:actor.elapsed),row=anim.rows===1?0:actor.direction;
+  const anim=sp.animations[action],f=paused?0:frameAt(anim,ready&&attacking?motion.cycle:ready&&rest?rest.elapsed:actor.elapsed),row=anim.rows===1?0:actor.direction;
   const sheet=sheetOf(sp,action),target={x:home.x+29,y:home.y};
   const substitute=training?dummy(target,active&&motion.hit,active?motion.hit?motion.hurtTime:actor.elapsed:0):undefined;
   const particles=active&&motion.hit&&!play?.move.hit;
   trainingFrames.push({id:a.id,action,frame:f,hit:active&&motion.hit,projectile:active?motion.projectile:undefined,move:play?.move.name,effects:[...(play?.effects??[]).map(e=>e.at+':'+e.id),...(play&&particles?['target:particles']:[])]});
   const x=Math.round(actor.p.x),y=Math.round(actor.p.y);
-  if(a.id===selected){ctx.strokeStyle='#fff2a8';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y+1,12,4,0,0,Math.PI*2);ctx.stroke();}
-  ctx.fillStyle='#17252355';ctx.beginPath();ctx.ellipse(x,y,7,2,0,0,Math.PI*2);ctx.fill();
+  if(a.id===selected)drawRing(x,y);
+  drawShadow(x,y);
   if(sheet){const anchor=anim.anchors[row][f];ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,anim.h,x-anchor[0],y-anchor[1],anim.w,anim.h);}
   if(play&&substitute){
    const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor,user={ground:{x,y},head:{x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]}};
@@ -368,12 +513,9 @@ function draw(delta:number){
   if(particles||!play&&active&&motion.projectile!==undefined){
    const color=MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal;
    if(!play&&motion.projectile!==undefined){const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor;const from={x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]},t=motion.projectile;const px=Math.round(from.x+(target.x-from.x)*t),py=Math.round(from.y+(target.y-12-from.y)*t);ctx.fillStyle=color[0];ctx.fillRect(px-3,py-3,7,5);ctx.fillStyle=color[1];ctx.fillRect(px,py-2,3,3);}
-   if(particles){const spread=5+Math.floor(motion.hurtTime/35);ctx.fillStyle=color[0];for(let n=0;n<6;n++){const angle=n*Math.PI/3;ctx.fillRect(Math.round(target.x+Math.cos(angle)*spread),Math.round(target.y-12+Math.sin(angle)*spread),2,3);}ctx.fillStyle=color[1];ctx.fillRect(target.x-2,target.y-14,4,4);}
+   if(particles)drawParticles(target,color,motion.hurtTime);
   }
-  if(attention){
-   ctx.fillStyle='#f7e8b6';ctx.fillRect(x-6,y-38,13,14);ctx.fillRect(x-2,y-24,4,3);
-   ctx.fillStyle='#432e24';ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillText(uncertain?'…':a.attention==='input'?'?':'!',x+1,y-27);
-  }
+  if(attention)drawBubble(x,y,unsure?'…':a.attention==='input'?'?':'!');
  }
  canvas.dataset.training=JSON.stringify(trainingFrames);
  canvas.dataset.drawCount=String(drawCount);
@@ -405,7 +547,7 @@ function demoStep(){
  agents=demoStore.snapshot();render();
 }
 app.querySelector('#demo')!.addEventListener('click',()=>{
- demo=!demo;selectedByUser=false;area=0;actors.clear();placement.clear();
+ demo=!demo;selectedByUser=false;area=0;actors.clear();placement.clear();director.auto();demoExpedition=new Expedition();delve=undefined;firstDisplay=!demo;
  if(demo){saved=agents;demoStore=new GuildStore();demoJournal=new ActivityJournal();Object.assign(assignments,{'demo-codex':'eevee','demo-claude':'riolu','demo-review':'ceruledge'});demoStep();demoTimer=setInterval(()=>{
   const a=demoStore.agents.get('demo-review')!,e:Event={v:1,id:crypto.randomUUID(),session:a.id,provider:a.provider,kind:a.attention==='approval'?'input':'approval',at:Date.now()};
   if(demoStore.apply(e,true))demoJournal.record(e,'hook');agents=demoStore.snapshot();render();
@@ -415,7 +557,7 @@ window.addEventListener('message',event=>{
  const m=event.data;
  if(m.type==='hookSetup'){hookSetup=m;hookResult=undefined;tab='connections';render();}
  if(m.type==='hookResult'){hookSetup=undefined;hookResult=m;tab='connections';render();}
- if(m.type==='snapshot'){const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;actors.clear();pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='snapshot'){const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;actors.clear();pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
  if(m.type==='visibility'){visible=m.visible;restart();}
  if(m.type==='dex')pc.setDex(m);
  if(m.type==='dexPortraits')pc.portraitsReady(m);
@@ -425,16 +567,19 @@ window.addEventListener('message',event=>{
  if(m.type==='dexImport'){if(m.species&&pack&&!pack.sprites.some(s=>s.id===m.species.id))pack.sprites.push(m.species);pc.imported(m);}
 });
 let drag:{x:number;y:number;px:number;py:number}|undefined,moved=false;
-canvas.addEventListener('pointerdown',e=>{if(zoom>1){drag={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y};moved=false;canvas.setPointerCapture(e.pointerId);}});
+canvas.addEventListener('pointerdown',e=>{if(zoom>1&&place==='base'){drag={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y};moved=false;canvas.setPointerCapture(e.pointerId);}});
 canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>3)moved=true;pan={x:drag.px+dx*devicePixelRatio,y:drag.py+dy*devicePixelRatio};draw(0);});
 canvas.addEventListener('pointerup',()=>{drag=undefined;});canvas.addEventListener('pointercancel',()=>{drag=undefined;});
 canvas.addEventListener('click',event=>{
  if(moved){moved=false;return;}
  const rect=canvas.getBoundingClientRect(),dpr=devicePixelRatio||1;
  const x=((event.clientX-rect.left)*dpr-view.x)/view.scale,y=((event.clientY-rect.top)*dpr-view.y)/view.scale;
- const hit=inClearing().find(a=>{const p=actors.get(a.id)!.p;return Math.abs(p.x-x)<16&&y<p.y+5&&y>p.y-45;});
+ const marker=markers.find(m=>Math.hypot(m.x-(event.clientX-rect.left)*dpr,m.y-(event.clientY-rect.top)*dpr)<MARKER*dpr*.6);
+ if(marker){visit(marker.id);return;}
+ const spots=place==='dungeon'?delve!.crew.members:actors;
+ const hit=(place==='dungeon'?shown():inClearing()).find(a=>{const p=spots.get(a.id)?.p;return p&& Math.abs(p.x-x)<16&&y<p.y+5&&y>p.y-45;});
  if(hit&&compact){send({type:'openGuild'});return;}
- if(hit){selectedByUser=true;selected=hit.id;render();}
+ if(hit)visit(hit.id);
 });
 render();restart();send({type:'ready'});
 // Update freshness labels without advancing simulation or inventing completions.

@@ -151,6 +151,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:native": "node scripts/build-native.mjs --test && node tests/run-native.mjs",
+    "test:dungeon": "node tests/dungeon-browser.mjs",
     "test:widget": "node tests/widget.mjs",
     "test:package": "node tests/run-extension.mjs --package"
   },

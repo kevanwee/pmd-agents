@@ -156,6 +156,13 @@ test('agents that need you as soon as they arrive do not hide each other on the 
  const {floor,crew}=start();crew.sync(['a','b','c'].map(id=>entry(id,'working',eevee,{attention:'approval'})));run(crew,3000);
  const tiles=[...crew.members.values()].map(m=>key(m.tile));assert.equal(new Set([...tiles,key(floor.stairs)]).size,4);
 });
+test('agents choose places with room around them, so nobody stands in front of a battle',()=>{
+ for(let seed=0;seed<40;seed++){
+  const {crew}=start(seed);crew.sync([entry('a','editing',charmander),entry('b','working',eevee,{attention:'input'}),entry('c','working'),entry('d','reading')]);crew.settle();
+  const spots=[...crew.members.values()].flatMap(m=>[{id:m.id,...m.tile},...(m.foe?[{id:m.id,x:m.tile.x+1,y:m.tile.y}]:[])]);
+  for(const one of spots)for(const other of spots)if(one.id!==other.id)assert.ok(Math.abs(one.x-other.x)>1||Math.abs(one.y-other.y)>1,'seed '+seed+' '+one.id+other.id);
+ }
+});
 test('settling puts everyone in place at once and stays put',()=>{
  const {floor,crew}=start(4);
  const team=[entry('a','working'),entry('b','reading'),entry('c','editing',charmander),entry('d','running',charmander),entry('e','working',eevee,{attention:'input'}),entry('f','working',eevee,{},true)];
