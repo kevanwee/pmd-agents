@@ -88,7 +88,7 @@ code-generated particles only when the pack contains them.
 ## Dungeons, 1.0.0
 
 Dungeon artwork and data come from the same pinned pret/pmd-red revision: tilesets, palettes
-and palette loops in `data/dungeon_sbin.s`, stairs in `data/dungeon/trappat.inc`, wild Pokémon
+and palette loops in `data/dungeon_sbin.s`, stairs and the trap in `data/dungeon/trappat.inc`, wild Pokémon
 lists in `data/dungeon/<name>/pokemon_found.json` and movement types in
 `data/monster/monster_data.json`. The importer composes each tileset into one sheet of
 24 × 24 tiles, with animated tiles sampled from the native palette loops. Levitate data for

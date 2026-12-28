@@ -9,6 +9,10 @@ export abstract class TranscriptDecoder {
   get currentTurn() { return this.turn; }
 }
 
+const CODEX_ITEMS:Record<string,string>={CommandExecution:'shell',FileChange:'apply_patch',WebSearch:'websearch',McpToolCall:'mcp'};
+const toolEnd=(failed:boolean)=>failed?'PostToolUseFailure':'PostToolUse';
+const wasInterrupted=(blocks:any)=>Array.isArray(blocks)&&blocks.length===1&&blocks[0]?.type==='text'&&String(blocks[0].text).startsWith('[Request interrupted by user');
+
 export class CodexTranscriptDecoder extends TranscriptDecoder {
   decode(record: any, _sessionId: string, emit: Emit) {
    const p=record.payload;
@@ -18,6 +22,8 @@ export class CodexTranscriptDecoder extends TranscriptDecoder {
     if(p.type==='task_started')emit('UserPromptSubmit');
     if(p.type==='task_complete')emit(p.error?'StopFailure':'Stop');
     if(p.type==='turn_aborted')emit('Interrupt');
+    if(p.type==='item_completed'&&Object.hasOwn(CODEX_ITEMS,p.item?.type)&&typeof p.item.id==='string')
+     emit(toolEnd(p.item.status==='failed'),{tool_name:CODEX_ITEMS[p.item.type],tool_use_id:p.item.id});
    }
    if(record.type==='response_item'){
     if(p.type==='reasoning'||p.type==='message'&&p.role==='assistant')emit('UserPromptSubmit',{},'pulse');
@@ -35,13 +41,15 @@ export class ClaudeTranscriptDecoder extends TranscriptDecoder {
    const blocks=record.message?.content;
    if(record.type==='user'){
     const resultBlocks=Array.isArray(blocks)?blocks.filter((b:any)=>b?.type==='tool_result'):[];
-    if(resultBlocks.length){for(const b of resultBlocks)if(typeof b.tool_use_id==='string')emit('PostToolUse',{tool_use_id:b.tool_use_id});}
+    if(resultBlocks.length){for(const b of resultBlocks)if(typeof b.tool_use_id==='string')emit(toolEnd(b.is_error===true),{tool_use_id:b.tool_use_id});}
+    else if(wasInterrupted(blocks))emit('Interrupt');
     else if(record.message?.role==='user'&&!record.toolUseResult){this.turn=record.uuid;emit('UserPromptSubmit');}
    }
    if(record.type==='assistant'){
     emit('UserPromptSubmit',{},'pulse');
     if(Array.isArray(blocks))for(const b of blocks)if(b?.type==='tool_use'&&typeof b.name==='string'&&typeof b.id==='string')emit('PreToolUse',{tool_name:b.name,tool_use_id:b.id});
-    if(['end_turn','stop_sequence'].includes(record.message?.stop_reason))emit('Stop');
+    if(record.isApiErrorMessage)emit('StopFailure');
+    else if(['end_turn','stop_sequence'].includes(record.message?.stop_reason))emit('Stop');
    }
   }
 }

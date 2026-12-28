@@ -5,7 +5,7 @@ from PIL import Image
 from rescue_maps import REPO, REV, fetch
 
 ROOT=Path(__file__).resolve().parents[1]
-CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original dungeon tilesets, stairs, movement types and wild Pokemon lists, decoded from pinned pret/pmd-red. Local reference only.'
+CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original dungeon tilesets, stairs, trap, movement types and wild Pokemon lists, decoded from pinned pret/pmd-red. Local reference only.'
 DATA='https://raw.githubusercontent.com/PokeAPI/pokeapi/c80757193bd0889054e36f4209762360bdaa4b95/data/v2/csv/'
 TILE=24
 COLUMNS=32
@@ -18,6 +18,7 @@ LAST_RECORDED=386
 LAST_SPECIES=1025
 LEVITATE='26'
 STAIRS_DOWN=22
+SPIKES=19
 MOVEMENT={'MOVEMENT_TYPE_WATER':'swim','MOVEMENT_TYPE_LAVA':'lava','MOVEMENT_TYPE_CHASM':'float','MOVEMENT_TYPE_WALL':'float'}
 REPEATS=[(0,0,0,0),(0,1,1,1),(0,-1,0,0),(0,0,-1,0),(0,0,0,-1),(0,-1,-1,-1),(0,1,0,0),(0,0,1,0),(0,0,0,1)]
 
@@ -106,11 +107,11 @@ def indexed(image):
     small=Image.new('P',image.size);small.putpalette([part for color in number for part in color]);small.putdata([number[color] for color in image.getdata()])
     return small
 
-def stairs(text):
+def picture(text, number):
     source=Archive(text);tiles=source.data['trappat'];colors=source.data['gUnknown_84F4520']
     image=Image.new('RGBA',(TILE,TILE));pixels=image.load()
     for part in range(9):
-        start=4+(STAIRS_DOWN*9+part)*32
+        start=4+(number*9+part)*32
         for y in range(8):
             for x in range(8):
                 value=tiles[start+y*4+x//2]>>4*(x&1)&15
@@ -144,8 +145,9 @@ def export(out, cache):
     config=json.loads((ROOT/'assets/dungeons.json').read_text(encoding='utf-8'))
     archive=Archive(text(REPO,'data/dungeon_sbin.s'))
     monsters=json.loads(text(REPO,'data/monster/monster_data.json'));monsters=monsters if isinstance(monsters,list) else next(iter(monsters.values()))
-    result=dict(version=1,revision=REV,credit=CREDIT,dungeons=[],tilesets={},stairs='dungeons/stairs.png',movement=movement_types(monsters),levitates=levitating(text(DATA,'pokemon_abilities.csv')))
-    stairs(text(REPO,'data/dungeon/trappat.inc')).save(out/'stairs.png',optimize=True);written=['dungeons.json','stairs.png']
+    result=dict(version=1,revision=REV,credit=CREDIT,dungeons=[],tilesets={},stairs='dungeons/stairs.png',trap='dungeons/trap.png',movement=movement_types(monsters),levitates=levitating(text(DATA,'pokemon_abilities.csv')))
+    pictures=text(REPO,'data/dungeon/trappat.inc');written=['dungeons.json','stairs.png','trap.png']
+    for name,number in (('stairs',STAIRS_DOWN),('trap',SPIKES)): picture(pictures,number).save(out/f'{name}.png',optimize=True)
     for dungeon in config:
         number=dungeon['tileset'];name=f'b{number:02d}'
         found=json.loads(text(REPO,f"data/dungeon/{dungeon['directory']}/pokemon_found.json"))

@@ -4,7 +4,7 @@ import {mkdtemp,mkdir,writeFile,appendFile,rm,utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {TranscriptParser,JsonlTail,metadata,inWorkspace,startTranscriptWatcher} from '../src/transcripts';
-import {GuildStore,type Event} from '../src/core';
+import {GuildStore,status,type Event} from '../src/core';
 import {CodexDirectoryScan} from '../src/discovery';
 import {WorkspaceLease} from '../src/autoconnect';
 import {Sessions} from '../src/sessions';
@@ -71,6 +71,32 @@ test('Claude transcript preserves parallel tools and only ends on a turn boundar
  assert.equal(store.snapshot()[0].activity,'editing');
  parse('assistant',{content:[{type:'text',text:'secret answer'}],stop_reason:'end_turn'});
  assert.equal(store.snapshot()[0].outcome,'finished');
+});
+test('Claude errors, refusals, interruptions and API errors are reported as what they are',()=>{
+ const run=(...records:{type:string;message:unknown;[key:string]:unknown}[])=>{
+  const parser=new TranscriptParser({...meta,provider:'claude',version:'2.1.358'}),store=new GuildStore();let turns=0,i=0;
+  for(const r of [{type:'user',message:{role:'user',content:'secret prompt'}},{type:'assistant',message:{content:[{type:'tool_use',id:'a',name:'Bash',input:{command:'secret'}}],stop_reason:'tool_use'}},...records])
+   for(const e of parser.parse({sessionId:meta.id,uuid:'turn'+i,timestamp:new Date().toISOString(),...r},String(++i))){assert.ok(!JSON.stringify(e).includes('secret'));turns+=Number(e.kind==='turn');store.apply(e);}
+  const [a]=store.snapshot();return {errors:a.errors,outcome:a.outcome,activity:a.activity,label:status(a),turns};
+ };
+ const user=(...content:unknown[])=>({type:'user',message:{role:'user',content}}),result=(is_error:boolean)=>user({type:'tool_result',tool_use_id:'a',is_error,content:'secret output'});
+ assert.deepEqual(run(result(true)),{errors:1,outcome:'',activity:'working',label:'Tool reported an error',turns:1});
+ assert.equal(run(result(false)).errors,0);
+ for(const text of ['[Request interrupted by user]','[Request interrupted by user for tool use]'])
+  assert.deepEqual(run(result(true),user({type:'text',text})),{errors:1,outcome:'interrupted',activity:'idle',label:'Interrupted',turns:1});
+ assert.equal(run(result(false),user({type:'text',text:'secret [Request interrupted by user]'})).turns,2,'quoting it is a new prompt');
+ assert.deepEqual(run(result(false),{type:'assistant',isApiErrorMessage:true,message:{stop_reason:'stop_sequence',content:[{type:'text',text:'secret'}]}}),{errors:0,outcome:'failed',activity:'idle',label:'Failed',turns:1});
+});
+test('Codex items show what happened inside its general command tool',()=>{
+ const parser=new TranscriptParser(meta),store=new GuildStore();let i=0;
+ const read=(type:string,payload:unknown)=>{for(const e of parser.parse({type,payload,timestamp:new Date().toISOString()},String(++i))){assert.ok(!JSON.stringify(e).includes('secret'));store.apply(e);}return store.snapshot()[0];};
+ const item=(type:string,extra={})=>read('event_msg',{type:'item_completed',item:{type,id:type+i,...extra}});
+ read('event_msg',{type:'task_started',turn_id:'one'});read('response_item',{type:'custom_tool_call',name:'exec',call_id:'call',input:'secret'});
+ let a=item('CommandExecution',{status:'failed',command:['secret'],exit_code:1});assert.deepEqual([a.errors,a.latest,a.finished],[1,'running',0]);
+ a=item('FileChange',{status:'completed',changes:{secret:1}});assert.equal(a.latest,'editing');assert.equal(a.activity,'running');
+ a=item('WebSearch',{query:'secret'});assert.equal(a.latest,'browsing');const {started}=a;
+ for(const type of ['Reasoning','AgentMessage','UserMessage','ContextCompaction'])a=item(type,{content:'secret'});assert.equal(a.started,started);
+ a=read('response_item',{type:'custom_tool_call_output',call_id:'call',output:[{type:'text',text:'secret'}]});assert.deepEqual([a.finished,a.errors],[1,1]);
 });
 test('discovery is workspace scoped and version gated',()=>{
  assert.ok(metadata('codex',{type:'session_meta',payload:{id:'x',cwd:meta.cwd,cli_version:meta.version}}));

@@ -5,13 +5,13 @@ import {startPreview} from './preview-server.mjs';
 await mkdir('artifacts',{recursive:true});
 const preview=await startPreview({dungeons:true}),browser=await chromium.launch({headless:true}),errors=[];
 const floor=(dungeon,seed,size='small')=>({dungeon,floor:1,seed,size});
-const agent=(id,activity,extra={})=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{},...extra});
+const agent=(id,activity,extra={})=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{},started:0,finished:0,errors:0,erred:false,...extra});
 const open=async({width=1000,height=800,presentation='full',prepare=async()=>{}}={})=>{
  const page=await browser.newPage({viewport:{width,height}});page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>window.sent.push(m),getState:()=>({}),setState:()=>{}});});
  await page.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>window.PMD_BOOT.presentation='${presentation}'</script><script src="/media/app.js">`)});});
  await prepare(page);await page.goto(preview.url);
- await page.evaluate(()=>{window.seen=[];const watch=()=>{const data=document.querySelector('canvas').dataset;if(data.dungeon)window.seen.push({leaving:Number(data.leaving),place:data.place,following:data.following,members:JSON.parse(data.dungeon)});requestAnimationFrame(watch);};watch();});
+ await page.evaluate(()=>{window.seen=[];window.edges=[];const watch=()=>{const data=document.querySelector('canvas').dataset;window.edges.push(...JSON.parse(data.markers||'[]').map(m=>m.id));if(data.dungeon)window.seen.push({leaving:Number(data.leaving),place:data.place,following:data.following,members:JSON.parse(data.dungeon)});requestAnimationFrame(watch);};watch();});
  return page;
 };
 const show=(page,agents,expedition,{assignments={},...rest}={})=>page.evaluate(m=>window.postMessage(m,'*'),{type:'snapshot',scene:'forest',quiet:false,agents,assignments,expedition,...rest});
@@ -37,6 +37,54 @@ const scenarios={
   await show(page,[agent('a','idle',{outcome:'finished'})],woods,mons);
   await until(page,()=>document.querySelector('canvas').dataset.place==='base',undefined,20000);assert.equal((await data(page)).members.length,0);
   await page.close();
+ },
+ async 'web searches and plans have their own scenes'(){
+  const page=await open(),woods=floor('tinywoods',5);
+  await show(page,[agent('a','browsing'),agent('c','planning')],woods,mons);
+  await until(page,()=>window.seen.at(-1)?.members.some(m=>m.id==='a'&&m.move&&m.foe)&&window.seen.at(-1).members.some(m=>m.id==='c'&&m.action==='Nod'));
+  assert.match(await page.locator('.team-row').filter({hasText:'Charmander'}).innerText(),/Searching the web/);assert.match(await page.locator('.team-row').filter({hasText:'Eevee'}).innerText(),/Updating its plan/);
+  await page.waitForTimeout(700);await picture(page,'browsing');await page.close();
+ },
+ async 'an error sets off a trap'(){
+  await Promise.all([false,true].map(async blocked=>{
+   const page=await open({prepare:async page=>{if(blocked)await page.route('**/dungeons/trap.png',route=>route.abort());}}),woods=floor('tinywoods',5);
+   await show(page,[agent('a','working')],woods,mons);await until(page,()=>new Set(window.seen.flatMap(s=>s.members.map(m=>m.tile))).size>2);
+   await show(page,[agent('a','working',{errors:1,erred:true})],woods,mons);
+   await until(page,()=>document.querySelector('.team-row .state').textContent==='Tool reported an error',undefined,300);
+   await until(page,()=>window.seen.at(-1).members.some(m=>m.trap&&m.action==='Hurt'),undefined,3000);await page.waitForTimeout(150);
+   if(!blocked)await picture(page,'trap');assert.ok(await page.locator('#empty').isHidden());await until(page,()=>window.seen.at(-1).members.every(m=>!m.trap));await page.close();
+  }));
+ },
+ async 'failed and interrupted turns end differently'(){
+  await Promise.all([['failed','error','Faint'],['interrupted','none','Rotate']].map(async([outcome,attention,action])=>{
+   const page=await open({width:460,height:440,presentation:'desktop'}),woods=floor('tinywoods',5);
+   await show(page,[agent('a','working')],woods,mons);await until(page,()=>document.querySelector('canvas').dataset.place==='dungeon');await page.waitForTimeout(600);
+   await show(page,[agent('a','idle',{outcome,attention})],woods,mons);
+   await until(page,wanted=>window.seen.at(-1).members.some(m=>m.action===wanted),action,3000);await page.waitForTimeout(300);await picture(page,outcome);
+   await until(page,()=>document.querySelector('canvas').dataset.place==='base',undefined,4000);
+   if(outcome==='failed'){await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.training)[0].action==='Sleep',undefined,1200);await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.training)[0].action==='Idle',undefined,3000);}
+   assert.equal(await page.locator('.card.alarmed').count(),outcome==='failed'?1:0);await page.close();
+  }));
+ },
+ async 'a helper follows without a card'(){
+  const page=await open({width:460,height:440,presentation:'desktop'}),woods=floor('tinywoods',5),team=[agent('a','delegating',{tools:{one:'delegating'}})];
+  await show(page,team,woods,mons);await until(page,()=>window.seen.at(-1)?.members.length===2);await until(page,()=>window.seen.at(-1).members.every(m=>m.action==='Walk'));
+  assert.equal(await page.locator('.card').count(),1);assert.match(await page.locator('.card').innerText(),/Working with a helper/);await page.waitForTimeout(900);await picture(page,'partner');
+  assert.ok((await page.evaluate(()=>window.edges)).every(id=>id==='a'));await show(page,[agent('a','working')],woods,mons);await until(page,()=>window.seen.at(-1).members.length===1);await page.close();
+ },
+ async 'going deeper keeps everyone'(){
+  await Promise.all([false,true].map(async quiet=>{
+   const page=await open({width:460,height:440,presentation:'desktop'}),first=floor('tinywoods',5),second={...floor('tinywoods',9),floor:2};
+   const team=[agent('a','idle',{attention:'none',outcome:'finished'}),agent('b','working',{errors:1,erred:true}),agent('c','editing',{attention:'approval'})];
+   await show(page,[agent('a','working'),agent('b','working'),team[2]],first,{...mons,quiet});await until(page,()=>window.seen.at(-1)?.members.length===3);
+   await page.locator('.card').filter({hasText:'Squirtle'}).click();await until(page,()=>document.querySelector('canvas').dataset.following==='b');
+   await page.evaluate(()=>{window.titles=[];const watch=()=>{window.titles.push(document.querySelector('canvas').dataset.title);requestAnimationFrame(watch);};watch();});
+   await show(page,team,second,{...mons,quiet});await until(page,()=>document.querySelector('#place').textContent==='Tiny Woods · Floor 2');
+   if(!quiet){await until(page,()=>window.titles.includes('Tiny Woods · Floor 2'),undefined,2000);await picture(page,'title');await until(page,()=>!document.querySelector('canvas').dataset.title,undefined,4000);await until(page,()=>window.seen.at(-1).members.some(m=>m.id==='b'&&m.trap),undefined,1000);}
+   await page.waitForTimeout(300);const now=await data(page);assert.equal(now.following,'b');assert.equal(now.place,'dungeon');
+   assert.deepEqual(now.members.map(m=>m.id).sort(),['b','c']);assert.equal(now.members.find(m=>m.id==='c').act,'wait');assert.equal(await page.locator('.card').count(),3);
+   if(quiet)assert.ok((await page.evaluate(()=>window.titles)).every(title=>!title));await page.close();
+  }));
  },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
@@ -136,11 +184,11 @@ const scenarios={
   await page.locator('.team-row').filter({hasText:'Squirtle'}).click();await until(page,()=>document.querySelector('canvas').dataset.following==='b');assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),'false');
   await page.locator('#auto').click();await until(page,()=>document.querySelector('canvas').dataset.following==='a',undefined,6000);assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),'true');await page.close();
  },
- async 'eight agents draw in under 4 ms'(){
+ async 'eight agents and three helpers draw in under 4 ms'(){
   const page=await open({width:460,height:440,presentation:'desktop'}),kinds=['working','editing','running','reading'];
-  await show(page,Array.from({length:8},(_,n)=>agent('m'+n,kinds[n%4])),floor('frostyforest',12,'large'));
-  await until(page,()=>window.seen.length>240);const {drawMs,members}=await data(page);assert.equal(members.length,8);
-  console.log('Eight agents: '+drawMs+' ms per frame');assert.ok(Number(drawMs)<4);await picture(page,'eight');await page.close();
+  await show(page,Array.from({length:8},(_,n)=>agent('m'+n,kinds[n%4],{tools:n%4?{}:n?{one:'delegating'}:{one:'delegating',two:'delegating'}})),floor('frostyforest',12,'large'));
+  await until(page,()=>window.seen.length>240);const {drawMs,members}=await data(page);assert.equal(members.length,11);
+  console.log('Eight agents and three helpers: '+drawMs+' ms per frame');assert.ok(Number(drawMs)<4);await picture(page,'eight');await page.close();
  },
  async 'the demo has its own expedition'(){
   const page=await open();await page.getByRole('button',{name:'Try demo'}).click();await until(page,()=>window.seen.at(-1)?.members.length===3);

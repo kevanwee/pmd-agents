@@ -26,7 +26,7 @@ For building from source, follow [Run locally](#run-locally). For missing art, c
 
 The original code uses a [proprietary use licence](LICENSE): installation and personal use, including your own work, are allowed; redistribution requires permission, subject to the licence's exceptions. Third-party material has separate terms. A free download, attribution or an unofficial-project notice is not artwork clearance.
 
-![PMD Agents showing Eevee training, Riolu scouting and Ceruledge waiting for approval in Transform Forest](docs/screenshots/guild.png)
+![PMD Agents showing Eevee battling a wild Pokémon, Riolu scouting and Ceruledge waiting for approval in Tiny Woods](docs/screenshots/guild.png)
 
 *Screenshots use explicitly simulated sessions. They demonstrate the UI and animations, not live provider coverage.*
 
@@ -38,6 +38,8 @@ The original code uses a [proprietary use licence](LICENSE): installation and pe
 - **Reconnects automatically.** Supported recent workspace chats join without Scan or Add. Overlapping guild windows pause automatic attachment instead of silently claiming the same chat.
 - **Shows who is busy by where they are.** Resting teammates stay at the base; working ones enter one of ten Red Rescue Team dungeons on a freshly generated floor, and leave by the stairs when their turn finishes.
 - **Finds anyone with one click.** Both widgets have a second screen under the view with a card for every agent. Click one to follow it, or leave **Auto** on: the camera goes to whoever needs you first, then to whoever acted last. An agent you picked is never left; others that need you turn red.
+- **Brings helpers along.** A subagent follows its agent through the dungeon. A subagent that hooks report has its own card; otherwise a wild Pokémon stands in for it while the call is open.
+- **Goes deeper.** After every 30 finished actions the team moves down a floor, and after five floors to another dungeon.
 - **Makes terrain matter.** Swimmers cross water, Fire types cross lava, and Pokémon that float cross everything. The rest walk around, and every room can always be reached on foot.
 - **Makes activity visible.** Each Pokémon fights wild Pokémon with moves it learns in Red Rescue Team, drawn with the game's own effects. Editing rotates its ordinary moves; running a command charges up its strongest. Newer Pokémon use moves of their type. Attention stops a battle immediately.
 - **Rests like a guild.** Idle teammates sit, eat and look around before they fall asleep, using the poses their sprite has.
@@ -47,6 +49,8 @@ The original code uses a [proprietary use licence](LICENSE): installation and pe
 - **Stays local.** No hosted backend, additional model calls or paid infrastructure is needed for observation. Existing agent usage keeps its own costs and limits.
 
 ## Screenshots
+
+![The desktop widget: Charmander exploring with a partner, Eevee waiting for approval on a red card, Squirtle and Eevee marked at the edge of the view; simulated sessions](docs/screenshots/widget.png)
 
 <table>
 <tr>
@@ -74,7 +78,7 @@ The catalog comes from SpriteCollab's own tracker at the pinned revision (1,025 
 
 Move colours follow the species' primary type for every type, from the pack's own record or PokeAPI's data. Forms without their own portrait borrow the nearest drawn one, which the summary says. The tracker's completion phase decides what counts as *Ready*; the importer still verifies every sheet, so a stale tracker entry fails honestly instead of producing a broken teammate.
 
-![Charizard training beside Substitute, Blastoise scouting and Venusaur waiting for attention; simulated demo](docs/screenshots/kanto.png)
+![Charizard battling a wild Pokémon, Blastoise scouting and Venusaur waiting for attention; simulated demo](docs/screenshots/kanto.png)
 
 ### Favorites
 
@@ -197,14 +201,27 @@ In **Activity**, use the source picker to switch between Codex, Claude and termi
 | Reading / searching | Scouts one room and looks around |
 | Editing | Battles a wild Pokémon with its ordinary moves |
 | Running a command | Charges and battles with its strongest move |
+| Searching or opening the web | Uses a long-range move from a distance, or gazes up if it has none |
+| Updating its plan or to-do list | Stops and nods over its plan |
+| Working with a subagent | A partner arrives by the stairs and follows until the call ends |
+| A tool reported an error | Steps on a trap and gets hurt; the label says “Tool reported an error” |
 | Approval or input requested | Stands still where it is with `!` or `?` |
 | Turn finished | Takes the stairs back to base, rests with idle poses, then sleeps |
-| Turn failed | Returns to base with `!` |
+| Turn failed | Faints, then wakes up at base with `!` |
+| Turn interrupted | Warps back to base |
 | Stale, paused or unavailable observation | Stays where it was, faded, with `…` |
 
-Battles, wild Pokémon, floors and stairs are decoration. A wild Pokémon fainting never means the code works, and leaving by the stairs means “turn finished”, never “task succeeded”. Codex reports most of its work as one general command tool, so its agents mostly show the command scene.
+Battles, wild Pokémon, floors and stairs are decoration. A wild Pokémon fainting never means the code works, and leaving by the stairs means “turn finished”, never “task succeeded”.
 
-A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor, though positions can differ slightly between them.
+A trap means a tool result was marked as an error. That includes a command that exits with an error and a tool call you refused. Several errors arriving together share one trap. It says nothing about the turn as a whole.
+
+Actions that finish in an instant still show their scene for 1.6 seconds, but labels and cards never wait for an animation. Codex runs most file reads and searches as commands, so its agents battle more than they scout; its edits, web searches, plan updates and subagents have their own scenes.
+
+Errors, failed turns and Claude interruptions come from the local transcript, also when observer hooks are installed, so they need local chat observation switched on. While Codex hooks are active, edits, web searches and plan updates appear only if the hooks report them.
+
+Without hooks, a subagent is visible only through the call that started it. A subagent that keeps running in the background after that call returns is not shown.
+
+A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. After 30 finished actions everyone moves a floor deeper, whoever is waiting for you included, and after five floors to another dungeon. The floor number counts actions seen, never progress. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor, though positions can differ slightly between them.
 
 A pack without dungeons keeps the earlier scenes: agents train against Substitute in the Friend Area.
 
@@ -273,7 +290,7 @@ npm run package
 
 The repository is public. Earlier private-repository Actions jobs were blocked by an account billing/spending restriction; current workflow status is shown by the Checks badge. No billing settings were changed.
 
-The local build has **73 focused tests**, plus browser and VS Code integration checks. CI verifies source-only checks, not native provider coverage. See the dated [implementation evidence](docs/IMPLEMENTATION.md) for exact versions and gaps.
+The local build has **228 focused tests**, plus browser and VS Code integration checks. CI verifies source-only checks, not native provider coverage. See the dated [implementation evidence](docs/IMPLEMENTATION.md) for exact versions and gaps.
 
 See the [0.4.3 code review](docs/REVIEW-2026-10-10.md) for findings and remaining reliability work.
 
@@ -293,7 +310,7 @@ See the [0.4.3 code review](docs/REVIEW-2026-10-10.md) for findings and remainin
 - [ ] Durable exact-window manual attachment restoration and process reconciliation
 - [x] Native moves with the game's effects, chosen from each Pokémon's learnset, and idle poses
 - [x] A dungeon that busy teammates explore, with terrain, wild Pokémon, a second screen and a camera that follows the action ([design](docs/superpowers/specs/2026-12-28-living-dungeon-design.md))
-- [ ] Scenes for errors, subagents, to-do lists, web searches, failed and interrupted turns, and deeper floors
+- [x] Scenes for errors, subagents, to-do lists, web searches, failed and interrupted turns, and deeper floors
 - [ ] Optional sound effects from the game, off by default
 
 The [full plan](docs/PLAN.md) separates delivered work from future proposals. [Research](docs/RESEARCH.md) records the predecessor review and archive receipt.
@@ -310,4 +327,4 @@ Original project code is **proprietary**, with permission to install, run and pr
 
 ### Workspace discovery
 
-The installed extension activates in each trusted VS Code window and reads that window's current workspace folders. It is not tied to the repository used to build it. Folder additions/removals restart observation automatically. The empty guild and Connections show the current folder names and distinguish activity in other projects, disabled observation and overlapping windows. Use **Add project folder** when a chat works outside the open workspace, or open its project in its own window. Unrelated windows remain separate; shared-folder ambiguity still pauses automatic attachment. New windows use the shared local asset pack. An installed update needs **Developer: Reload Window** before an already-running guild uses it.
+The installed extension activates in each trusted VS Code window and reads that window's current workspace folders. It is not tied to the repository used to build it. Folder additions/removals restart observation automatically. The empty guild and Connections show the current folder names and distinguish activity in other projects, disabled observation and overlapping windows. Use **Add project folder** when a chat works outside the open workspace, or open its project in its own window. Unrelated windows remain separate; shared-folder ambiguity still pauses automatic attachment. New windows use the shared local asset pack. An installed update needs **Developer: Reload Window** before an already-running guild uses it. Until then, a window running an older version ignores hook events for web searches, plans and subagents.

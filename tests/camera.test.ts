@@ -39,7 +39,7 @@ test('Auto drops a followed agent that leaves the team at once',()=>{
  const director=new Director();director.choose([one('a',9),one('b',1)],0);assert.equal(director.choose([one('b',1)],10),'b');
 });
 test('an approval in a session silent for half an hour no longer holds the camera',()=>{
- const agent=(id:string,changes:object)=>({id,provider:'claude' as const,attached:true,activity:'running' as const,attention:'none' as const,outcome:'' as const,ended:false,lastSeen:0,tools:{},...changes});
+ const agent=(id:string,changes:object)=>({id,provider:'claude' as const,attached:true,activity:'running' as const,attention:'none' as const,outcome:'' as const,ended:false,lastSeen:0,tools:{},started:0,finished:0,errors:0,erred:false,...changes});
  const asked=agent('dead',{attention:'approval'}),active=agent('live',{lastSeen:SILENT_TIME-1000}),choose=(now:number)=>new Director().choose([asked,active].map(a=>candidateOf(a,now)),now);
  assert.equal(choose(SILENT_TIME-1),'dead');assert.equal(choose(SILENT_TIME),'live');
  assert.equal(candidateOf(agent('question',{activity:'idle',attention:'input'}),1000).needsYou,true);assert.equal(candidateOf(agent('failed',{attention:'error'}),1000).needsYou,false);

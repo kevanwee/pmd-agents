@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {existsSync} from 'node:fs';
-import {type Event} from './core';
+import {helpersOf,type Event} from './core';
 import {WorkspaceLease} from './autoconnect';
 import {Sessions} from './sessions';
 import {Expedition} from './expedition';
@@ -75,7 +75,8 @@ export async function activate(context:vscode.ExtensionContext) {
  const expedition=new Expedition();let dungeons:string[]=[];
  const explore=()=>{
   const linked=new Set(sessions.links.values());
-  return expedition.update([...store.agents.values()].filter(a=>a.attached&&!a.ended&&!linked.has(a.id)),dungeons);
+  const all=[...store.agents.values()];
+  return expedition.update(all.filter(a=>a.attached&&!a.ended&&!linked.has(a.id)).map(a=>({...a,helpers:helpersOf(a,all)})),dungeons);
  };
  const snapshot=()=>(spawn(),{type:'snapshot',expedition:explore(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:context.workspaceState.get<string>('scene','forest'),quiet:context.workspaceState.get<boolean>('quiet',false),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
  const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());},80);};

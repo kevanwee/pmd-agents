@@ -2,15 +2,16 @@ import {chromium} from 'playwright';
 import {mkdir,readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {startPreview} from '../tests/preview-server.mjs';
-const preview=await startPreview();
+const [preview,base]=await Promise.all([startPreview({dungeons:true}),startPreview()]);
 const browser=await chromium.launch({headless:true});
 try{
  await mkdir('docs/screenshots',{recursive:true});
  const page=await browser.newPage({viewport:{width:1440,height:960}});
+ await page.addInitScript(()=>{Math.random=()=>.05;});
  await page.goto(preview.url);
  await page.getByRole('button',{name:'Try demo',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('canvas').dataset.actors==='3');
- await page.waitForTimeout(1800);
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('canvas').dataset.dungeon||'[]').some(m=>m.move));await page.waitForTimeout(600);
  await page.screenshot({path:'docs/screenshots/guild.png'});
  await page.getByRole('button',{name:'Activity',exact:true}).click();
  await page.setViewportSize({width:538,height:1040});
@@ -37,8 +38,14 @@ try{
  await page.locator('.pc-slot[aria-pressed=true]').click();await page.getByRole('button',{name:'Forms (2)',exact:true}).click();await page.getByRole('button',{name:'Shiny · Ready',exact:true}).hover();await page.waitForTimeout(300);
  await page.screenshot({path:'docs/screenshots/storage.png'});
  await page.getByRole('button',{name:/Switch to the guild view/}).click();await page.waitForTimeout(300);await page.screenshot({path:'docs/screenshots/storage-guild.png'});
- await page.getByRole('button',{name:/Switch to the game view/}).click();await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+ const widget=await browser.newPage({viewport:{width:460,height:440}});
+ await widget.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',"<script>window.PMD_BOOT.presentation='desktop'</script><script src=\"/media/app.js\">")});});
+ await widget.goto(preview.url);
+ const simulated=(id,activity,extra={})=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{},started:0,finished:0,errors:0,erred:false,...extra});
+ await widget.evaluate(m=>window.postMessage(m,'*'),{type:'snapshot',scene:'forest',quiet:false,expedition:{dungeon:'tinywoods',floor:2,seed:5,size:'medium'},assignments:{one:'charmander',two:'squirtle',three:'eevee',four:'riolu'},agents:[simulated('one','delegating',{tools:{helper:'delegating'}}),simulated('two','running'),simulated('three','editing',{attention:'approval'}),simulated('four','idle')]});
+ await widget.locator('.card').filter({hasText:'Charmander'}).click();await widget.waitForTimeout(6000);await widget.screenshot({path:'docs/screenshots/widget.png'});
+ await page.goto(base.url);await page.getByRole('button',{name:'Try demo',exact:true}).click();
  await page.getByRole('combobox',{name:'Friend area'}).selectOption('meadow');await page.getByRole('combobox',{name:'Friend area'}).blur();
  await page.getByRole('button',{name:'Walkable area',exact:true}).click();await page.waitForTimeout(1500);await page.screenshot({path:'docs/screenshots/meadow-routes.png'});
- console.log('Captured seven labelled demo screenshots without real session data.');
-}finally{await browser.close();preview.close();}
+ console.log('Captured eight labelled demo screenshots without real session data.');
+}finally{await browser.close();preview.close();base.close();}

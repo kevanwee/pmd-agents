@@ -1,6 +1,6 @@
 import {connectionStatus,attachmentReason} from '../connectionStatus';
 import type {Evidence} from '../transcripts';
-import {GuildStore,status,type Agent,type Event} from '../core';
+import {GuildStore,helpersOf,status,type Agent,type Event} from '../core';
 import {ActivityJournal,journalText,type JournalEntry} from '../journal';
 import {trainingAt} from '../training';
 import {nextMove,playMove,type EffectPlay,type Stance} from '../battle';
@@ -12,7 +12,7 @@ import {frameAt,facing,type Pack,type Species,type Point} from '../world';
 import {crossingOf,type Dungeon} from '../dungeons';
 import {generateFloor,TILE,type Floor} from '../floor';
 import {Expedition,type ExpeditionState} from '../expedition';
-import {Crew,faintLength,FOE_DISTANCE,type Member} from '../crew';
+import {Crew,faintLength,type Member,type Seen} from '../crew';
 import {Director,candidateOf,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
 import {renderCards} from './cards';
@@ -61,7 +61,7 @@ const empty=app.querySelector<HTMLDivElement>('#empty')!;
 const imageCache=new Map<string,HTMLImageElement>();
 const failedImages=new Set<string>(),brokenImages=new Set<string>();
 interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
-const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number}>();
+const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number;wakesAt?:number}>();
 const placement=new Placement();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let frame=0,last=0,drawCount=0;
@@ -90,13 +90,16 @@ const shown=()=>{const linked=new Set(demo?[]:Object.entries(links).filter(([id]
 const still=()=>quiet||reduced.matches;
 interface Delve {key:string;dungeon:Dungeon;state:ExpeditionState;floor:Floor;crew:Crew;time:number;painted?:Painted;sheet?:HTMLImageElement}
 interface Leaver {species:Species;p:Point;direction:number;left:number}
-const LEAVE_TIME=400,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
+const LEAVE_TIME=400,WAKE_TIME=1500,HURT_SPARKS=300,TITLE_TIME=900,TITLE_FADE=300,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
 const director=new Director();
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
+const seen=new Map<string,Seen>();
+let insiders=new Set<string>(),titleLeft=0;
 let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=new Map<string,Leaver>(),markers:Marker[]=[],drawTimes:number[]=[];
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
 const mark=(a:Agent)=>a.attention==='none'?'':a.attention==='input'?'?':'!';
+const trainsAtBase=(activity:Agent['activity'])=>activity!=='idle'&&activity!=='reading';
 function visit(id:string){
  selectedByUser=true;selected=id;director.pick(id);
  if(placement.slots.has(id))area=placement.page(id);
@@ -104,16 +107,17 @@ function visit(id:string){
 }
 function explore(){
  if(!pack?.dungeons)return;
- const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent)}]:[];});
- const state=demo?demoExpedition.update(shown(),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
+ const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent),helpers:helpersOf(agent,agents)}]:[];});
+ const state=demo?demoExpedition.update(shown().map(a=>({...a,helpers:helpersOf(a,agents)})),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
  const entering=!!state&&!!dungeon&&delve?.key!==key,settled=firstDisplay||!!delve?.crew.members.size;
  if(entering){
+  if(delve&&place==='dungeon'&&!still())titleLeft=TITLE_TIME+TITLE_FADE;
   const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
   for(const sp of wild)for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);
-  delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild),time:0};camera=undefined;
+  delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild,seen),time:0};camera=undefined;
  }
  delve?.crew.sync(team);
- if(entering&&settled||still())delve?.crew.settle();
+ if(entering&&settled||still())delve?.crew.settle(still());
  if(!state&&!delve?.crew.members.size)delve=undefined;
  if(team.length)firstDisplay=false;
  for(const {species:sp} of team){const set=movesOf(sp);if(set)for(const move of [...set.ordinary,set.strong])for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(pack.moves!.effects[id].file,false);}
@@ -136,9 +140,10 @@ function showCards(){
  if(root.hidden)return;
  renderCards(root,[...team].sort((a,b)=>rank(a)-rank(b)).map(a=>{const sp=species(a);return {id:a.id,name:sp?.name??label(a),client:label(a),portrait:sp&&boot.assetBase+sp.portrait,status:cardStatus(a),place:delve?.crew.members.has(a.id)?'dungeon' as const:'base' as const,mark:mark(a),followed:a.id===following};}),!director.picked,{pick:visit,auto:chooseForMe});
 }
+const floorName=({dungeon,state}:Delve)=>dungeon.name+' · Floor '+state.floor;
 function showPlace(){
  showCards();
- const inside=place==='dungeon'&&delve,name=inside?inside.dungeon.name+' · Floor '+inside.state.floor:scene()?.name||'Exploration guild';
+ const inside=place==='dungeon'&&delve,name=inside?floorName(inside):scene()?.name||'Exploration guild';
  app.querySelector('.scene-heading h2')!.textContent=name;
  app.querySelector('.scene-heading .eyebrow')!.textContent=inside?'DUNGEON':'FRIEND AREA 01';
  const tag=app.querySelector<HTMLDivElement>('#place')!;tag.textContent=name;tag.hidden=!compact||!inside;
@@ -158,8 +163,10 @@ function ensureActors(){
   leavers.delete(a.id);
   const n=placement.slots.get(a.id)!;
   const old=actors.get(a.id),p=terrain().stations[n%6];
-  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen)});
+  const wakesAt=a.outcome==='failed'&&insiders.has(a.id)&&!still()?Date.now()+WAKE_TIME:undefined;
+  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen),wakesAt});
  }
+ insiders=new Set(delve?.crew.members.keys());
 }
 function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus terminal':'Open '+label(a)+' panel';}
 function render() {
@@ -237,8 +244,8 @@ function render() {
    sourceSelect.value=a.id;sourceSelect.onchange=()=>visit(sourceSelect.value);sidebar.append(sourceSelect);
    if(a.provider==='terminal')sidebar.append(node('p','Showing terminal events. Choose Codex or Claude above for chat activity.','muted'));
    const frozen=quiet||reduced.matches||a.attention!=='none'||uncertain(a);
-   const scouting={idle:'Resting at base',working:'Exploring the dungeon',reading:'Scouting a dungeon room',editing:'Battling wild Pokémon',running:'Battling with its strongest move'};
-   const motion=a.ended?'Left the clearing':frozen?'Movement paused':pack?.dungeons?scouting[a.activity]:['working','editing','running'].includes(a.activity)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
+   const scouting={idle:'Resting at base',working:'Exploring the dungeon',reading:'Scouting a dungeon room',editing:'Battling wild Pokémon',running:'Battling with its strongest move',browsing:'Looking far away',planning:'Going over its plan',delegating:'Exploring with a partner'};
+   const motion=a.ended?'Left the clearing':frozen?'Movement paused':pack?.dungeons?scouting[a.activity]:trainsAtBase(a.activity)?'Training and exploration circuit':a.activity==='idle'?'Resting':'Patrolling the clearing';
    sidebar.append(node('p',motion+' · '+Object.keys(a.tools).length+' active tools','muted'));
    if(a.parent)sidebar.append(node('p','Child of '+a.parent.slice(-6),'muted'));
    sidebar.append(node('p',demo?'Simulated activity for this demo.':'Observed events only. Chat text and commands are not retained.','muted'));
@@ -387,10 +394,10 @@ function drawFoe(member:Member,ground:Point):Attachment|undefined{
 }
 function drawMember(member:Member,sp:Species):Attachment{
  const {x,y}=member.p,crossing=crossingOf(sp,pack!.dungeons!,pack!.types),swimming=member.overPool&&crossing==='swim';
- ctx.globalAlpha=member.scene.faded?.45:1;
+ ctx.globalAlpha=(member.scene.faded?.45:1)*member.opacity;
  if(member.id===(compact?following:selected))drawRing(Math.round(x),Math.round(y));
  if(!swimming)drawShadow(Math.round(x),Math.round(y));
- const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:crossing==='float'?y-HOVER:y},true,swimming);
+ const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:y-member.lift-(crossing==='float'?HOVER:0)},!member.partnerOf,swimming);
  if(swimming){ctx.strokeStyle='#e8f7ffcc';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y)-WATERLINE,9,2,0,0,Math.PI*2);ctx.stroke();}
  ctx.globalAlpha=1;return drawn??{ground:member.p,head:{x,y:y-20}};
 }
@@ -405,34 +412,43 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
  ctx.drawImage(delve!.painted.canvas,0,0);
  if(sheet)drawLive(ctx,delve!.painted,tileset,sheet,delve!.time,{left:at.x,top:at.y,right:at.x+w/scale,bottom:at.y+h/scale});
  const stairs=img(pack!.dungeons!.stairs,false);if(stairs)ctx.drawImage(stairs,floor.stairs.x*TILE,floor.stairs.y*TILE);
- const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
+ const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:member.partnerOf&&!brokenImages.has(member.species.animations.Idle.file)?[{member,agent,sp:member.species}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
+ const trap=pack!.dungeons!.trap&&img(pack!.dungeons!.trap,false);
+ if(trap)for(const {member} of team)if(member.trap)ctx.drawImage(trap,member.tile.x*TILE,member.tile.y*TILE);
  const places=team.map(({member,sp})=>{
-  const foePoint={x:member.p.x+FOE_DISTANCE,y:member.p.y},foe=member.foe&&drawFoe(member,foePoint);
+  const foePoint={x:member.p.x+member.foeDistance,y:member.p.y},foe=member.foe&&drawFoe(member,foePoint);
   return {user:drawMember(member,sp),foe,foePoint};
  });
  for(const [n,{member,agent,sp}] of team.entries()){
   const {user,foe,foePoint}=places[n],{play}=member;
   if(play&&foe)for(const effect of play.effects)drawEffect(effect,user,foe,member.direction,play.move.arc);
   if(member.foe?.state==='hurt'&&!play?.move.hit)drawParticles(foePoint,MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal,member.foe.elapsed);
-  if(member.scene.act==='wait')drawBubble(Math.round(member.p.x),Math.round(member.p.y),member.scene.faded?'…':agent.attention==='input'?'?':'!');
+  if(member.trap&&member.actionTime<HURT_SPARKS)drawParticles(member.p,MOVE_COLORS.normal,member.actionTime);
+  if(member.scene.act==='wait')drawBubble(Math.round(member.p.x),Math.round(member.p.y),member.scene.faded?'…':agent?.attention==='input'?'?':'!');
  }
  const margin=MARKER*dpr*.6;
- markers=spreadMarkers(team.flatMap(({member})=>{const edge=edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
+ markers=spreadMarkers(team.flatMap(({member,agent})=>{const edge=agent&&edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
  ctx.setTransform(1,0,0,1,0,0);
  for(const marker of markers){
-  const {agent,sp}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(sp.portrait,false),alarmed=agent.attention!=='none';
+  const {agent,sp}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(sp.portrait,false),alarmed=agent!.attention!=='none';
   ctx.fillStyle=alarmed?'#e2503f':'#d7bd73';ctx.fillRect(marker.x-size/2,marker.y-size/2,size,size);
   ctx.fillStyle='#14242b';ctx.fillRect(marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);
   if(portrait)ctx.drawImage(portrait,marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);
  }
- canvas.dataset.dungeon=JSON.stringify(team.map(({member:m})=>({id:m.id,act:m.scene.act,action:m.action,move:m.play?.move.name,foe:m.foe&&(m.foe.species&&!brokenImages.has(m.foe.species.animations.Idle.file)?m.foe.species.id:'substitute'),tile:m.tile.x+':'+m.tile.y,overPool:m.overPool})));
+ canvas.dataset.dungeon=JSON.stringify(team.map(({member:m})=>({id:m.id,act:m.scene.act,action:m.action,trap:m.trap,move:m.play?.move.name,foe:m.foe&&(m.foe.species&&!brokenImages.has(m.foe.species.animations.Idle.file)?m.foe.species.id:'substitute'),tile:m.tile.x+':'+m.tile.y,overPool:m.overPool})));
  canvas.dataset.markers=JSON.stringify(markers.map(marker=>({...marker,needsYou:agents.find(a=>a.id===marker.id)!.attention!=='none'})));
  canvas.dataset.training='[]';canvas.dataset.actors=String(team.length);
+}
+function drawTitle(w:number,h:number,dpr:number){
+ const {dungeon,state}=delve!;
+ ctx.globalAlpha=Math.min(1,titleLeft/TITLE_FADE);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+ ctx.fillStyle='#f7e8b6';ctx.textAlign='center';ctx.font=22*dpr+'px Pixelify,monospace';ctx.fillText(dungeon.name,w/2,h/2-6*dpr,w*.9);
+ ctx.font=16*dpr+'px Pixelify,monospace';ctx.fillText('Floor '+state.floor,w/2,h/2+20*dpr,w*.9);ctx.globalAlpha=1;
 }
 function draw(delta:number){
  const started=performance.now();
  const inside=delve?.crew.members.size;
- if(!still())delve?.crew.step(delta);
+ if(!still()&&!titleLeft)delve?.crew.step(delta);
  if(inside!==delve?.crew.members.size)showCards();
  ensureActors();follow();paint(delta);
  canvas.dataset.place=place;canvas.dataset.following=following;
@@ -449,7 +465,9 @@ function paint(delta:number){
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#132022';ctx.fillRect(0,0,w,h);
  if(!pack)return;
  for(const [id,leaver] of leavers){leaver.left-=delta;if(leaver.left<=0||still())leavers.delete(id);}
- if(place==='dungeon'){drawDungeon(delta,w,h,dpr);canvas.dataset.drawCount=String(drawCount);return;}
+ titleLeft=still()?0:Math.max(0,titleLeft-delta);
+ const titled=place==='dungeon'&&titleLeft>0;canvas.dataset.title=titled?floorName(delve!):'';
+ if(place==='dungeon'){drawDungeon(delta,w,h,dpr);if(titled)drawTitle(w,h,dpr);canvas.dataset.drawCount=String(drawCount);return;}
  canvas.dataset.dungeon='[]';canvas.dataset.markers='[]';markers=[];
  const map=scene()!,bg=img(map.file);
  const scale=Math.min(w/map.width,h/map.height)*zoom;
@@ -467,7 +485,7 @@ function paint(delta:number){
  canvas.dataset.leaving=String(leavers.size);
  for(const leaver of leavers.values()){ctx.globalAlpha=leaver.left/LEAVE_TIME;drawSprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
  ctx.globalAlpha=1;
- const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&['working','editing','running'].includes(a.activity);
+ const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&trainsAtBase(a.activity);
  for(const a of list){
   const actor=actors.get(a.id)!;
   const sp=species(a);if(!sp)continue;
@@ -511,7 +529,7 @@ function paint(delta:number){
   if(!resting)actor.restingSince=now;
   const restingFor=now-actor.restingSince;
   const rest=resting?restAction(sp,paused&&restingFor<ASLEEP_AFTER?0:restingFor,actor.slot):undefined;
-  const wanted=attacking?motion.action:walking?'Walk':rest?.action??'Idle';
+  const wanted=attacking?motion.action:walking?'Walk':rest?.action??(actor.wakesAt!==undefined&&now<actor.wakesAt?'Sleep':'Idle');
   if(active)actor.direction=2;
   const ready=!!sheetOf(sp,wanted),action=ready?wanted:'Idle';
   const anim=sp.animations[action],f=paused?0:frameAt(anim,ready&&attacking?motion.cycle:ready&&rest?rest.elapsed:actor.elapsed),row=anim.rows===1?0:actor.direction;

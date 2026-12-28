@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Expedition,RETURN_TIME,SILENT_TIME,atWork} from '../src/expedition';
+import {ACTIONS_PER_FLOOR,Expedition,FLOORS,RETURN_TIME,SILENT_TIME,atWork} from '../src/expedition';
 import type {Activity} from '../src/core';
-const team=(...activities:Activity[])=>activities.map(activity=>({activity,lastSeen:0}));
+const team=(...activities:Activity[])=>activities.map((activity,n)=>({id:'agent-'+n,finished:0,activity,lastSeen:0}));
+const done=(...counts:number[])=>counts.map((finished,n)=>({id:'agent-'+n,finished,activity:'working' as const,lastSeen:0}));
 const DUNGEONS=['tinywoods','mtblaze','skytower'];
 const clock=()=>{let time=0;return {now:()=>time,pass:(milliseconds:number)=>{time+=milliseconds;}};};
 test('an expedition starts with the first worker, stays while anyone works and ends when all are back at base',()=>{
@@ -24,11 +25,11 @@ test('a prompt during the walk back continues the same expedition, a later one s
  assert.notEqual(expedition.update(team('running'),DUNGEONS)!.seed,first.seed,'even when nobody asked in between');
 });
 test('an agent without an event for half an hour no longer holds the floor',()=>{
- const time=clock(),expedition=new Expedition(Math.random,time.now),server={activity:'running' as const,lastSeen:0};
+ const time=clock(),expedition=new Expedition(Math.random,time.now),server={id:'server',finished:0,activity:'running' as const,lastSeen:0};
  const first=expedition.update([server],DUNGEONS)!;time.pass(SILENT_TIME-1);
  assert.ok(atWork(server,time.now()));assert.deepEqual(expedition.update([server],DUNGEONS),first,'a long build keeps its floor');
  time.pass(1);assert.ok(!atWork(server,time.now()));
- const next=expedition.update([server,{activity:'working',lastSeen:time.now()}],DUNGEONS)!;
+ const next=expedition.update([server,{id:'other',finished:0,activity:'working',lastSeen:time.now()}],DUNGEONS)!;
  assert.notEqual(next.dungeon,first.dungeon,'also when no snapshot was asked for in between');
  time.pass(SILENT_TIME);assert.equal(expedition.update([server],DUNGEONS),undefined,'silence alone does not start one');
 });
@@ -38,6 +39,33 @@ test('the size is fixed when the floor is created',()=>{
  assert.equal(expedition.update(team('working','working','working','idle','idle','idle'),DUNGEONS)!.size,'small');
  expedition.update([],DUNGEONS);time.pass(RETURN_TIME);
  assert.equal(expedition.update(team('working','idle','idle','idle','idle','idle'),DUNGEONS)!.size,'large');
+});
+test('partners count towards the size',()=>{
+ const size=(...helpers:number[])=>new Expedition(Math.random,()=>0).update(helpers.map((n,at)=>({id:'agent-'+at,finished:0,activity:'delegating' as const,lastSeen:0,helpers:n})),DUNGEONS)!.size;
+ assert.deepEqual([size(0,0),size(1,0),size(2,2),size(1,3)],['small','medium','large','large']);
+});
+test('the team goes a floor deeper with every thirty finished actions',()=>{
+ assert.deepEqual([ACTIONS_PER_FLOOR,FLOORS],[30,5]);
+ const expedition=new Expedition(Math.random,()=>0),first=expedition.update(done(0,0),DUNGEONS)!;
+ assert.deepEqual(expedition.update(done(20,9),DUNGEONS),first);
+ const second=expedition.update(done(20,10),DUNGEONS)!;assert.deepEqual([second.dungeon,second.floor],[first.dungeon,2]);assert.notEqual(second.seed,first.seed);
+ assert.deepEqual(expedition.update(done(20,39),DUNGEONS),second);
+ let last=second;for(let floor=3;floor<=FLOORS;floor++){last=expedition.update(done(20,10+30*(floor-2)),DUNGEONS)!;assert.deepEqual([last.dungeon,last.floor],[first.dungeon,floor]);}
+ const next=expedition.update(done(50,100),DUNGEONS)!;assert.equal(next.floor,1);assert.notEqual(next.dungeon,first.dungeon);
+});
+test('only actions seen to finish count',()=>{
+ const time=clock(),expedition=new Expedition(Math.random,time.now),first=expedition.update(done(400),DUNGEONS)!;
+ assert.deepEqual(expedition.update(done(400,500),DUNGEONS),first,'a newcomer brings its past along');
+ assert.deepEqual(expedition.update(done(400,0),DUNGEONS),first,'its history is read again');
+ assert.deepEqual(expedition.update(done(400,29),DUNGEONS),first);assert.equal(expedition.update(done(400,30),DUNGEONS)!.floor,2);
+ expedition.update(done(429,30),DUNGEONS);expedition.update([],DUNGEONS);time.pass(RETURN_TIME);
+ const again=expedition.update(done(429),DUNGEONS)!;assert.equal(again.floor,1);assert.deepEqual(expedition.update(done(458),DUNGEONS),again,'the count starts again');
+});
+test('a deeper floor fits the team of that moment and waits for someone at work',()=>{
+ const expedition=new Expedition(Math.random,()=>0),first=expedition.update(done(0),DUNGEONS)!;assert.equal(first.size,'small');
+ assert.equal(expedition.update(done(30,0,0,0,0,0),DUNGEONS)!.size,'large');
+ const resting=done(60).map(agent=>({...agent,activity:'idle' as const})),second=expedition.update(done(30),DUNGEONS)!;
+ assert.deepEqual(expedition.update(resting,DUNGEONS),second,'they are walking out');assert.equal(expedition.update(done(60),DUNGEONS)!.floor,3);
 });
 test('the same dungeon is never picked twice in a row unless it is the only one',()=>{
  for(const pick of [0,.5,.999]){
