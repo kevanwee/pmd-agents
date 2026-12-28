@@ -104,6 +104,26 @@
           "minimum": 200,
           "maximum": 1000,
           "description": "Height in pixels of the desktop widget whenever it opens."
+        },
+        "pmdAgents.music": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Play Red Rescue Team music for the dungeon or Friend Area you see. Needs an asset pack with sound. Only the VS Code window you used last plays."
+        },
+        "pmdAgents.soundEffects": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Play Red Rescue Team sound effects for moves, traps and stairs, and when an agent starts to need you."
+        },
+        "pmdAgents.volume": {
+          "type": "integer",
+          "default": 50,
+          "minimum": 0,
+          "maximum": 100,
+          "scope": "application",
+          "description": "Volume of music and sound effects."
         }
       }
     },

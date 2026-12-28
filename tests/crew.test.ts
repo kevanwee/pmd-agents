@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Crew,sceneOf,FAR,FOE_DISTANCE,LINGER,TRAP_TIME,WARP_TIME,faintLength,type Member,type Seen} from '../src/crew';
+import {Crew,sceneOf,FAR,FOE_DISTANCE,LINGER,TRAP_TIME,WARP_TIME,faintLength,type Member,type Noise,type Seen} from '../src/crew';
 import {generateFloor,tileAt,TILE,GROUND,POOL,type Floor} from '../src/floor';
 import type {Activity,Agent} from '../src/core';
 import type {Pack,Species} from '../src/world';
@@ -372,4 +372,24 @@ test('an agent that is gone from the team is gone from the dungeon',()=>{
 test('a pool is only a shortcut for those who can cross it',()=>{
  let swam=0;for(let seed=0;seed<30;seed++){const {floor,crew}=start(seed);if(!floor.tiles.includes(POOL))continue;crew.sync([entry('a','working',squirtle)]);const m=crew.members.get('a')!;let wet=false;run(crew,30000,()=>{wet||=m.overPool;});if(wet)swam++;}
  assert.ok(swam>=8,'swam on '+swam+' floors');
+});
+const listen=(crew:Crew,milliseconds:number)=>{const noises:Noise[]=[];run(crew,milliseconds,()=>{noises.push(...crew.heard());});return noises;};
+const cues=(noises:Noise[])=>noises.flatMap(({cue})=>cue??[]);
+test('a battle is heard as it is seen',()=>{
+ const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();const noises=listen(crew,20000);
+ assert.ok(noises.every(noise=>noise.by==='a'));
+ assert.ok(noises.filter(({move})=>move==='EMBER').length>=1);assert.ok(new Set(noises.flatMap(({effect})=>effect??[])).size>=2,JSON.stringify(noises));
+ const heard=cues(noises),hits=heard.filter(cue=>cue==='hit').length,faints=heard.filter(cue=>cue==='foeFaint').length;
+ assert.ok(faints>=1&&Math.floor(hits/3)>=faints&&hits<=3*faints+3,hits+' hits and '+faints+' faints');
+ const strikes=noises.filter(({move})=>move).length;assert.ok(noises.filter(({effect})=>effect==='317').length<=strikes,'an effect sounds once per strike');
+});
+test('stairs, traps, faints and warps are heard once',()=>{
+ const sounds=(changes:Partial<Agent>)=>{const {crew}=start();crew.sync([entry('a','working')]);const before=cues(listen(crew,1500));crew.sync([entry('a',changes.activity??'working',eevee,changes)]);return [before,cues(listen(crew,15000))];};
+ assert.deepEqual(sounds({activity:'idle',outcome:'finished'}),[['down'],['up']]);
+ assert.deepEqual(sounds({errors:1}),[['down'],['trap']]);
+ assert.deepEqual(sounds({activity:'idle',outcome:'failed'}),[['down'],['faint']]);
+ assert.deepEqual(sounds({activity:'idle',outcome:'interrupted'}),[['down'],['warp']]);
+});
+test('placing everyone at once is silent',()=>{
+ const {crew}=start();crew.sync([entry('a','working'),entry('b','editing',charmander)]);crew.settle();assert.deepEqual(crew.heard(),[]);
 });

@@ -8,7 +8,7 @@ import type {Library} from '../src/m4a';
 import {encodeSounds,parseSounds,type Sounds} from '../src/sounds';
 import {atomicWrite,locked} from '../src/storage';
 const REVISION='013475aa04f5be3191e5527c186d9bfceae7cae0',SOURCE='https://raw.githubusercontent.com/pret/pmd-red/'+REVISION+'/';
-const CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original music and sound effects, played from the sequences and samples in pinned pret/pmd-red. Local reference only.';
+const CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; music by Arata Iiyoshi and Atsuhiro Ishizuna, sound effects by Misaki Okibe, sound director Kojiro Nakashima. Played from the sequences and samples in pinned pret/pmd-red. Local reference only.';
 const TOGETHER=12,FILE='sound/sounds.json';
 const output=process.argv.indexOf('--output');
 if(output>=0&&!process.argv[output+1])throw Error('--output needs a pack directory');

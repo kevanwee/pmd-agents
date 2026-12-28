@@ -561,3 +561,24 @@ ten dungeons, 68 to 165 in each:
   wild Pokémon out of the manifests of older packs.
 - 0.7.2 and earlier cannot read dungeon data with this many residents. Upgrade the extension
   before the pack.
+
+## Music and sound effects (28 December 2026)
+
+See [the design](superpowers/specs/2026-12-28-music-and-sound-design.md).
+
+- `npm run import:sound` reads the game's own sequences and samples into the pack (1.5 MB).
+  `src/m4a.ts` plays them live, so there are no audio files to convert.
+- Each dungeon has its Red Rescue Team song and each Friend Area its own. Explorers of Sky areas play the
+  rescue team base theme, because their music is not in the source.
+- Moves, hits, faints, traps, warps and stairs use the game's effects. The followed agent is loudest,
+  others on screen are quieter and those off screen are silent. A cue plays when an agent starts to
+  need you, and never when a turn finishes.
+- Music and sound effects are separate switches with one volume, all user settings, and both start off.
+- One view plays at a time: the full guild, then the desktop widget, then the Explorer widget, in
+  the VS Code window used last. Quiet silences it. The Sound panel says which view is playing.
+- The cues were chosen from the names and calls in the game's source and have not been compared by ear with a console.
+
+Validated on 28 December 2026: `npm run check`, the Python importer tests, `test:browser`,
+`test:training`, `test:widget`, `test:dungeon`, `test:native` and `test:extension` exit 0. The browser
+scenarios measure the real audio output for music, moves, the attention cue, Quiet and another view.
+All 380 songs and effects render without an error.

@@ -103,6 +103,17 @@ Floor layouts are original code, not game maps. All imported files are
 `local-reference-only`, carry a source URL and SHA-256 in the pack manifest, and stay out of
 Git and the VSIX. The repository holds only dungeon names, tileset numbers and pool types.
 
+## Music and sound effects, 1.0.0
+
+Sequences, voice tables and samples come from the same pinned pret/pmd-red revision (`sound/`),
+and the effect and move numbers from its move and effect tables. The game credits Arata Iiyoshi
+and Atsuhiro Ishizuna for music, Misaki Okibe for sound effects and Kojiro Nakashima as sound director.
+The music belongs to its owners. The importer writes them to the pack's `sound` folder with source URLs and SHA-256 values.
+`src/m4a.ts` is an original synthesiser that plays those sequences; no recording is
+made or shipped. All of it is `local-reference-only` and stays out of Git and the VSIX. The
+repository holds only which song belongs to which dungeon and the numbers of eight cues. Public
+videos and pages of this project do not use the game's music.
+
 ## Windows companion dependency
 
 The Windows VSIX includes the Core/WinForms assemblies and x64 loader from
