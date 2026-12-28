@@ -62,6 +62,11 @@ export async function run(){
    assert.equal(view.agents.find((a:any)=>a.id===claude.id).activity,'running');
    assert.deepEqual(Object.keys(view.expedition).sort(),['dungeon','floor','seed','size'],'A working agent starts an expedition');
    assert.deepEqual(api.view().expedition,view.expedition,'Every view gets the same floor');
+   const crew=()=>api.view().stage.members.map((m:any)=>m.id);assert.equal(view.stage.floor,JSON.stringify(view.expedition),'The scene belongs to the floor that every view gets');assert.ok(crew().includes(claude.id),'The host plays the working agent');
+   const frames=api.framesSent(),moment=api.view().stage.at,framesDeadline=Date.now()+5000;
+   while(api.framesSent().views<frames.views+20&&Date.now()<framesDeadline)await new Promise(r=>setTimeout(r,100));
+   assert.ok(api.framesSent().views>=frames.views+20&&api.view().stage.at>moment,'Visible views receive the scene from the host');
+   assert.ok(api.view().stage.foes.some((foe:any)=>foe.species),'The host chose the wild Pokémon for every view');
    for(const secret of secrets)assert.ok(!sent.includes(secret),secret+' reached a view');
    const finished=()=>api.view().agents.find((a:any)=>a.id===claude.id).finished,before=finished(),finishedDeadline=Date.now()+5000;
    await appendFile(claudeFile,line('user',[{type:'tool_result',tool_use_id:'private-tool',content:'done'}]));

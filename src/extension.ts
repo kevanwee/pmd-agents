@@ -12,6 +12,8 @@ import {helpersOf,type Event} from './core';
 import {WorkspaceLease} from './autoconnect';
 import {Sessions} from './sessions';
 import {Expedition} from './expedition';
+import {guildOf} from './guild';
+import {INTERVAL,Stage,type StageFrame} from './stage';
 import {startReceiver} from './receiver';
 import {prepareSetup,installSetup,type HookPlan} from './setup';
 import {loadPack,validateSpecies} from './assets';
@@ -62,9 +64,10 @@ export async function activate(context:vscode.ExtensionContext) {
  const executions=new Map<vscode.TerminalShellExecution,{tool:string;session:string}>();
  const terminalNames=new Map<string,string>();
  let terminalSequence=0;
+ let stage:Stage|undefined,staged='',performing:ReturnType<typeof setInterval>|undefined,reducedMotion=false,framesSent={views:0,desktop:0};
  const assignments={...context.workspaceState.get<Record<string,string>>('characters',{})};
  const packForms=new Map<string,string|number>(),favoriteImports=new Set<string>();
- const addToPack=(form:Species)=>packForms.set(form.id,form.dex??form.id);
+ const addToPack=(form:Species)=>{packForms.set(form.id,form.dex??form.id);stage?.learn(form);};
  const isChat=(id:string)=>/^(codex|claude):[^:]+$/.test(id);
  const mayReturn=(id:string)=>isChat(id)||store.agents.get(id)?.ended===false;
  let importFavorites:(()=>void)|undefined;
@@ -83,9 +86,8 @@ export async function activate(context:vscode.ExtensionContext) {
  let publishTimer:ReturnType<typeof setTimeout>|undefined;
  const expedition=new Expedition();let residents=new Map<string,number[]>(),packRoot='';
  const explore=()=>{
-  const linked=new Set(sessions.links.values());
   const all=[...store.agents.values()];
-  return expedition.update(all.filter(a=>a.attached&&!a.ended&&!linked.has(a.id)).map(a=>({...a,helpers:helpersOf(a,all)})),[...residents.keys()]);
+  return expedition.update(guildOf(all,Object.fromEntries(sessions.links)).map(a=>({...a,helpers:helpersOf(a,all)})),[...residents.keys()]);
  };
  const castFor=async({dungeon,seed}:{dungeon?:unknown;seed?:unknown})=>{
   const living=residents.get(String(dungeon))??[];
@@ -104,8 +106,25 @@ export async function activate(context:vscode.ExtensionContext) {
   for(const [name,volume,now] of [['musicVolume',musicVolume,current.musicVolume],['soundEffectsVolume',effectsVolume,current.effectsVolume]] as const)
    if(Number.isInteger(volume)&&(volume as number)>=0&&(volume as number)<=100&&volume!==now)await settings.update(name,volume,vscode.ConfigurationTarget.Global);
  };
- const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),expedition:explore(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:context.workspaceState.get<string>('scene','forest'),quiet:context.workspaceState.get<boolean>('quiet',false),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
- const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());},80);};
+ const isQuiet=()=>context.workspaceState.get<boolean>('quiet',false),sceneId=()=>context.workspaceState.get<string>('scene','forest');
+ const direct=(expedition=explore()):{expedition:typeof expedition;stage?:StageFrame}=>{
+  if(stage?.update({agents:store.snapshot(),links:Object.fromEntries(sessions.links),assignments,evidence:Object.fromEntries(evidence),scene:sceneId(),expedition,still:isQuiet()||reducedMotion}))publish();
+  return {expedition,stage:stage?.frame()};
+ };
+ const watching=()=>[...views].filter(([,isVisible])=>isVisible()&&!ownerMinimized).map(([webview])=>webview);
+ const perform=()=>{
+  const wanted=!!stage&&!isQuiet()&&!reducedMotion&&(watching().length>0||!!desktop&&desktopShown);
+  if(!wanted){clearInterval(performing);performing=undefined;return;}
+  let last=Date.now();
+  performing??=setInterval(()=>{
+   const now=Date.now(),moving=stage?.step(now-last);last=now;if(!moving){clearInterval(performing);performing=undefined;return;}
+   const message={type:'stage',frame:stage!.frame(true)};
+   for(const webview of watching()){framesSent.views++;void webview.postMessage(message);}
+   if(desktop&&desktopShown){framesSent.desktop++;desktop.send({type:'message',message});}
+  },INTERVAL);
+ };
+ const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
+ const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());perform();},80);};
  const receive=(e:Event,direct:boolean,source:Evidence={source:e.provider==='terminal'?'terminal':'hook'})=>{
   sessions.receive(e,direct,source);reconcile();
   publish();
@@ -129,7 +148,7 @@ export async function activate(context:vscode.ExtensionContext) {
   publish();
  };
  observe();
- context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{lease?.eligible.clear();reconcile();observe();void renew();}),vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('pmdAgents.observeLocalChats'))observe();if(e.affectsConfiguration('pmdAgents.autoConnect')||e.affectsConfiguration('pmdAgents.autoAttach')){reconcile();publish();}if(e.affectsConfiguration('pmdAgents.favorites')){importFavorites?.();publish();}}),{dispose(){watcher?.dispose();clearTimeout(publishTimer);}});
+ context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{lease?.eligible.clear();reconcile();observe();void renew();}),vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('pmdAgents.observeLocalChats'))observe();if(e.affectsConfiguration('pmdAgents.autoConnect')||e.affectsConfiguration('pmdAgents.autoAttach')){reconcile();publish();}if(e.affectsConfiguration('pmdAgents.favorites')){importFavorites?.();publish();}}),{dispose(){watcher?.dispose();clearTimeout(publishTimer);clearInterval(performing);}});
  const emit=(session:string,kind:Event['kind'],extra:Partial<Event>={})=>receive({v:1,id:randomUUID(),session,provider:'terminal',kind,at:Date.now(),...extra},true);
  function addTerminal(t:vscode.Terminal) {
   if(terminals.has(t))return terminals.get(t)!;
@@ -153,6 +172,8 @@ export async function activate(context:vscode.ExtensionContext) {
  );
  async function openPack(directory:string){
   const pack=await loadPack(directory);
+  const contents=JSON.stringify([directory,pack.dungeons,pack.moves]);
+  if(contents!==staged){staged=contents;stage=new Stage({...pack,sprites:[...pack.sprites]},(dungeon,seed)=>loadCast(directory,residents.get(dungeon)??[],seed),publish);}
   pack.sprites.forEach(addToPack);
   packRoot=directory;residents=new Map(pack.dungeons?.dungeons.map(dungeon=>[dungeon.id,dungeon.wild]));
   return pack;
@@ -212,6 +233,7 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='openGuild'){await open();return;}
     if(msg.type==='desktop'){await showDesktop();return;}
     if(msg.type==='quiet'&&typeof msg.quiet==='boolean'){await context.workspaceState.update('quiet',msg.quiet);publish();return;}
+    if(msg.type==='motion'&&typeof msg.reduced==='boolean'){reducedMotion=msg.reduced;publish();return;}
     if(msg.type==='ready'){initializedViews.add(webview);if(presentation==='full')ready=true;visibility();publish();if(pendingSetup){const {id,plan}=pendingSetup;void webview.postMessage({type:'hookSetup',id,provider:plan.provider,remove:plan.remove,file:plan.file,preview:plan.preview,changed:plan.changed});}}
     if(msg.type==='attach'&&typeof msg.id==='string'&&store.agents.has(msg.id)){
      sessions.attach(msg.id);await context.workspaceState.update('excludedSessions',sessions.exclusions());
@@ -310,6 +332,7 @@ export async function activate(context:vscode.ExtensionContext) {
    if(message.type==='desktopState'){ownerMinimized=message.ownerMinimized===true;desktopShown=message.visible===true;visibility();publish();}
    if(message.type==='desktopError'){desktopError=message.error;indicator.tooltip='PMD Agents: '+desktopError;}
    if(message.type==='desktopStopped'){desktop=undefined;desktopBound=false;ownerMinimized=false;visibility();publish();}
+   if(message.type==='motion'&&typeof message.reduced==='boolean'){reducedMotion=message.reduced;publish();}
    if(message.type==='ready'){desktop?.send({type:'message',message:snapshot()});}
    if(message.type==='openGuild')await open();
    if(message.type==='wild')current.send({type:'message',message:await castFor(message)});
@@ -363,5 +386,5 @@ export async function activate(context:vscode.ExtensionContext) {
   void vscode.commands.executeCommand('pmdAgents.widget.focus',{preserveFocus:true}).then(undefined,()=>{
    if(!disposed)indicator.tooltip='PMD Agents: use Show Sidebar Widget to open the guild.';
   });
- return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:ownerMinimized}),sessions,assignments:()=>({...assignments}),view:snapshot}: {})};
+ return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:ownerMinimized}),sessions,assignments:()=>({...assignments}),view:snapshot,framesSent:()=>({...framesSent})}: {})};
 }

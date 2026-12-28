@@ -1,4 +1,4 @@
-import {nextMove,playMove,HURT,type Play,type Stance} from './battle';
+import {nextMove,playMove,HURT,type EffectPlay,type Stance} from './battle';
 import {MOST_HELPERS,type Agent} from './core';
 import {crosses,crossingOf,type Pools} from './dungeons';
 import {POOL,TILE,reach,seeded,tileAt,GROUND,type Floor,type Reach,type Room,type Tile} from './floor';
@@ -8,9 +8,9 @@ import type {Cue} from './sounds';
 import {facing,type Pack,type Point,type Species} from './world';
 export type Act='rest'|'explore'|'scout'|'battle'|'browse'|'plan'|'wait';
 export interface Scene {place:'base'|'dungeon';act:Act;stance:Stance;faded:boolean}
-export interface Foe {species?:Species;tile:Tile;p:Point;direction:number;opacity:number;hits:number;state:'idle'|'hurt'|'fainting';elapsed:number}
+export interface Foe {id:number;species?:Species;tile:Tile;p:Point;direction:number;opacity:number;hits:number;state:'idle'|'hurt'|'fainting';elapsed:number}
 export interface Seen {started:number;errors:number;turns:Record<Stance,number>}
-export interface Member {id:string;species:Species;partnerOf?:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;trap:boolean;opacity:number;lift:number;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:Play&{move:Move};foe?:Foe}
+export interface Member {id:string;species:Species;partnerOf?:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;trap:boolean;opacity:number;lift:number;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:{move:Move;effects:EffectPlay[]};foe?:Foe}
 export interface Noise {by:string;cue?:Cue;move?:string;effect?:string}
 export interface Teammate {agent:Agent;species:Species;uncertain:boolean;helpers:number}
 type Exit='stairs'|'faint'|'warp';
@@ -43,7 +43,7 @@ export function faintLength(species:Species|undefined){
 export class Crew {
  readonly members=new Map<string,Member>();
  private readonly bodies=this.members as Map<string,Body>;
- private readonly ground:Tile[];private readonly lairs:Set<string>;private readonly random:()=>number;private readonly population:number;private away=0;
+ private readonly ground:Tile[];private readonly lairs:Set<string>;private readonly random:()=>number;private readonly population:number;private away=0;private arrivals=0;
  foes:Foe[]=[];
  private taken=new Set<number|undefined>();private met:number[]=[];private noises:Noise[]=[];
  constructor(private readonly floor:Floor,private readonly pools:Pools,private readonly pack:Pack,private wild:Species[],private readonly seen:Map<string,Seen>=new Map()){
@@ -200,7 +200,7 @@ export class Crew {
  }
  private foeAt(tile:Tile,opacity:number):Foe{
   const p=center(tile);
-  return {species:this.newcomer(),tile,p:{x:p.x+FOE_OFFSET,y:p.y},direction:Math.floor(this.random()*DIRECTIONS),opacity,hits:0,state:'idle',elapsed:0};
+  return {id:this.arrivals++,species:this.newcomer(),tile,p:{x:p.x+FOE_OFFSET,y:p.y},direction:Math.floor(this.random()*DIRECTIONS),opacity,hits:0,state:'idle',elapsed:0};
  }
  private engage(body:Body,foe:Foe){body.direction=TOWARDS_FOE;body.foe=foe;foe.direction=TOWARDS_AGENT;foe.elapsed=0;}
  private travel(body:Body,options:(free:Tile[])=>Tile[]){
@@ -318,7 +318,7 @@ export class Crew {
    return {hurt:attack.hit,length:period};
   }
   const move=nextMove(body.moves,body.doing==='browse'?'ranged':body.stance,turn),play=playMove(body.species,move,this.pack.moves!,body.stance,elapsed);
-  body.play={...play,move};
+  body.play={move,effects:play.effects};
   const {sounded}=body;
   if(!sounded.size)this.sound(body,{move:move.name.toUpperCase().replaceAll(' ','_')});
   sounded.add('move');

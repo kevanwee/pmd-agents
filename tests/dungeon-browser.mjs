@@ -1,16 +1,17 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir,readFile} from 'node:fs/promises';
+import {tsImport} from 'tsx/esm/api';
 import {startPreview} from './preview-server.mjs';
 await mkdir('artifacts',{recursive:true});
 const preview=await startPreview({dungeons:true}),browser=await chromium.launch({headless:true}),errors=[];
 const AT_ONCE=8;
 const floor=(dungeon,seed,size='small')=>({dungeon,floor:1,seed,size});
 const agent=(id,activity,extra={})=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{},started:0,finished:0,errors:0,erred:false,...extra});
-const open=async({width=1000,height=800,presentation='full',prepare=async()=>{}}={})=>{
+const open=async({width=1000,height=800,presentation='full',boot={},prepare=async()=>{}}={})=>{
  const page=await browser.newPage({viewport:{width,height}});page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>window.sent.push(m),getState:()=>({}),setState:()=>{}});});
- await page.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>window.PMD_BOOT.presentation='${presentation}'</script><script src="/media/app.js">`)});});
+ await page.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>Object.assign(window.PMD_BOOT,${JSON.stringify({presentation,...boot})})</script><script src="/media/app.js">`)});});
  await prepare(page);await page.goto(preview.url);
  await page.evaluate(()=>{window.seen=[];window.edges=[];const watch=()=>{const data=document.querySelector('canvas').dataset;window.edges.push(...JSON.parse(data.markers||'[]').map(m=>m.id));if(data.dungeon)window.seen.push({leaving:Number(data.leaving),place:data.place,following:data.following,members:JSON.parse(data.dungeon)});requestAnimationFrame(watch);};watch();});
  return page;
@@ -118,6 +119,30 @@ const scenarios={
    const box=await page.locator('canvas').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.wheel(0,-100);await until(page,()=>document.querySelector('canvas').dataset.scale==='1.5');
    await page.mouse.wheel(0,100);await until(page,()=>document.querySelector('canvas').dataset.scale==='1');await page.close();
   }));
+ },
+ async 'the full guild, the widget and the pop-out show one scene'(){
+  const [{Stage,INTERVAL},{loadPack},{loadCast}]=await Promise.all(['stage','assets','wild'].map(name=>tsImport('../src/'+name+'.ts',import.meta.url)));
+  const pack=await loadPack('assets/local'),stage=new Stage(pack,(id,seed)=>loadCast('assets/local',pack.dungeons.dungeons.find(d=>d.id===id).wild,seed),()=>{}),views=[],moves=new Set();
+  let agents=[agent('a','running'),agent('b','editing'),agent('d','working'),agent('c','idle')],expedition=floor('tinywoods',5,'medium');const assignments={a:'charmander',b:'squirtle',c:'eevee',d:'riolu'};
+  const update=()=>stage.update({agents,links:{},assignments,evidence:{},scene:'forest',expedition,still:false}),snapshot=()=>({agents,assignments,expedition,scene:'forest',quiet:false,links:{},evidence:{},stage:stage.frame()});
+  const join=async options=>{const page=await open({...options,boot:snapshot()});views.push(page);await page.evaluate(({dungeon,seed,species})=>window.postMessage({type:'wild',dungeon,seed,species},'*'),{...expedition,species:await loadCast('assets/local',pack.dungeons.dungeons.find(d=>d.id===expedition.dungeon).wild,expedition.seed)});return page;};
+  const post=message=>Promise.all(views.map(page=>page.evaluate(m=>window.postMessage(m,'*'),message)));
+  const play=async time=>{for(const end=Date.now()+time;Date.now()<end;){const started=Date.now();stage.step(INTERVAL);await post({type:'stage',frame:stage.frame(true)});await new Promise(resolve=>setTimeout(resolve,INTERVAL-(Date.now()-started)));}};
+  const agree=async()=>{
+   await Promise.all(views.map(page=>page.waitForTimeout(500)));const [first,...others]=await Promise.all(views.map(data));
+   for(const other of others)for(const key of ['dungeon','wild','following','place'])assert.equal(other[key],first[key],key+' differs between the views');
+   return first;
+  };
+  update();await join({});await play(2500);await join({width:270,height:440,presentation:'widget'});await play(1500);await join({width:460,height:440,presentation:'desktop'});
+  for(let round=0;round<4;round++){await play(1100);const {members}=await agree();assert.equal(members.length,3);for(const member of members)if(member.move)moves.add(member.move);}
+  for(const page of views)for(const seen of await page.evaluate(()=>window.seen))for(const member of seen.members)if(member.foe&&member.foe!=='substitute')moves.add(member.foe);
+  assert.ok(moves.size>2,'there were fights to compare');await Promise.all(views.map((page,n)=>picture(page,'one-scene-'+n)));
+  agents=[agents[0],agents[1],agent('d','idle',{outcome:'finished'}),agents[3]];expedition={...floor('tinywoods',9,'medium'),floor:2};update();await post({type:'snapshot',...snapshot()});await play(2600);
+  await agree();for(const page of views)assert.match(await page.locator('#place').textContent(),/Floor 2/);
+  agents=agents.map(one=>agent(one.id,'idle'));update();await post({type:'snapshot',...snapshot()});for(let n=0;n<12&&stage.frame().members.length;n++)await play(1000);
+  await play(1500);await agree();const places=await Promise.all(views.map(page=>page.evaluate(()=>document.querySelector('canvas').dataset.positions)));
+  assert.equal(JSON.parse(places[0]).length,4);assert.ok(places.every(place=>place===places[0]),'residents walk the same clearing: '+places.join(' '));
+  await Promise.all(views.map(page=>page.close()));
  },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
