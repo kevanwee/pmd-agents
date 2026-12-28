@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,rm,readFile,readdir,utimes,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
 import {WorkspaceLease,workspaceKey} from '../src/autoconnect';
 import {Sessions} from '../src/sessions';
 import type {Event} from '../src/core';
@@ -29,6 +30,15 @@ test('a lease left unreadable by a crash stops pausing auto-attach once no live 
    const minuteAgo=new Date(Date.now()-60000);await utimes(crashed,minuteAgo,minuteAgo);
    await lease.refresh([root]);assert.equal(lease.state,'single',damage+': an abandoned lease must not block this window');
   }
+ }finally{await lease.dispose();await rm(root,{recursive:true,force:true});}
+});
+test('hundreds of leases left by dead windows neither pause auto-attach nor stay on disk',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pmd-pile-')),dir=join(root,'leases'),lease=new WorkspaceLease(dir),deadPid=spawnSync(process.execPath,['-e','']).pid;
+ try{
+  await mkdir(dir);
+  for(let n=0;n<300;n++)await writeFile(join(dir,n.toString(16)+'.json'),JSON.stringify({id:'old',pid:deadPid,at:0,scopes:[]}));
+  await lease.refresh([root]);
+  assert.equal(lease.state,'single');assert.deepEqual(await readdir(dir),[lease.id+'.json']);
  }finally{await lease.dispose();await rm(root,{recursive:true,force:true});}
 });
 test('auto membership respects exclusions after reload and preserves deliberate attachments on conflict',()=>{

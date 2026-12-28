@@ -3,6 +3,7 @@ import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {mkdir,writeFile,rename,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {validEvent,type Event} from './core';
+import {removeAbandoned} from './abandoned';
 export interface Registration {id:string;port:number;token:string;pid:number;created:number}
 export async function startReceiver(directory:string,onEvent:(e:Event,direct:boolean)=>void) {
  const registration:Registration={id:randomUUID(),port:0,token:randomBytes(32).toString('hex'),pid:process.pid,created:Date.now()};
@@ -22,6 +23,7 @@ export async function startReceiver(directory:string,onEvent:(e:Event,direct:boo
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',()=>resolve());});
  registration.port=(server.address() as {port:number}).port;
  await mkdir(directory,{recursive:true,mode:0o700});
+ await removeAbandoned(directory);
  const file=join(directory,registration.id+'.json');
  const save=async()=>{await writeFile(file+'.tmp',JSON.stringify(registration),{mode:0o600});await rename(file+'.tmp',file);};
  await save();

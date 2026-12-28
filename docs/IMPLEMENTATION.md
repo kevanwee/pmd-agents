@@ -375,3 +375,12 @@ of the damaged lease directory; the VS Code integration test starts with a
 zero-filled day-old lease. The local-pack provenance test fails on the development
 checkout, before and after this change, because 71 ignored scenery source files are
 missing there.
+
+## Files left by dead windows (28 December 2026)
+
+A window removes its registration and lease only on a clean shutdown. The owner's
+registry held 13 registrations, most from dead windows, the oldest 78 days old. The hook
+script contacts at most 32 registrations and a lease check gives up above 256 files, so
+enough crashes would have silently stopped hook events and automatic attachment. A
+starting window now removes files whose process is gone, and damaged or temporary files
+older than one minute. A file whose process ID is alive is always kept.

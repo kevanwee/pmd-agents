@@ -48,7 +48,7 @@ flowchart LR
 | Module | Responsibility |
 | --- | --- |
 | `extension.ts` | Activation, the guild panel, Explorer widget and desktop companion, commands and settings |
-| `receiver.ts`, `hook.ts`, `setup.ts`, `hooks-config.ts` | One receiver per window on a random loopback port with a random bearer token, registered in `~/.pmd-agents/instances`; the hook script posts events to it; guided hook installation into Codex and Claude settings |
+| `receiver.ts`, `hook.ts`, `setup.ts`, `hooks-config.ts` | One receiver per window on a random loopback port with a random bearer token, registered in `~/.pmd-agents/instances`; starting a window clears registrations and leases left by dead ones (`abandoned.ts`); the hook script posts events to it; guided hook installation into Codex and Claude settings |
 | `transcripts.ts`, `discovery.ts`, `connectionStatus.ts` | Versioned readers of local transcript structure, Codex directory discovery, and honest explanations of what could not be observed |
 | `provider.ts`, `core.ts`, `sessions.ts` | Normalising provider records into events; the session model, attention and ordering rules |
 | `autoconnect.ts` | Workspace-scoped automatic attachment with a lease, paused when guild windows overlap |
