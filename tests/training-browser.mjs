@@ -12,7 +12,7 @@ const open=async withMoves=>{
  await page.evaluate(()=>{window.frames=[];const watch=()=>{const [frame]=JSON.parse(document.querySelector('canvas').dataset.training||'[]');if(frame)window.frames.push(frame);requestAnimationFrame(watch);};watch();});
  return page;
 };
-const show=(page,id,sprite,activity,attention='none',quietFor=0)=>page.evaluate(m=>{if(m.fresh)window.frames=[];window.postMessage(m.snapshot,'*');},{fresh:attention==='none',snapshot:{type:'snapshot',scene:'forest',quiet:false,agents:[{id,provider:'codex',attached:true,activity,attention,outcome:'',ended:false,lastSeen:Date.now()-quietFor,tools:{}}],assignments:{[id]:sprite}}});
+const show=(page,id,sprite,activity,attention='none',quietFor=0,quiet=false)=>page.evaluate(m=>{if(m.fresh)window.frames=[];window.postMessage(m.snapshot,'*');},{fresh:attention==='none',snapshot:{type:'snapshot',scene:'forest',quiet,agents:[{id,provider:'codex',attached:true,activity,attention,outcome:'',ended:false,lastSeen:Date.now()-quietFor,tools:{}}],assignments:{[id]:sprite}}});
 const until=(page,check,argument,timeout=14000)=>page.waitForFunction(check,argument,{timeout});
 const picture=(page,name)=>page.locator('canvas').screenshot({path:'artifacts/training-'+name+'.png'});
 try{
@@ -49,7 +49,22 @@ try{
  await until(page,()=>window.frames.at(-1)?.action==='Idle',undefined,3000);
  await page.getByRole('button',{name:'Credits',exact:true}).first().click();
  await page.getByText(/original move effects and move data/).waitFor();
+ await show(page,'bare','eevee','editing');
+ await until(page,()=>window.frames.some(f=>f.move&&f.move!=='Bite'&&f.effects.includes('target:particles')));
+ await show(page,'quiet','charmander','idle','none',59000,true);
+ await until(page,()=>window.frames.at(-1)?.id==='quiet'&&window.frames.at(-1).action==='Idle',undefined,3000);
+ await page.waitForTimeout(1200);
+ await show(page,'quiet','charmander','idle','none',60200,true);
+ await until(page,()=>['EventSleep','Sleep'].includes(window.frames.at(-1)?.action),undefined,3000);
  await page.close();
+
+ const damaged=await open(true),{strip,charge}=await damaged.evaluate(()=>{const {moves,sprites}=window.PMD_BOOT.pack;return {strip:moves.effects[moves.moves.FLAMETHROWER.hit].file,charge:sprites.find(s=>s.id==='charmander').animations.Charge.file};});
+ for(const file of [strip,charge])await damaged.route('**/'+file,route=>route.abort());
+ await show(damaged,'damaged','charmander','running');
+ await until(damaged,()=>window.frames.some(f=>f.effects.some(e=>e.startsWith('target:'))));
+ assert.ok((await damaged.evaluate(()=>window.frames)).every(f=>f.action!=='Charge'),'a Pokémon whose pose cannot load is drawn idle');
+ assert.ok(await damaged.locator('#empty').isHidden(),'a missing effect or pose does not cover the guild');
+ await damaged.close();
 
  const plain=await open(false);
  for(const [id,expected] of [['riolu','QuickStrike'],['ceruledge','MultiStrike'],['riolu','SpAttack']]){

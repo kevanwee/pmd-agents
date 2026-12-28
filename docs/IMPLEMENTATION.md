@@ -399,8 +399,33 @@ Sky sources under names it did not use for the files, and refreshing scenery
 without skytemple-files dropped those maps from the manifest. Refreshing now
 repairs the receipts and keeps the maps.
 
-Validation: `npm run check` (101 tests, including the local-pack provenance test);
-16 Python importer tests; browser, training, widget, native, extension and
+A review of the whole branch found cases the plan had missed, now fixed with tests:
+
+- An unusable optional sheet (for example Lopunny's Cutscene `Pose`) stopped the
+  whole import. It is now skipped and named; a failed download still stops it.
+- The scenery importer wrote an indented manifest, which could pass the 16 MB limit
+  at roughly 90 Pokémon. It now writes compact JSON and refuses to replace a
+  manifest with one too large to load.
+- An effect or pose that fails to load no longer covers the guild, and its Pokémon
+  is drawn idle.
+- Teammates fall asleep in Quiet mode again, and moves without a hit effect show
+  particles in their type's colour.
+
+Measured with 55 Pokémon and 73 maps on the owner's Windows machine, medians of 5
+pack loads and 12 page loads:
+
+| | 0.7.2 pack and code | Stage 1 |
+| --- | --- | --- |
+| Pack on disk | 32.5 MB | 47.2 MB |
+| `manifest.json` | 1.1 MB | 2.5 MB |
+| Load and validate the pack | 128 ms | 160 ms |
+| Page start to first frame with six teammates | 103 ms | 135 ms |
+
+Pack files are now validated 16 at a time; one at a time took 585 ms with the
+indented manifest.
+
+Validation: `npm run check` (102 tests, including the local-pack provenance test);
+17 Python importer tests; browser, training, widget, native, extension and
 packaged-install tests. The training test covers a projectile landing on the
 Substitute, charging before the strong move, a move finishing across an activity
 change, an approval clearing every effect on one frame, rest poses, and a pack

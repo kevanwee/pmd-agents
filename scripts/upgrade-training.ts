@@ -19,7 +19,7 @@ for(const species of pack.sprites){
  // Keep the user's name and form identity while replacing validated sheets and receipts.
  result.species={...result.species,name:species.name,...(species.form?{form:species.form}:{})};
  await writeImport(root,result,validateSpecies);
- console.log('Updated '+species.id+': '+Object.keys(result.species.animations).join(', '));
+ console.log('Updated '+species.id+': '+Object.keys(result.species.animations).join(', ')+(result.skipped.length?' (unusable upstream, skipped: '+result.skipped.join(', ')+')':''));
 }
 await loadPack(root);
 console.log('Training pack validated. Reload PMD Agents to use the new sheets.');

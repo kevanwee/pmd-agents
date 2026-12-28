@@ -39,6 +39,15 @@ test('an in-memory import reproduces the Python importer\'s metadata for Eevee',
  assert.ok(Object.keys(result.written).includes('dex/eevee-check/Idle.png')&&Object.keys(result.written).includes('sources/sprite/0133/Idle-Shadow.png'));
  assert.rejects(importSpecies({id:'Bad Id',name:'x',dex:1,path:'0001',label:''},localFetch('eevee'),names),/Invalid import request/);
 });
+test('an unusable optional sheet is skipped and named, while a failed download still stops the import',{skip:!hasPack},async()=>{
+ const names=await readFile('assets/local/sources/spritebot_credits.txt','utf8'),local=localFetch('eevee');
+ const request={id:'eevee-check',name:'Eevee',dex:133,path:'0133',label:'Normal'};
+ const swapped=(sheet:string)=>async(rel:string)=>local(rel.endsWith('/'+sheet+'-Shadow.png')?rel.replace(sheet+'-Shadow','Idle-Offsets'):rel);
+ const result=await importSpecies(request,swapped('Charge'),names);
+ assert.ok(result.skipped.includes('Charge'));assert.equal(result.species.animations.Charge,undefined);assert.ok(result.species.animations.Shoot);
+ await assert.rejects(importSpecies(request,swapped('Walk'),names),/geometry|anchor/,'a required sheet must be valid');
+ await assert.rejects(importSpecies(request,async rel=>{if(rel.endsWith('Charge-Shadow.png'))throw Error('offline');return local(rel);},names),/offline/);
+});
 test('writing an import validates it, appends receipts and keeps the manifest loadable',{skip:!hasPack},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'pmd-pack-'));
  try{

@@ -1,6 +1,6 @@
-import tempfile, unittest
+import json, tempfile, unittest
 from pathlib import Path
-from import_scenery import SKY_CREDIT, CREDIT, kept_receipts, kept_sky, receipt
+from import_scenery import SKY_CREDIT, CREDIT, kept_receipts, kept_sky, receipt, save_manifest
 from sky_cache import BASE, fetch
 
 class SceneryUpgradeTests(unittest.TestCase):
@@ -23,5 +23,12 @@ class SceneryUpgradeTests(unittest.TestCase):
         kept=kept_receipts([wrong,dict(wrong),rescue,strip],replaced={'sources/scenery/other'})
         self.assertEqual(kept,[dict(wrong,file='sources/scenery/MAP_BG_d17p11a.bma'),rescue,strip])
         self.assertEqual(kept_receipts([rescue],replaced={rescue['file']}),[])
+    def test_the_manifest_is_compact_and_never_too_large_to_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'manifest.json'
+            save_manifest(path,dict(version=1,maps=[1,2]))
+            self.assertEqual(path.read_text(encoding='utf-8'),'{"version":1,"maps":[1,2]}\n')
+            with self.assertRaisesRegex(ValueError,'too large'): save_manifest(path,dict(files='x'*16_000_000))
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8')),dict(version=1,maps=[1,2]))
 
 if __name__=='__main__': unittest.main()

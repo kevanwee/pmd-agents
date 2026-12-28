@@ -197,7 +197,7 @@ In **Activity**, use the source picker to switch between Codex, Claude and termi
 | Turn finished | Wander, rest with idle poses, then sleep |
 | Stale, paused or unavailable observation | Stop and show uncertainty |
 
-A change of activity lets the current move finish; a request for your attention stops it at once. Without move data, Pokémon use their attack sheets with particles in the colours of their primary type. Attacks, effects and hit reactions are decorative; they do not count tool calls, measure progress or imply successful work.
+A change of activity lets the current move finish; a request for your attention stops it at once. Moves without a hit effect of their own show particles in the colour of the move’s type. Without move data, Pokémon use their attack sheets with particles in the colours of their primary type. Attacks, effects and hit reactions are decorative; they do not count tool calls, measure progress or imply successful work.
 
 Quiet and reduced-motion settings stop movement while keeping status visible. “Turn finished” does not mean the requested software is correct or the whole task is complete. A generic command exiting zero is not automatically a test pass.
 

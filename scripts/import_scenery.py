@@ -1,8 +1,7 @@
 """Refresh only scenery in an existing local pack, preserving Pokemon and preferences.
 
 All 57 Red Rescue Team Friend Areas are decoded from pinned pret/pmd-red data. The Explorers of Sky areas
-(pinned pret/pmd-sky data) also import when skytemple-files is installed (Python 3.10-3.13); otherwise a
-pack keeps the Sky areas it already has.
+(pinned pret/pmd-sky data) also import when skytemple-files is installed (Python 3.10-3.13).
 """
 import hashlib, json
 from pathlib import Path
@@ -13,6 +12,7 @@ from rescue_moves import export as export_moves
 ROOT=Path(__file__).resolve().parents[1]
 CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original game artwork, decoded from pinned pret/pmd-red map data. Local reference only.'
 SKY_CREDIT='Pokemon Mystery Dungeon: Explorers of Sky; original game artwork, decoded from pinned pret/pmd-sky map data. Local reference only.'
+MANIFEST_LIMIT=16_000_000
 KEYS=['BOUNTIFUL_SEA','TREASURE_SEA','SERENE_SEA','DEEP_SEA_FLOOR','DEEP_SEA_CURRENT','SEAFLOOR_CAVE','SHALLOW_BEACH','MT_DEEPGREEN','MT_CLEFT','MT_MOONVIEW','RAINBOW_PEAK',
       'WILD_PLAINS','BEAU_PLAINS','SKY_BLUE_PLAINS','SAFARI','SCORCHED_PLAINS','SACRED_FIELD','MIST_RISE_FOREST','FLYAWAY_FOREST','OVERGROWN_FOREST','ENERGETIC_FOREST',
       'MUSHROOM_FOREST','HEALING_FOREST','TRANSFORM_FOREST','SECRETIVE_FOREST','RUB_A_DUB_RIVER','TADPOLE_POND','TURTLESHELL_POND','MYSTIC_LAKE','WATERFALL_LAKE',
@@ -27,6 +27,11 @@ def key_of(area_id):
 def receipt(source):
     name=source.get('file') or source['url'].rsplit('/',1)[1]
     return dict(file='sources/scenery/'+name,source=source['url'],sha256=source['sha256'],distribution='local-reference-only',changes='Unmodified native map data')
+
+def save_manifest(path, manifest):
+    text=json.dumps(manifest,separators=(',',':'))+'\n'
+    if len(text.encode('utf-8'))>MANIFEST_LIMIT: raise ValueError('The manifest would be too large to load; the existing one is unchanged')
+    temp=path.with_suffix('.json.tmp');temp.write_text(text,encoding='utf-8',newline='\n');temp.replace(path)
 
 def kept_sky(manifest):
     return [m for m in manifest.get('maps',[]) if m['credit']==SKY_CREDIT]
@@ -80,5 +85,5 @@ if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser();parser.add_argument('--output',default=str(ROOT/'assets/local'));args=parser.parse_args();out=Path(args.output)
     path=out/'manifest.json';manifest=import_scenery(out,json.loads(path.read_text(encoding='utf-8')))
-    temp=path.with_suffix('.json.tmp');temp.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8');temp.replace(path)
+    save_manifest(path,manifest)
     print(f"Imported {len(manifest['maps'])} native Friend Areas and {len(list((out/'moves').glob('*.png')))} move effects; existing Pokemon preserved.")

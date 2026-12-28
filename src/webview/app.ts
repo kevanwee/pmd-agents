@@ -4,7 +4,7 @@ import {GuildStore,status,type Agent,type Event} from '../core';
 import {ActivityJournal,journalText,type JournalEntry} from '../journal';
 import {trainingAt} from '../training';
 import {nextMove,playMove,type EffectPlay,type Stance} from '../battle';
-import {restAction} from '../rest';
+import {ASLEEP_AFTER,restAction} from '../rest';
 import {movesFor,type Move,type MoveSet} from '../moves';
 import {Placement} from '../placement';
 import {Navigator,terrains,segment,canStand} from '../navigation';
@@ -53,13 +53,15 @@ const empty=app.querySelector<HTMLDivElement>('#empty')!;
 const imageCache=new Map<string,HTMLImageElement>();
 const failedImages=new Set<string>();
 interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
-const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;resting:number}>();
+const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number}>();
 const placement=new Placement();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let frame=0,last=0,drawCount=0;
 const send=(msg:unknown)=>host?.postMessage(msg);
-const img=(file:string)=>{
- if(!imageCache.has(file)){const el=new Image();el.onload=()=>{draw(0);};el.onerror=()=>{failedImages.add(file);render();};el.src=boot.assetBase+file;imageCache.set(file,el);}
+const REQUIRED_SHEETS=['Idle','Walk','Attack','Sleep'];
+const sheetOf=(sp:Species,action:string)=>img(sp.animations[action].file,REQUIRED_SHEETS.includes(action));
+const img=(file:string,required=true)=>{
+ if(!imageCache.has(file)){const el=new Image();el.onload=()=>{draw(0);};el.onerror=()=>{if(required){failedImages.add(file);render();}};el.src=boot.assetBase+file;imageCache.set(file,el);}
  const el=imageCache.get(file)!;return el.complete&&el.naturalWidth?el:undefined;
 };
 const button=(text:string,action:()=>void,className='')=>{const b=document.createElement('button');b.textContent=text;b.className=className;b.dataset.focusKey=className+':'+text;b.onclick=action;return b;};
@@ -83,7 +85,7 @@ function ensureActors(){
  for(const a of team){
   const n=placement.slots.get(a.id)!;
   const old=actors.get(a.id),p=terrain().stations[n%6];
-  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,resting:Math.max(0,Date.now()-a.lastSeen)});
+  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen)});
  }
 }
 function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus terminal':'Open '+label(a)+' panel';}
@@ -266,14 +268,15 @@ function currentPlay(actor:{turn:number;current?:CurrentMove},sp:Species,stance:
  const finished=(c:CurrentMove)=>c.elapsed>=playMove(sp,c.move,data,c.stance,c.elapsed).length;
  if(!actor.current||actor.current.species!==sp.id||finished(actor.current)){
   const move=nextMove(set,stance,actor.turn++);actor.current={species:sp.id,move,stance,elapsed:0};
-  for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(data.effects[id].file);
+  for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(data.effects[id].file,false);
+  for(const action of ['Charge',move.body])if(sp.animations[action])sheetOf(sp,action);
  }
  const {move,stance:started,elapsed}=actor.current;
  return {...playMove(sp,move,data,started,elapsed),move};
 }
 interface Attachment {head:Point;ground:Point}
 function drawEffect(play:EffectPlay,user:Attachment,target:Attachment,direction:number,arc:boolean){
- const effect=pack!.moves!.effects[play.id],sheet=img(effect.file);if(!sheet)return;
+ const effect=pack!.moves!.effects[play.id],sheet=img(effect.file,false);if(!sheet)return;
  const body=(on:Attachment)=>({x:(on.head.x+on.ground.x)/2,y:(on.head.y+on.ground.y)/2});
  const on=play.at==='target'?target:user,to=body(target),t=play.progress;
  const at=play.at==='flight'?{x:user.head.x+(to.x-user.head.x)*t,y:user.head.y+(to.y-user.head.y)*t-(arc?Math.sin(Math.PI*t)*16:0)}:effect.attach==='body'?body(on):on[effect.attach];
@@ -343,15 +346,17 @@ function draw(delta:number){
   const attacking=active&&motion.attacking;
   const walking=!still&&!attention&&actor.walking;
   const resting=a.activity==='idle'&&!attention&&!walking;
-  if(!resting)actor.resting=0;
-  const rest=resting?restAction(sp,actor.resting,actor.slot):undefined;
-  if(rest&&!still)actor.resting+=delta;
-  const action=attacking?motion.action:walking?'Walk':rest?.action??'Idle';
+  if(!resting)actor.restingSince=now;
+  const restingFor=now-actor.restingSince;
+  const rest=resting?restAction(sp,still&&restingFor<ASLEEP_AFTER?0:restingFor,actor.slot):undefined;
+  const wanted=attacking?motion.action:walking?'Walk':rest?.action??'Idle';
   if(active)actor.direction=2;
-  const anim=sp.animations[action],f=still?0:frameAt(anim,attacking?motion.cycle:rest?.elapsed??actor.elapsed),row=anim.rows===1?0:actor.direction;
-  const sheet=img(anim.file),target={x:home.x+29,y:home.y};
+  const ready=!!sheetOf(sp,wanted),action=ready?wanted:'Idle';
+  const anim=sp.animations[action],f=still?0:frameAt(anim,ready&&attacking?motion.cycle:ready&&rest?rest.elapsed:actor.elapsed),row=anim.rows===1?0:actor.direction;
+  const sheet=sheetOf(sp,action),target={x:home.x+29,y:home.y};
   const substitute=training?dummy(target,active&&motion.hit,active?motion.hit?motion.hurtTime:actor.elapsed:0):undefined;
-  trainingFrames.push({id:a.id,action,frame:f,hit:active&&motion.hit,projectile:active?motion.projectile:undefined,move:play?.move.name,effects:(play?.effects??[]).map(e=>e.at+':'+e.id)});
+  const particles=active&&motion.hit&&!play?.move.hit;
+  trainingFrames.push({id:a.id,action,frame:f,hit:active&&motion.hit,projectile:active?motion.projectile:undefined,move:play?.move.name,effects:[...(play?.effects??[]).map(e=>e.at+':'+e.id),...(play&&particles?['target:particles']:[])]});
   const x=Math.round(actor.p.x),y=Math.round(actor.p.y);
   if(a.id===selected){ctx.strokeStyle='#fff2a8';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y+1,12,4,0,0,Math.PI*2);ctx.stroke();}
   ctx.fillStyle='#17252355';ctx.beginPath();ctx.ellipse(x,y,7,2,0,0,Math.PI*2);ctx.fill();
@@ -360,10 +365,10 @@ function draw(delta:number){
    const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor,user={ground:{x,y},head:{x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]}};
    for(const effect of play.effects)drawEffect(effect,user,substitute,actor.direction,play.move.arc);
   }
-  if(!play&&active&&(motion.hit||motion.projectile!==undefined)){
-   const color=MOVE_COLORS[sp.element||'normal']||MOVE_COLORS.normal;
-   if(motion.projectile!==undefined){const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor;const from={x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]},t=motion.projectile;const px=Math.round(from.x+(target.x-from.x)*t),py=Math.round(from.y+(target.y-12-from.y)*t);ctx.fillStyle=color[0];ctx.fillRect(px-3,py-3,7,5);ctx.fillStyle=color[1];ctx.fillRect(px,py-2,3,3);}
-   if(motion.hit){const spread=5+Math.floor(motion.hurtTime/35);ctx.fillStyle=color[0];for(let n=0;n<6;n++){const angle=n*Math.PI/3;ctx.fillRect(Math.round(target.x+Math.cos(angle)*spread),Math.round(target.y-12+Math.sin(angle)*spread),2,3);}ctx.fillStyle=color[1];ctx.fillRect(target.x-2,target.y-14,4,4);}
+  if(particles||!play&&active&&motion.projectile!==undefined){
+   const color=MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal;
+   if(!play&&motion.projectile!==undefined){const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor;const from={x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]},t=motion.projectile;const px=Math.round(from.x+(target.x-from.x)*t),py=Math.round(from.y+(target.y-12-from.y)*t);ctx.fillStyle=color[0];ctx.fillRect(px-3,py-3,7,5);ctx.fillStyle=color[1];ctx.fillRect(px,py-2,3,3);}
+   if(particles){const spread=5+Math.floor(motion.hurtTime/35);ctx.fillStyle=color[0];for(let n=0;n<6;n++){const angle=n*Math.PI/3;ctx.fillRect(Math.round(target.x+Math.cos(angle)*spread),Math.round(target.y-12+Math.sin(angle)*spread),2,3);}ctx.fillStyle=color[1];ctx.fillRect(target.x-2,target.y-14,4,4);}
   }
   if(attention){
    ctx.fillStyle='#f7e8b6';ctx.fillRect(x-6,y-38,13,14);ctx.fillRect(x-2,y-24,4,3);
