@@ -184,11 +184,11 @@ const scenarios={
   await page.locator('.team-row').filter({hasText:'Squirtle'}).click();await until(page,()=>document.querySelector('canvas').dataset.following==='b');assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),'false');
   await page.locator('#auto').click();await until(page,()=>document.querySelector('canvas').dataset.following==='a',undefined,6000);assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),'true');await page.close();
  },
- async 'eight agents draw in under 4 ms'(){
+ async 'eight agents and three helpers draw in under 4 ms'(){
   const page=await open({width:460,height:440,presentation:'desktop'}),kinds=['working','editing','running','reading'];
-  await show(page,Array.from({length:8},(_,n)=>agent('m'+n,kinds[n%4])),floor('frostyforest',12,'large'));
-  await until(page,()=>window.seen.length>240);const {drawMs,members}=await data(page);assert.equal(members.length,8);
-  console.log('Eight agents: '+drawMs+' ms per frame');assert.ok(Number(drawMs)<4);await picture(page,'eight');await page.close();
+  await show(page,Array.from({length:8},(_,n)=>agent('m'+n,kinds[n%4],{tools:n%4?{}:n?{one:'delegating'}:{one:'delegating',two:'delegating'}})),floor('frostyforest',12,'large'));
+  await until(page,()=>window.seen.length>240);const {drawMs,members}=await data(page);assert.equal(members.length,11);
+  console.log('Eight agents and three helpers: '+drawMs+' ms per frame');assert.ok(Number(drawMs)<4);await picture(page,'eight');await page.close();
  },
  async 'the demo has its own expedition'(){
   const page=await open();await page.getByRole('button',{name:'Try demo'}).click();await until(page,()=>window.seen.at(-1)?.members.length===3);

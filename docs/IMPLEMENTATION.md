@@ -493,3 +493,36 @@ that a lock being deleted on Windows was reported as an error; writers now wait 
 
 Not in this stage: errors and traps, partners, to-dos, web search, failed and interrupted
 scenes, deeper floors. The label always says Floor 1.
+
+## The remaining scenes: stage 3 of 1.0.0 (28 December 2026)
+
+Every action in the [design](superpowers/specs/2026-12-28-living-dungeon-design.md) now has its
+scene: web searches, plans, errors, subagents, failed and interrupted turns, and deeper floors.
+The [plan](superpowers/plans/2026-12-28-stage-3-scenes.md) holds the decisions. Decided while
+planning and building:
+
+- No new hooks. Errors, plans and searches are read from the events and transcripts already
+  observed, so nobody has to install or trust anything again.
+- An action that is over before a scene could start still shows for 1.6 seconds.
+- Codex's `exec` tool counts as running a command. A script that only computes something looks
+  like a command too.
+- Once hooks have reported a subagent of an agent, that agent gets no stand-in partner. A
+  subagent ends just before its call closes, and it must never be shown twice. If hooks miss a
+  later one, it has no partner.
+- A partner hurries when it has a longer way to walk than its agent. For up to a second after
+  joining it can be four tiles away instead of three.
+- A deeper floor waits until somebody is at work, so the last action of a turn does not swap the
+  floor under agents walking out.
+- A new floor shows a black card with its name for 1.2 seconds instead of a walk to the stairs.
+
+Known limits: a background subagent whose call has returned is invisible without hooks; a
+subagent with a card disappears when it ends rather than walking out; agents that start at the
+same moment overlap briefly at the stairs.
+
+Average frame with eight agents and three partners at 460 × 440: 0.48 ms (limit 4 ms).
+
+Validated on 28 December 2026: `npm run check` (223 tests), the Python importer tests,
+`test:browser`, `test:training`, `test:widget`, `test:dungeon`, `test:native`, `test:extension`
+and `test:package` all exit 0. The packaged VSIX has 16 files and no artwork or game data. The
+pictures in `docs/screenshots` show simulated sessions. The owner's installed pack does not have
+the trap picture yet; without it, a Pokémon is hurt but no trap is drawn.

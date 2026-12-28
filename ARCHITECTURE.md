@@ -54,7 +54,7 @@ flowchart LR
 | `autoconnect.ts` | Workspace-scoped automatic attachment with a lease, paused when guild windows overlap |
 | `journal.ts` | A bounded activity journal of tool and status lines, with no raw chat text |
 | `favorites.ts` | Spawning: an agent keeps its Pokémon for good; a new one gets the first favorite no known agent has, then a random unused species; forms of one species count as the same Pokémon; favorites come from the `pmdAgents.favorites` setting |
-| `expedition.ts` | One expedition per window: dungeon, floor, seed and size. It starts with the first working agent and ends 20 seconds after the last one goes idle, so a quick follow-up prompt meets the team on its way out |
+| `expedition.ts` | One expedition per window: dungeon, floor, seed and size. It starts with the first working agent, goes a floor deeper after every 30 finished actions, changes dungeon after five floors, and ends 20 seconds after the last one goes idle, so a quick follow-up prompt meets the team on its way out |
 | `storage.ts` | Atomic writes and file locks for state shared between windows |
 | `desktop.ts`, `native/PmdWidget.cs` | The Windows desktop companion window |
 
@@ -75,7 +75,7 @@ candidate until you attach it. Directory equality is never treated as proof of w
 | `cards.ts` | The second screen: one card per agent, updated in place |
 | `floor.ts` | A floor from a seed and size: rooms, corridors, pools, battle sites, the game's tile masks and shortest routes |
 | `dungeons.ts` | Validates dungeon data and decides which Pokémon cross water, lava and sky |
-| `crew.ts` | What each agent in the dungeon does: explore, scout, battle, wait and return. No drawing code |
+| `crew.ts` | What each agent in the dungeon does: explore, scout, battle, search far away, plan, step on a trap, wait, and return by the stairs, by fainting or by warping. Also the partners that follow an agent. No drawing code |
 | `camera.ts` | Who the camera follows, where it looks and who is off screen |
 | `navigation.ts` | Floor zones, an 8 px navigation grid with checked edges, routes and six reachable work stations per map. Terrain is built on first use |
 | `placement.ts` | Stable roster order and arrivals |
@@ -120,7 +120,7 @@ flowchart LR
   effects, moves, learnsets and type lists. The host validates it when it loads the pack. A damaged
   file turns moves off, is reported under Connections and leaves the rest of the guild working.
 - **Dungeons** are decoded from pret/pmd-red into ten tileset sheets and `dungeons/dungeons.json`,
-  which holds tile lookups, movement types and spawn lists. `import-wild.ts` adds the wild Pokémon
+  which holds tile lookups, movement types and spawn lists, plus the stairs and the trap. `import-wild.ts` adds the wild Pokémon
   to the manifest's `wild` list, apart from the roster. Damaged data turns dungeons off and is
   reported under Connections. Which dungeons are included is set in `assets/dungeons.json`.
 - **The living Pokédex** (storage system) reads SpriteCollab's tracker, PokeAPI fronts and types,

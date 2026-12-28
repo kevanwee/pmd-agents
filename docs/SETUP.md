@@ -47,7 +47,7 @@ npm run import:wild -- --output "C:/path/to/your/pack"
 ```
 
 The first adds battle and idle animations to every Pokémon in the pack. The
-second refreshes the maps and adds move effects and ten dungeons. The third adds
+second refreshes the maps and adds move effects and ten dungeons with their stairs and trap. The third adds
 the 40 wild Pokémon that live in them; without it, agents battle Substitute in
 the dungeon. All three preserve the roster and session assignments. A failed download leaves completed Pokémon usable; run the
 command again to continue. A battle or idle sheet that is unusable at the source is
