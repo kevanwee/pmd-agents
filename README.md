@@ -282,6 +282,7 @@ See the [0.4.3 code review](docs/REVIEW-2026-10-10.md) for findings and remainin
 - [ ] Durable exact-window manual attachment restoration and process reconciliation
 - [x] Native moves with the game's effects, chosen from each Pokémon's learnset, and idle poses
 - [ ] A dungeon that busy teammates explore, with a roster strip and a camera that follows the action ([design](docs/superpowers/specs/2026-12-28-living-dungeon-design.md))
+- [ ] Optional sound effects from the game, off by default
 
 The [full plan](docs/PLAN.md) separates delivered work from future proposals. [Research](docs/RESEARCH.md) records the predecessor review and archive receipt.
 

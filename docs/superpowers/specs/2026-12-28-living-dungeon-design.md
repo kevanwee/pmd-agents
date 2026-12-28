@@ -21,7 +21,7 @@ Success looks like this: with several agents running, a glance tells you who is 
 ## Non-goals
 
 - No playable game: no levels, health, items, score or dungeon editor.
-- No sound.
+- No sound in the three stages below. The owner has since made it the next goal; see "Next goal: sound effects".
 - No new agent providers.
 - No change to how sessions are discovered or attached, or to which Pokémon an agent keeps.
 
@@ -200,6 +200,17 @@ Each stage is merged to `main` when it passes, and 1.0.0 is released after the t
 1. **Moves and animations.** Importers, real move effects and learnsets, shown in the existing base scenes.
 2. **Dungeon, terrain and second screen.** Floors, routes, base-to-dungeon travel, wild Pokémon, camera and cards.
 3. **The remaining scenes.** Errors, partners, to-dos, web search, failed and interrupted turns, going deeper.
+
+### Next goal: sound effects
+
+Requested by the owner on 28 December 2026, to start once the work above is running well: sound effects like those in the PMD games. It needs its own design and approval.
+
+Known so far, from the pinned pret/pmd-red revision:
+
+- `sound/` holds the game's songs and effects as sequences with their samples. They would have to be rendered to audio files by the importer.
+- The move table gives 105 of 430 moves a sound of their own, from 8 distinct sounds. Where the other moves get theirs still has to be traced.
+
+Already settled: sound starts off (`docs/PLAN.md`), and game audio stays in the local pack with a receipt, like the artwork.
 
 ## How it will be checked
 
