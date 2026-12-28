@@ -64,6 +64,10 @@ export async function run(){
    assert.deepEqual(Object.keys(view.expedition).sort(),['dungeon','floor','seed','size'],'A working agent starts an expedition');
    assert.deepEqual(api.view().expedition,view.expedition,'Every view gets the same floor');
    for(const secret of secrets)assert.ok(!sent.includes(secret),secret+' reached a view');
+   const finished=()=>api.view().agents.find((a:any)=>a.id===claude.id).finished,before=finished(),finishedDeadline=Date.now()+5000;
+   await appendFile(claudeFile,line('user',[{type:'tool_result',tool_use_id:'private-tool',content:'done'}]));
+   while(finished()===before&&Date.now()<finishedDeadline)await new Promise(r=>setTimeout(r,100));
+   assert.equal(finished(),before+1,'A finished tool takes the team closer to the next floor');
   }
   await appendFile(claudeFile,JSON.stringify({type:'assistant',sessionId:'automatic-claude-session',cwd,version:'2.1.358',timestamp:new Date().toISOString(),message:{content:[{type:'text',text:'Synthetic fixture complete'}],stop_reason:'end_turn'}})+'\n');
   const claudeDeadline=Date.now()+5000;

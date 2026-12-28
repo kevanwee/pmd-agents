@@ -90,11 +90,11 @@ const shown=()=>{const linked=new Set(demo?[]:Object.entries(links).filter(([id]
 const still=()=>quiet||reduced.matches;
 interface Delve {key:string;dungeon:Dungeon;state:ExpeditionState;floor:Floor;crew:Crew;time:number;painted?:Painted;sheet?:HTMLImageElement}
 interface Leaver {species:Species;p:Point;direction:number;left:number}
-const LEAVE_TIME=400,WAKE_TIME=1500,HURT_SPARKS=300,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
+const LEAVE_TIME=400,WAKE_TIME=1500,HURT_SPARKS=300,TITLE_TIME=900,TITLE_FADE=300,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
 const director=new Director();
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
 const seen=new Map<string,Seen>();
-let insiders=new Set<string>();
+let insiders=new Set<string>(),titleLeft=0;
 let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=new Map<string,Leaver>(),markers:Marker[]=[],drawTimes:number[]=[];
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
@@ -111,6 +111,7 @@ function explore(){
  const state=demo?demoExpedition.update(shown().map(a=>({...a,helpers:helpersOf(a,agents)})),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
  const entering=!!state&&!!dungeon&&delve?.key!==key,settled=firstDisplay||!!delve?.crew.members.size;
  if(entering){
+  if(delve&&place==='dungeon'&&!still())titleLeft=TITLE_TIME+TITLE_FADE;
   const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
   for(const sp of wild)for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);
   delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild,seen),time:0};camera=undefined;
@@ -139,9 +140,10 @@ function showCards(){
  if(root.hidden)return;
  renderCards(root,[...team].sort((a,b)=>rank(a)-rank(b)).map(a=>{const sp=species(a);return {id:a.id,name:sp?.name??label(a),client:label(a),portrait:sp&&boot.assetBase+sp.portrait,status:cardStatus(a),place:delve?.crew.members.has(a.id)?'dungeon' as const:'base' as const,mark:mark(a),followed:a.id===following};}),!director.picked,{pick:visit,auto:chooseForMe});
 }
+const floorName=({dungeon,state}:Delve)=>dungeon.name+' · Floor '+state.floor;
 function showPlace(){
  showCards();
- const inside=place==='dungeon'&&delve,name=inside?inside.dungeon.name+' · Floor '+inside.state.floor:scene()?.name||'Exploration guild';
+ const inside=place==='dungeon'&&delve,name=inside?floorName(inside):scene()?.name||'Exploration guild';
  app.querySelector('.scene-heading h2')!.textContent=name;
  app.querySelector('.scene-heading .eyebrow')!.textContent=inside?'DUNGEON':'FRIEND AREA 01';
  const tag=app.querySelector<HTMLDivElement>('#place')!;tag.textContent=name;tag.hidden=!compact||!inside;
@@ -437,6 +439,12 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
  canvas.dataset.markers=JSON.stringify(markers.map(marker=>({...marker,needsYou:agents.find(a=>a.id===marker.id)!.attention!=='none'})));
  canvas.dataset.training='[]';canvas.dataset.actors=String(team.length);
 }
+function drawTitle(w:number,h:number,dpr:number){
+ const {dungeon,state}=delve!;
+ ctx.globalAlpha=Math.min(1,titleLeft/TITLE_FADE);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+ ctx.fillStyle='#f7e8b6';ctx.textAlign='center';ctx.font=22*dpr+'px Pixelify,monospace';ctx.fillText(dungeon.name,w/2,h/2-6*dpr,w*.9);
+ ctx.font=16*dpr+'px Pixelify,monospace';ctx.fillText('Floor '+state.floor,w/2,h/2+20*dpr,w*.9);ctx.globalAlpha=1;
+}
 function draw(delta:number){
  const started=performance.now();
  const inside=delve?.crew.members.size;
@@ -457,7 +465,9 @@ function paint(delta:number){
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#132022';ctx.fillRect(0,0,w,h);
  if(!pack)return;
  for(const [id,leaver] of leavers){leaver.left-=delta;if(leaver.left<=0||still())leavers.delete(id);}
- if(place==='dungeon'){drawDungeon(delta,w,h,dpr);canvas.dataset.drawCount=String(drawCount);return;}
+ titleLeft=still()?0:Math.max(0,titleLeft-delta);
+ const titled=place==='dungeon'&&titleLeft>0;canvas.dataset.title=titled?floorName(delve!):'';
+ if(place==='dungeon'){drawDungeon(delta,w,h,dpr);if(titled)drawTitle(w,h,dpr);canvas.dataset.drawCount=String(drawCount);return;}
  canvas.dataset.dungeon='[]';canvas.dataset.markers='[]';markers=[];
  const map=scene()!,bg=img(map.file);
  const scale=Math.min(w/map.width,h/map.height)*zoom;
