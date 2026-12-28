@@ -215,27 +215,38 @@ const scenarios={
   console.log('Eight agents and three helpers: '+drawMs+' ms per frame');assert.ok(Number(drawMs)<4);await picture(page,'eight');await page.close();
  },
  async 'music follows the place and stops for Quiet or another view'(){
-  const page=await open({prepare:listen}),woods=floor('tinywoods',5),sound={music:true,effects:false,volume:50,speaking:'full'};
+  const page=await open({prepare:listen}),woods=floor('tinywoods',5),sound={music:true,effects:false,musicVolume:50,effectsVolume:50,speaking:'full'};
   await show(page,[agent('a','idle')],undefined,{...mons,sound:{...sound,music:false}});await page.waitForTimeout(200);assert.equal(await asked(page),0,'silent by default');
-  await page.locator('#sound').click();await page.getByLabel('Music').check();
-  assert.deepEqual(await page.evaluate(()=>window.sent.filter(m=>m.type==='sound').at(-1)),{type:'sound',music:true,effects:false,volume:50});
+  await page.locator('#sound').click();await page.getByLabel('Music',{exact:true}).check();
+  assert.deepEqual(await page.evaluate(()=>window.sent.filter(m=>m.type==='sound').at(-1)),{type:'sound',music:true,effects:false,musicVolume:50,effectsVolume:50});
   await deliver(page);await audible(page);await songIs(page,sounds.places.forest??sounds.base);await picture(page,'sound');
   await show(page,[agent('a','working')],woods,{...mons,sound});await songIs(page,sounds.dungeons.tinywoods);await audible(page);
   await show(page,[agent('a','working')],woods,{...mons,sound,quiet:true});await silent(page);assert.match(await page.locator('#sound-state').innerText(),/Quiet/);
   await show(page,[agent('a','working')],woods,{...mons,sound});await audible(page);
   await show(page,[agent('a','working')],woods,{...mons,sound:{...sound,speaking:'desktop'}});await silent(page);assert.match(await page.locator('#sound-state').innerText(),/desktop widget/);
-  await show(page,[agent('a','working')],woods,{...mons,sound:{...sound,volume:0}});await silent(page);
+  await show(page,[agent('a','working')],woods,{...mons,sound:{...sound,musicVolume:0}});await silent(page);
   await show(page,[agent('a','working')],woods,{...mons,sound:{...sound,music:false}});await silent(page);assert.equal(await asked(page),1,'asked once');await page.close();
  },
  async 'moves are heard and so is an agent that starts to need you'(){
-  const page=await open({prepare:listen}),woods=floor('tinywoods',5),sound={music:false,effects:true,volume:100,speaking:'full'};
+  const page=await open({prepare:listen}),woods=floor('tinywoods',5),sound={music:false,effects:true,musicVolume:50,effectsVolume:100,speaking:'full'};
   await page.locator('#quiet').click();await page.locator('#quiet').click();
   await show(page,[agent('a','idle',{attention:'input'})],undefined,{...mons,sound});await deliver(page);await silent(page);
   await show(page,[agent('a','idle')],undefined,{...mons,sound});await show(page,[agent('a','idle',{attention:'approval'})],undefined,{...mons,sound});await audible(page);await silent(page);
   await show(page,[agent('a','editing')],woods,{...mons,sound});await until(page,()=>document.querySelector('canvas').dataset.place==='dungeon'&&window.seen.at(-1).members.some(m=>m.move));await audible(page);await page.close();
  },
+ async 'music and sound effects each have a volume'(){
+  const page=await open({prepare:listen}),sound={music:true,effects:true,musicVolume:0,effectsVolume:100,speaking:'full'},calm=[agent('a','idle')],calling=[agent('a','idle',{attention:'approval'})];
+  await page.locator('#sound').click();await show(page,calm,undefined,{...mons,sound});await deliver(page);await songIs(page,sounds.places.forest??sounds.base);await silent(page);
+  await show(page,calling,undefined,{...mons,sound});await audible(page);await silent(page);
+  await show(page,calm,undefined,{...mons,sound:{...sound,effectsVolume:0}});await show(page,calling,undefined,{...mons,sound:{...sound,effectsVolume:0}});await page.waitForTimeout(300);await silent(page);
+  await page.getByLabel('Music volume').fill('80');await audible(page);
+  assert.deepEqual(await page.evaluate(()=>window.sent.filter(m=>m.type==='sound').at(-1)),{type:'sound',music:true,effects:true,musicVolume:80,effectsVolume:0});
+  await page.getByLabel('Sound effects volume').fill('30');
+  assert.deepEqual(await page.evaluate(()=>window.sent.filter(m=>m.type==='sound').at(-1)),{type:'sound',music:true,effects:true,musicVolume:80,effectsVolume:30});
+  await page.close();
+ },
  async 'the widget says why it is silent'(){
-  const page=await open({width:270,height:440,presentation:'widget',prepare:listen}),sound={music:true,effects:true,volume:50,speaking:'widget'};
+  const page=await open({width:270,height:440,presentation:'widget',prepare:listen}),sound={music:true,effects:true,musicVolume:50,effectsVolume:50,speaking:'widget'};
   await show(page,[agent('a','idle')],undefined,{...mons,sound});await deliver(page,{error:'This asset pack has no sound.'});
   await page.locator('#widget-sound').click();assert.match(await page.locator('#sound-state').innerText(),/no sound/);await picture(page,'sound-widget');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

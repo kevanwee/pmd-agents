@@ -39,7 +39,7 @@ Battles are decoration. Winning one never means that the code works, and "Turn f
 - Pick any drawn Pokémon or form from the storage system, and list favorites for new agents to spawn as.
 - Explore ten dungeons with more than 800 wild Pokémon. Swimmers cross water, Fire types cross lava, and the rest walk around.
 - Rest in any of 57 Friend Areas from Red Rescue Team.
-- Turn on **Sound** for the game's own music and effects. They start switched off.
+- Turn on **Sound** for the game's own music and effects. Each has its own volume. They start switched off.
 
 ![The storage system open on Box 1, with Charmander's forms listed](docs/screenshots/storage.png)
 

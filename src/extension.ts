@@ -43,7 +43,7 @@ export async function activate(context:vscode.ExtensionContext) {
  const post=(message:unknown)=>{for(const webview of views.keys())void webview.postMessage(message);desktop?.send({type:'message',message});};
  let desktopShown=false;
  const speaker=new Speaker(join(context.globalStorageUri.fsPath,'speaker'),randomUUID());
- const soundSettings=()=>{const c=vscode.workspace.getConfiguration('pmdAgents');return {music:c.get<boolean>('music',false),effects:c.get<boolean>('soundEffects',false),volume:c.get<number>('volume',50),speaking:speaker.mine?speakingView({full:!!panel?.visible&&!ownerMinimized,desktop:!!desktop&&desktopShown,widget:!!widget?.visible&&!ownerMinimized}):undefined};};
+ const soundSettings=()=>{const c=vscode.workspace.getConfiguration('pmdAgents');return {music:c.get<boolean>('music',false),effects:c.get<boolean>('soundEffects',false),musicVolume:c.get<number>('musicVolume',50),effectsVolume:c.get<number>('soundEffectsVolume',50),speaking:speaker.mine?speakingView({full:!!panel?.visible&&!ownerMinimized,desktop:!!desktop&&desktopShown,widget:!!widget?.visible&&!ownerMinimized}):undefined};};
  const visibility=()=>{for(const [webview,isVisible] of views)void webview.postMessage({type:'visibility',visible:isVisible()&&!ownerMinimized});};
  const marker='PMD Agents widget '+randomUUID();
  const indicator=vscode.window.createStatusBarItem('pmdAgents.widget',vscode.StatusBarAlignment.Left,0);
@@ -97,11 +97,12 @@ export async function activate(context:vscode.ExtensionContext) {
    return {type:'sounds',data};
   }catch(error){return {type:'sounds',error:(error as NodeJS.ErrnoException).code==='ENOENT'?'This asset pack has no sound. Run npm run import:sound, then reload the window.':'The sound data could not be read: '+(error as Error).message};}
  };
- const setSound=async({music,effects,volume}:{music?:unknown;effects?:unknown;volume?:unknown})=>{
+ const setSound=async({music,effects,musicVolume,effectsVolume}:{music?:unknown;effects?:unknown;musicVolume?:unknown;effectsVolume?:unknown})=>{
   const settings=vscode.workspace.getConfiguration('pmdAgents'),current=soundSettings();
   if(typeof music==='boolean'&&music!==current.music)await settings.update('music',music,vscode.ConfigurationTarget.Global);
   if(typeof effects==='boolean'&&effects!==current.effects)await settings.update('soundEffects',effects,vscode.ConfigurationTarget.Global);
-  if(Number.isInteger(volume)&&(volume as number)>=0&&(volume as number)<=100&&volume!==current.volume)await settings.update('volume',volume,vscode.ConfigurationTarget.Global);
+  for(const [name,volume,now] of [['musicVolume',musicVolume,current.musicVolume],['soundEffectsVolume',effectsVolume,current.effectsVolume]] as const)
+   if(Number.isInteger(volume)&&(volume as number)>=0&&(volume as number)<=100&&volume!==now)await settings.update(name,volume,vscode.ConfigurationTarget.Global);
  };
  const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),expedition:explore(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:context.workspaceState.get<string>('scene','forest'),quiet:context.workspaceState.get<boolean>('quiet',false),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
  const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());},80);};
@@ -341,7 +342,7 @@ export async function activate(context:vscode.ExtensionContext) {
   if(!state.focused)await delay(CLAIM_TIME);
   await (state.focused?speaker.claim():speaker.refresh());publish();
  }),
- vscode.workspace.onDidChangeConfiguration(event=>{if(['music','soundEffects','volume'].some(name=>event.affectsConfiguration('pmdAgents.'+name)))publish();}),
+ vscode.workspace.onDidChangeConfiguration(event=>{if(['music','soundEffects','musicVolume','soundEffectsVolume'].some(name=>event.affectsConfiguration('pmdAgents.'+name)))publish();}),
  vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('pmdAgents.desktopWidgetWidth')||event.affectsConfiguration('pmdAgents.desktopWidgetHeight')){desktop?.send({type:'size',...widgetSize()});return;}if(event.affectsConfiguration('pmdAgents.desktopWidget')){if(vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))startDesktop();else{desktop?.dispose();desktop=undefined;ownerMinimized=false;visibility();}}}),
  {dispose(){disposed=true;desktop?.dispose();for(const handler of handlers.values())handler.dispose();handlers.clear();views.clear();}}
  );
