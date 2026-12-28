@@ -340,3 +340,37 @@ Validation: browser checks for the tile title, form editor and click-outside;
 a real-Pokédex rendering of 35 favorites measured no grid overflow and a single
 30px icon height; drag from #3 to #1 sent the reordered list to the host.
 
+## Auto-attach recovery and unique spawns (28 December 2026)
+
+Automatic attachment had stopped in every window on the owner's machine. Two
+independent causes were reproduced from its real state:
+
+- A crash on 9 December left one zero-filled file in `instances/workspaces`.
+  `WorkspaceLease` treats an unreadable lease as a possible live window and pauses
+  all automatic membership, but it never let that lease expire. Hook events reached
+  the receiver and were then left unattached. An unreadable lease now expires by
+  file modification time after the same 30 seconds as a readable one. A live
+  window rewrites its lease every four seconds, so a fresh unreadable lease still
+  pauses attachment.
+- The transcript reader accepted only listed patch versions, so each client update
+  stopped discovery. It now accepts Claude 2.1.x from 2.1.77 and Codex 0.x from
+  0.153. Other major versions, and Claude minor versions, stay unsupported. A
+  structural survey of local logs (no contents printed) covered 20 Claude versions
+  from 2.1.77 to 2.1.358, and Codex 0.153.4, 0.169.0-alpha.11.1 and
+  0.180.0-alpha.5.1. The record fields the decoders use were the same throughout.
+  The trade-off is that a format change within these lines would show missing
+  activity instead of an unsupported message.
+
+Two teammates could also share a Pokémon: a shiny or Mega form counted as a
+different one, and a saved choice was restored even when a current teammate had
+taken it. Uniqueness is now by species. Teammates already present and choices the
+user made keep their Pokémon; arrivals that clash get another one. Duplicates
+chosen before this version are not recorded as deliberate, so they are separated
+once.
+
+Validation: regression tests for each cause; a live native Claude 2.1.358 chat was
+discovered and attached by the watcher against the real log directory and a copy
+of the damaged lease directory; the VS Code integration test starts with a
+zero-filled day-old lease. The local-pack provenance test fails on the development
+checkout, before and after this change, because 71 ignored scenery source files are
+missing there.

@@ -70,7 +70,7 @@ calls. Agent providers retain their own privacy terms and usage costs.
 | Empty scene | Choose a complete pack; check `pmdAgents.assetPath` and the reported asset error |
 | No agent appears | Open the chat's project folder; inspect Connections and Activity; check observer settings and overlapping windows |
 | Wrong chat expected | Workspace auto mode does not prove exact-window identity; use explicit attachments and exclusions |
-| Claude status missing | Upgrade PMD for supported formats (2.1.77, 2.1.289, 2.1.292, 2.1.295, 2.1.296). Live CLI turns pass; native chat UI coverage remains incomplete |
+| Claude status missing | Upgrade PMD. Claude Code 2.1.77 and later 2.1.x releases are read; another major or minor version is reported as unsupported until its format is checked |
 | Attach button still shown | Read the reason on the card. Automatic connection retries after an overlap or registry problem clears. Deliberately removed sessions stay excluded until attached again |
 | Desktop widget absent | Check local Windows x64, WebView2 Runtime and `pmdAgents.desktopWidget`; keep the status bar visible for initial owner binding; try Show Desktop Widget |
 | Widget disappeared after minimizing it | Restore it from its tray menu, or restore and minimize its owning VS Code window |

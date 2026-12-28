@@ -75,8 +75,13 @@ test('Claude transcript preserves parallel tools and only ends on a turn boundar
 test('discovery is workspace scoped and version gated',()=>{
  assert.ok(metadata('codex',{type:'session_meta',payload:{id:'x',cwd:meta.cwd,cli_version:meta.version}}));
  assert.equal(metadata('codex',{type:'session_meta',payload:{id:'x',cwd:meta.cwd,cli_version:'9.0'}}),undefined);
- assert.equal(metadata('claude',{sessionId:'x',cwd:meta.cwd,version:'2.1.999'}),undefined);
- for(const version of ['2.1.77','2.1.295','2.1.296']){
+ for(const cli_version of ['0.153.4','0.169.0-alpha.11.1','0.180.0-alpha.5.1'])
+  assert.equal(metadata('codex',{type:'session_meta',payload:{id:'x',cwd:meta.cwd,cli_version}})?.version,cli_version);
+ for(const cli_version of ['0.152.0','1.0.0'])
+  assert.equal(metadata('codex',{type:'session_meta',payload:{id:'x',cwd:meta.cwd,cli_version}}),undefined);
+ for(const version of ['2.1.76','2.2.0','3.1.358'])
+  assert.equal(metadata('claude',{sessionId:'x',cwd:meta.cwd,version}),undefined);
+ for(const version of ['2.1.77','2.1.296','2.1.358','2.1.999']){
   assert.equal(metadata('claude',{sessionId:'x',cwd:meta.cwd,version,entrypoint:'claude-vscode'})?.version,version);
   assert.equal(metadata('claude',{sessionId:'x',cwd:meta.cwd,version,isSidechain:true}),undefined);
  }

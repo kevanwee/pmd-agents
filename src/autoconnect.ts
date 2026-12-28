@@ -1,11 +1,19 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdir,readdir,readFile,writeFile,rename,unlink} from 'node:fs/promises';
+import {mkdir,readdir,readFile,stat,writeFile,rename,unlink} from 'node:fs/promises';
 import {resolve,dirname,join} from 'node:path';
 import {realpathSync} from 'node:fs';
 function canonical(path:string){let p=resolve(path);try{p=realpathSync.native(p);}catch{}return process.platform==='win32'?p.toLowerCase():p;}
 export function workspaceKey(path:string){return createHash('sha256').update(canonical(path)).digest('hex');}
 function scope(path:string){const parents:string[]=[];for(let p=canonical(path);;p=dirname(p)){parents.push(workspaceKey(p));if(dirname(p)===p)break;}return {key:parents[0],parents};}
 interface Lease {id:string;pid:number;at:number;scopes:ReturnType<typeof scope>[]}
+const LEASE_LIFETIME_MS=30000;
+const expired=(renewedAt:number)=>Date.now()-renewedAt>LEASE_LIFETIME_MS;
+function parseLease(text:string):Lease|undefined{
+ if(text.length>65536)return;
+ let p:Lease;try{p=JSON.parse(text);}catch{return;}
+ if(!p||!Number.isFinite(p.at)||!Number.isInteger(p.pid)||!Array.isArray(p.scopes)||!p.scopes.every(s=>typeof s.key==='string'&&Array.isArray(s.parents)&&s.parents.every(k=>typeof k==='string')))return;
+ return p;
+}
 /** Workspace auto mode is a disclosed scope, not proof of a native chat's window.
  * Overlapping guild windows suspend automatic membership until disambiguated.
  */
@@ -30,11 +38,11 @@ export class WorkspaceLease {
     const names=(await readdir(this.directory)).filter(n=>/^[a-f0-9-]+\.json$/.test(n));if(names.length>256)return;
     const peers:Lease[]=[];
     for(const name of names){
-     let text:string;try{text=await readFile(join(this.directory,name),'utf8');}catch{continue;}
-     if(text.length>65536)return;
-     let p:Lease;try{p=JSON.parse(text);}catch{return;}
-     if(!p||!Number.isFinite(p.at)||!Number.isInteger(p.pid)||!Array.isArray(p.scopes)||!p.scopes.every(s=>typeof s.key==='string'&&Array.isArray(s.parents)&&s.parents.every(k=>typeof k==='string')))return;
-     if(p.id===this.id||Date.now()-p.at>30000)continue;
+     const file=join(this.directory,name);
+     let text:string,renewedAt:number;try{text=await readFile(file,'utf8');renewedAt=(await stat(file)).mtimeMs;}catch{continue;}
+     const p=parseLease(text);
+     if(!p){if(expired(renewedAt))continue;return;}
+     if(p.id===this.id||expired(p.at))continue;
      try{process.kill(p.pid,0);}catch(e){if((e as NodeJS.ErrnoException).code==='ESRCH')continue;}
      peers.push(p);
     }
