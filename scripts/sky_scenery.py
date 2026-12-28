@@ -7,23 +7,12 @@ Writes <id>.png (first frame), an animated strip of only the pixels that change,
 pinned source URLs and hashes, in the same layer format as rescue_scenery.py. Artwork remains owned by its
 original rights holders; no ROM is used.
 """
-import copy, hashlib, json, sys, urllib.request
+import copy, json, sys
 from pathlib import Path
 from PIL import Image, ImageChops
 from skytemple_files.common.types.file_types import FileType
 from skytemple_files.graphics.bg_list_dat.handler import BgListDatHandler
-
-REV = 'fc85040831b248ecb690a71898010fe837091613'
-BASE = f'https://raw.githubusercontent.com/pret/pmd-sky/{REV}/files/'
-CACHE = Path(__file__).resolve().parents[1] / 'artifacts/sky-sources'
-
-def fetch(rel, cache=None):
-    path = Path(cache or CACHE) / rel.replace('/', '_')
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(urllib.request.urlopen(BASE + rel, timeout=60).read())
-    raw = path.read_bytes()
-    return raw, dict(url=BASE + rel, sha256=hashlib.sha256(raw).hexdigest())
+from sky_cache import REV, fetch
 
 def export(map_name, area, out, cache=None):
     out = Path(out); out.mkdir(parents=True, exist_ok=True); sources = []

@@ -4,7 +4,7 @@ import {readFile,mkdtemp,rm,writeFile,mkdir,cp} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
-import {importSpecies,writeImport,ensurePortraits,artistsOf,cachedFetch} from '../src/importer';
+import {importSpecies,writeImport,ensurePortraits,artistsOf,cachedFetch,OPTIONAL_ANIMATIONS} from '../src/importer';
 import {validateSpecies,loadPack} from '../src/assets';
 import {portraitFile} from '../src/dex';
 const hasPack=existsSync('assets/local/manifest.json');
@@ -19,6 +19,11 @@ function localFetch(species:string){
   return new Uint8Array(await readFile(path));
  };
 }
+test('every animation that moves, rest and scenes need is requested once',()=>{
+ for(const name of ['Shoot','Strike','Swing','Double','Hop','Charge','Rotate','Hurt','Sit','Eat','LookUp','Nod','Faint','Trip'])assert.ok(OPTIONAL_ANIMATIONS.includes(name),name);
+ assert.equal(new Set(OPTIONAL_ANIMATIONS).size,OPTIONAL_ANIMATIONS.length);
+ for(const required of ['Idle','Walk','Attack','Sleep'])assert.ok(!OPTIONAL_ANIMATIONS.includes(required),required);
+});
 test('an in-memory import reproduces the Python importer\'s metadata for Eevee',{skip:!hasPack},async()=>{
  const names=await readFile('assets/local/sources/spritebot_credits.txt','utf8');
  const result=await importSpecies({id:'eevee-check',name:'Eevee',dex:133,path:'0133',label:'Normal',element:'normal'},localFetch('eevee'),names);
@@ -33,6 +38,15 @@ test('an in-memory import reproduces the Python importer\'s metadata for Eevee',
  assert.ok(result.files.every(f=>f.source.startsWith('https://raw.githubusercontent.com/PMDCollab/SpriteCollab/47e5b9920bc5b2b491c53b18076300dc6813f103/')&&/^[0-9a-f]{64}$/.test(f.sha256)));
  assert.ok(Object.keys(result.written).includes('dex/eevee-check/Idle.png')&&Object.keys(result.written).includes('sources/sprite/0133/Idle-Shadow.png'));
  assert.rejects(importSpecies({id:'Bad Id',name:'x',dex:1,path:'0001',label:''},localFetch('eevee'),names),/Invalid import request/);
+});
+test('an unusable optional sheet is skipped and named, while a failed download still stops the import',{skip:!hasPack},async()=>{
+ const names=await readFile('assets/local/sources/spritebot_credits.txt','utf8'),local=localFetch('eevee');
+ const request={id:'eevee-check',name:'Eevee',dex:133,path:'0133',label:'Normal'};
+ const swapped=(sheet:string)=>async(rel:string)=>local(rel.endsWith('/'+sheet+'-Shadow.png')?rel.replace(sheet+'-Shadow','Idle-Offsets'):rel);
+ const result=await importSpecies(request,swapped('Charge'),names);
+ assert.ok(result.skipped.includes('Charge'));assert.equal(result.species.animations.Charge,undefined);assert.ok(result.species.animations.Shoot);
+ await assert.rejects(importSpecies(request,swapped('Walk'),names),/geometry|anchor/,'a required sheet must be valid');
+ await assert.rejects(importSpecies(request,async rel=>{if(rel.endsWith('Charge-Shadow.png'))throw Error('offline');return local(rel);},names),/offline/);
 });
 test('writing an import validates it, appends receipts and keeps the manifest loadable',{skip:!hasPack},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'pmd-pack-'));

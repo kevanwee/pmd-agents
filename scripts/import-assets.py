@@ -34,8 +34,22 @@ def artists(credits):
         match=next((ln for ln in names.splitlines() if ident in ln), ident)
         result.append(match.split('\t')[0])
     return list(dict.fromkeys(result))
+def sheet_anchors(image, shadow, offsets, w, h, frames):
+    if image.size!=shadow.size or image.size!=offsets.size or image.width!=w*frames or image.height//h not in [1,8] or image.height%h:
+        raise ValueError("Unexpected sheet geometry")
+    anchors=[];heads=[]
+    for row in range(image.height//h):
+        anchors.append([]);heads.append([])
+        for frame in range(frames):
+            points=[(x,y) for y in range(h) for x in range(w) if shadow.getpixel((frame*w+x,row*h+y))==(255,255,255,255)]
+            if len(points)!=1: raise ValueError(f"Missing/ambiguous shadow anchor at row {row} frame {frame}")
+            anchors[-1].append(points[0])
+            head=[(x,y) for y in range(h) for x in range(w) if offsets.getpixel((frame*w+x,row*h+y))==(0,0,0,255)]
+            heads[-1].append(head[0] if len(head)==1 else points[0])
+    return anchors, heads
 manifest={"version":1,"revision":REV,"sprites":[],"maps":[],"credits":[]}
 roster=json.loads((ROOT/"assets/roster.json").read_text(encoding="utf-8"))
+optional=json.loads((ROOT/"src/animations.json").read_text(encoding="utf-8"))
 for item in roster+[{"name":"Substitute","number":"0000/0001","element":"normal"}]:
     species,number=item["name"],item["number"]
     is_dummy=species=="Substitute"
@@ -45,7 +59,7 @@ for item in roster+[{"name":"Substitute","number":"0000/0001","element":"normal"
     nodes={n.findtext("Name"):n for n in xml.findall("./Anims/Anim")}
     credit=get(root+"credits.txt").decode()
     entry={"id":species.lower(),"name":species,"dex":int(number.split('/')[0]),"element":item["element"],"source":RAW+root,"artists":artists(credit),"creditRecord":credit,"animations":{}}
-    actions=["Idle","Hurt"] if is_dummy else ["Idle","Walk","Attack","Sleep"]+[a for a in ["Shoot","Strike","QuickStrike","MultiStrike","SpAttack"] if a in nodes]
+    actions=["Idle","Hurt"] if is_dummy else ["Idle","Walk","Attack","Sleep"]+[a for a in optional if a in nodes]
     for action in actions:
         key=action; visited=set()
         while nodes[key].findtext("CopyOf"):
@@ -58,17 +72,11 @@ for item in roster+[{"name":"Substitute","number":"0000/0001","element":"normal"
         image=Image.open(io.BytesIO(get(root+key+"-Anim.png",filename))).convert("RGBA")
         shadow=Image.open(io.BytesIO(get(root+key+"-Shadow.png"))).convert("RGBA")
         offsets=Image.open(io.BytesIO(get(root+key+"-Offsets.png"))).convert("RGBA")
-        if image.size!=shadow.size or image.size!=offsets.size or image.width!=w*len(durations) or image.height//h not in [1,8] or image.height%h:
-            raise ValueError(f"Unexpected sheet geometry: {species} {action}")
-        anchors=[];heads=[]
-        for row in range(image.height//h):
-            anchors.append([]);heads.append([])
-            for frame in range(len(durations)):
-                points=[(x,y) for y in range(h) for x in range(w) if shadow.getpixel((frame*w+x,row*h+y))==(255,255,255,255)]
-                if len(points)!=1: raise ValueError(f"Missing/ambiguous shadow anchor: {species} {action} {row} {frame}")
-                anchors[-1].append(points[0])
-                head=[(x,y) for y in range(h) for x in range(w) if offsets.getpixel((frame*w+x,row*h+y))==(0,0,0,255)]
-                heads[-1].append(head[0] if len(head)==1 else points[0])
+        try: anchors,heads=sheet_anchors(image,shadow,offsets,w,h,len(durations))
+        except ValueError as error:
+            if action not in optional or is_dummy: raise ValueError(f"{species} {action}: {error}") from error
+            print(f"Skipped {species} {action}: {error}")
+            continue
         entry["animations"][action]={"file":filename,"w":w,"h":h,"rows":image.height//h,"durations":durations,"anchors":anchors,"heads":heads,"hit":int(node.findtext("HitFrame","0"))}
     if is_dummy:
         manifest["dummy"]=entry
@@ -92,8 +100,7 @@ fetch(FONT+"fonts/webfonts/PixelifySans-Regular.woff2","PixelifySans.woff2","bb2
 fetch(FONT+"OFL.txt","PixelifySans-OFL.txt","b66ba46f511a851ab09998b5a5a9fdbb102545a3864cb993095e1745996873a7")
 get("LICENSE.md")
 manifest["files"]=records
-from import_scenery import import_scenery
+from import_scenery import import_scenery, save_manifest
 manifest=import_scenery(out,manifest)
-(out/"manifest.json.tmp").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
-(out/"manifest.json.tmp").replace(out/"manifest.json")
+save_manifest(out/"manifest.json",manifest)
 print(f"Imported {len(manifest['sprites'])} Pokémon, a Substitute dummy, {len(manifest['maps'])} maps and {len(records)} source receipts into {out}")

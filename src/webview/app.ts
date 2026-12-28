@@ -3,6 +3,9 @@ import type {Evidence} from '../transcripts';
 import {GuildStore,status,type Agent,type Event} from '../core';
 import {ActivityJournal,journalText,type JournalEntry} from '../journal';
 import {trainingAt} from '../training';
+import {nextMove,playMove,type EffectPlay,type Stance} from '../battle';
+import {ASLEEP_AFTER,restAction} from '../rest';
+import {movesFor,type Move,type MoveSet} from '../moves';
 import {Placement} from '../placement';
 import {Navigator,terrains,segment,canStand} from '../navigation';
 import {frameAt,facing,type Pack,type Species,type Point} from '../world';
@@ -49,13 +52,16 @@ const details=app.querySelector<HTMLDivElement>('#details')!;
 const empty=app.querySelector<HTMLDivElement>('#empty')!;
 const imageCache=new Map<string,HTMLImageElement>();
 const failedImages=new Set<string>();
-const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number}>();
+interface CurrentMove {species:string;move:Move;stance:Stance;elapsed:number}
+const actors=new Map<string,{p:Point;target:Point;slot:number;direction:number;elapsed:number;trainingElapsed:number;rest:number;path:Point[];mode:string;walking:boolean;trip:number;turn:number;current?:CurrentMove;restingSince:number}>();
 const placement=new Placement();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let frame=0,last=0,drawCount=0;
 const send=(msg:unknown)=>host?.postMessage(msg);
-const img=(file:string)=>{
- if(!imageCache.has(file)){const el=new Image();el.onload=()=>{draw(0);};el.onerror=()=>{failedImages.add(file);render();};el.src=boot.assetBase+file;imageCache.set(file,el);}
+const REQUIRED_SHEETS=['Idle','Walk','Attack','Sleep'];
+const sheetOf=(sp:Species,action:string)=>img(sp.animations[action].file,REQUIRED_SHEETS.includes(action));
+const img=(file:string,required=true)=>{
+ if(!imageCache.has(file)){const el=new Image();el.onload=()=>{draw(0);};el.onerror=()=>{if(required){failedImages.add(file);render();}};el.src=boot.assetBase+file;imageCache.set(file,el);}
  const el=imageCache.get(file)!;return el.complete&&el.naturalWidth?el:undefined;
 };
 const button=(text:string,action:()=>void,className='')=>{const b=document.createElement('button');b.textContent=text;b.className=className;b.dataset.focusKey=className+':'+text;b.onclick=action;return b;};
@@ -79,7 +85,7 @@ function ensureActors(){
  for(const a of team){
   const n=placement.slots.get(a.id)!;
   const old=actors.get(a.id),p=terrain().stations[n%6];
-  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n});
+  if(!old||old.slot!==n)actors.set(a.id,{p:{...p},target:{...p},slot:n,direction:old?.direction||0,elapsed:old?.elapsed||0,trainingElapsed:0,rest:0,path:[],mode:'',walking:false,trip:n,turn:0,restingSince:Math.min(Date.now(),a.lastSeen)});
  }
 }
 function focusLabel(a:Agent){return a.provider==='terminal'||links[a.id]?'Focus terminal':'Open '+label(a)+' panel';}
@@ -177,6 +183,7 @@ function render() {
   const recent=agents.filter(a=>a.attached&&a.ended).sort((a,b)=>b.lastSeen-a.lastSeen).slice(0,8);
   if(recent.length){sidebar.append(node('h3','Recently closed'));for(const ended of recent)sidebar.append(button(label(ended)+' · '+ended.id.slice(-6),()=>{selected=ended.id;render();},'recent-session'));}
  }else if(tab==='connections'){
+  if(pack?.movesError)sidebar.append(node('p',pack.movesError,'muted'));
   sidebar.append(node('div','PROVIDER CONNECTIONS','section-label'));
   sidebar.append(node('h3','Keep your own chats'),node('p','Supported local chats are discovered continuously. Workspace auto mode brings them into the guild without scanning or adding each one.','muted'));
   const spawn=button(autoAttach?'Auto-attach: on':'Auto-attach: off',()=>send({type:'autoAttach',enabled:!autoAttach}));spawn.setAttribute('aria-pressed',String(autoAttach));sidebar.append(spawn);
@@ -232,6 +239,7 @@ function render() {
   sidebar.append(node('p','SpriteCollab: individual asset terms are preserved in the local pack. Original game sprites are not automatically covered by the fan-art licence.','muted'));
   for(const map of pack?.maps||[]){sidebar.append(node('h3',map.name),node('p',map.credit,'muted'));for(const layer of map.layers||[])sidebar.append(node('p',layer.credit,'muted'));}
   sidebar.append(node('p','Scenery uses native Red Rescue Team palette frames and timings. Map geometry is authored for this project, not extracted game collision data.','muted'),node('p','Pixelify Sans Project Authors · SIL OFL. Substitute: SpriteCollab source credits above. Move particles: original decorative effects.','muted'));
+  if(pack?.moves)sidebar.append(node('h3','Moves'),node('p',pack.moves.credit,'muted'));
   sidebar.append(node('h3','Storage system'),node('p','Box icons come from the Smogon / Pokémon Showdown sprite repository (pinned): Gen 6/7 menu sprites, with Generation VIII and IX icons drawn by the Smogon community in the same style. Front and shiny sprites come from the PokeAPI sprites repository (pinned), whose later-generation fronts are the Smogon Sprite Project’s Gen 5-style sprites. All artwork depicts Nintendo, Creatures Inc. and GAME FREAK characters and is kept only in your local pack. Types come from PokeAPI data (BSD-3-Clause). The storage frames, wallpaper and menus are original CSS.','muted'));
  }
  const live=team.filter(a=>a.attention!=='none').length;
@@ -240,14 +248,40 @@ function render() {
  if(focusKey)app.querySelector<HTMLElement>('[data-focus-key="'+CSS.escape(focusKey)+'"]')?.focus({preventScroll:true});
  draw(0);
 }
-function dummy(p:Point,hit:boolean,elapsed:number) {
- if(pack?.dummy){const anim=pack.dummy.animations[hit?'Hurt':'Idle'],row=anim.rows===1?0:6,f=frameAt(anim,elapsed),sheet=img(anim.file),anchor=anim.anchors[row][f];if(sheet)ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,anim.h,Math.round(p.x-anchor[0]),Math.round(p.y-anchor[1]),anim.w,anim.h);return;}
+function dummy(p:Point,hit:boolean,elapsed:number):Attachment {
+ if(pack?.dummy){const anim=pack.dummy.animations[hit?'Hurt':'Idle'],row=anim.rows===1?0:6,f=frameAt(anim,elapsed),sheet=img(anim.file),anchor=anim.anchors[row][f];if(sheet)ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,anim.h,Math.round(p.x-anchor[0]),Math.round(p.y-anchor[1]),anim.w,anim.h);const head=anim.heads?.[row]?.[f]||anchor;return {ground:p,head:{x:p.x-anchor[0]+head[0],y:p.y-anchor[1]+head[1]}};}
 
  ctx.fillStyle='#403121';ctx.fillRect(p.x-1,p.y-21,3,22);ctx.fillRect(p.x-10,p.y-16,20,3);
  ctx.fillStyle=hit?'#fff0a8':'#c6a562';ctx.fillRect(p.x-6,p.y-28,13,12);
  ctx.fillStyle='#7a512e';ctx.fillRect(p.x-3,p.y-25,7,6);ctx.fillStyle='#e5cf88';ctx.fillRect(p.x-1,p.y-23,3,2);
  ctx.fillStyle='#5e4731';ctx.fillRect(p.x-5,p.y,11,2);
  if(hit){ctx.fillStyle='#fff4be';ctx.fillRect(p.x-10,p.y-31,2,3);ctx.fillRect(p.x+10,p.y-25,3,2);}
+ return {ground:p,head:{x:p.x,y:p.y-28}};
+}
+const moveSets=new Map<string,MoveSet|undefined>();
+function movesOf(sp:Species){
+ if(!moveSets.has(sp.id))moveSets.set(sp.id,pack?.moves&&movesFor(sp,pack.moves,pack.types));
+ return moveSets.get(sp.id);
+}
+function currentPlay(actor:{turn:number;current?:CurrentMove},sp:Species,stance:Stance){
+ const data=pack?.moves,set=movesOf(sp);if(!data||!set)return;
+ const finished=(c:CurrentMove)=>c.elapsed>=playMove(sp,c.move,data,c.stance,c.elapsed).length;
+ if(!actor.current||actor.current.species!==sp.id||finished(actor.current)){
+  const move=nextMove(set,stance,actor.turn++);actor.current={species:sp.id,move,stance,elapsed:0};
+  for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(data.effects[id].file,false);
+  for(const action of ['Charge',move.body])if(sp.animations[action])sheetOf(sp,action);
+ }
+ const {move,stance:started,elapsed}=actor.current;
+ return {...playMove(sp,move,data,started,elapsed),move};
+}
+interface Attachment {head:Point;ground:Point}
+function drawEffect(play:EffectPlay,user:Attachment,target:Attachment,direction:number,arc:boolean){
+ const effect=pack!.moves!.effects[play.id],sheet=img(effect.file,false);if(!sheet)return;
+ const body=(on:Attachment)=>({x:(on.head.x+on.ground.x)/2,y:(on.head.y+on.ground.y)/2});
+ const on=play.at==='target'?target:user,to=body(target),t=play.progress;
+ const at=play.at==='flight'?{x:user.head.x+(to.x-user.head.x)*t,y:user.head.y+(to.y-user.head.y)*t-(arc?Math.sin(Math.PI*t)*16:0)}:effect.attach==='body'?body(on):on[effect.attach];
+ const row=effect.rows===1?0:direction,f=frameAt({durations:effect.durations[row]},play.elapsed);
+ ctx.drawImage(sheet,f*effect.w,row*effect.h,effect.w,effect.h,Math.round(at.x-effect.origin[0]),Math.round(at.y-effect.origin[1]),effect.w,effect.h);
 }
 function draw(delta:number){
  ensureActors();
@@ -267,7 +301,7 @@ function draw(delta:number){
  if(bg)ctx.drawImage(bg,0,0);
  if(!quiet&&!reduced.matches)worldTime+=delta;
  const environmentFrames=[];
- for(const layer of map.layers||[]){const sheet=img(layer.file),f=layer.durations?frameAt({...layer,durations:layer.durations,rows:1,anchors:[],hit:0},worldTime):Math.floor(worldTime/layer.frameMs!)%layer.frames;environmentFrames.push(f);if(sheet)ctx.drawImage(sheet,f*layer.w,0,layer.w,layer.h,layer.x,layer.y,layer.w,layer.h);}
+ for(const layer of map.layers||[]){const sheet=img(layer.file),f=layer.durations?frameAt({durations:layer.durations},worldTime):Math.floor(worldTime/layer.frameMs!)%layer.frames;environmentFrames.push(f);if(sheet)ctx.drawImage(sheet,f*layer.w,0,layer.w,layer.h,layer.x,layer.y,layer.w,layer.h);}
  if(showPaths){ctx.fillStyle='#70dab72b';ctx.strokeStyle='#70dab7';for(const [index,polygon] of [...(terrain().zones??[terrain().ground]),...terrain().obstacles].entries()){ctx.beginPath();polygon.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=index>=(terrain().zones?.length??1)?'#e86c664d':'#70dab72b';ctx.fill();ctx.stroke();}}
  canvas.dataset.map=map.id;canvas.dataset.environment=JSON.stringify(environmentFrames);canvas.dataset.worldTime=String(worldTime);
  const list=inClearing();
@@ -304,25 +338,37 @@ function draw(delta:number){
   const training=['working','editing','running'].includes(a.activity);
   const home=terrain().stations[actor.slot%6],atHome=Math.hypot(actor.p.x-home.x,actor.p.y-home.y)<=1;
   const active=training&&!attention&&!still&&atHome&&actor.mode==='train';
-  if(!active)actor.trainingElapsed=0;
-  const motion=trainingAt(sp,actor.trainingElapsed);
+  if(!active){actor.trainingElapsed=0;actor.current=undefined;}
+  const play=active?currentPlay(actor,sp,a.activity==='running'?'strong':'ordinary'):undefined;
+  const motion=play?{action:play.body,cycle:play.bodyElapsed,attacking:play.acting,hit:play.hurt,hurtTime:play.hurtTime,projectile:play.effects.find(e=>e.at==='flight')?.progress}:trainingAt(sp,actor.trainingElapsed);
   if(active)actor.trainingElapsed+=delta;
+  if(actor.current)actor.current.elapsed+=delta;
   const attacking=active&&motion.attacking;
   const walking=!still&&!attention&&actor.walking;
-  const action=attacking?motion.action:walking?'Walk':a.activity==='idle'&&!attention&&now-a.lastSeen>30000?'Sleep':'Idle';
+  const resting=a.activity==='idle'&&!attention&&!walking;
+  if(!resting)actor.restingSince=now;
+  const restingFor=now-actor.restingSince;
+  const rest=resting?restAction(sp,still&&restingFor<ASLEEP_AFTER?0:restingFor,actor.slot):undefined;
+  const wanted=attacking?motion.action:walking?'Walk':rest?.action??'Idle';
   if(active)actor.direction=2;
-  const anim=sp.animations[action],f=still?0:frameAt(anim,attacking?motion.cycle:actor.elapsed),row=anim.rows===1?0:actor.direction;
-  const sheet=img(anim.file),target={x:home.x+29,y:home.y};
-  if(training)dummy(target,active&&motion.hit,active?motion.hit?motion.hurtTime:actor.elapsed:0);
-  trainingFrames.push({id:a.id,action,frame:f,hit:active&&motion.hit,projectile:active?motion.projectile:undefined});
+  const ready=!!sheetOf(sp,wanted),action=ready?wanted:'Idle';
+  const anim=sp.animations[action],f=still?0:frameAt(anim,ready&&attacking?motion.cycle:ready&&rest?rest.elapsed:actor.elapsed),row=anim.rows===1?0:actor.direction;
+  const sheet=sheetOf(sp,action),target={x:home.x+29,y:home.y};
+  const substitute=training?dummy(target,active&&motion.hit,active?motion.hit?motion.hurtTime:actor.elapsed:0):undefined;
+  const particles=active&&motion.hit&&!play?.move.hit;
+  trainingFrames.push({id:a.id,action,frame:f,hit:active&&motion.hit,projectile:active?motion.projectile:undefined,move:play?.move.name,effects:[...(play?.effects??[]).map(e=>e.at+':'+e.id),...(play&&particles?['target:particles']:[])]});
   const x=Math.round(actor.p.x),y=Math.round(actor.p.y);
   if(a.id===selected){ctx.strokeStyle='#fff2a8';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y+1,12,4,0,0,Math.PI*2);ctx.stroke();}
   ctx.fillStyle='#17252355';ctx.beginPath();ctx.ellipse(x,y,7,2,0,0,Math.PI*2);ctx.fill();
   if(sheet){const anchor=anim.anchors[row][f];ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,anim.h,x-anchor[0],y-anchor[1],anim.w,anim.h);}
-  if(active&&(motion.hit||motion.projectile!==undefined)){
-   const color=MOVE_COLORS[sp.element||'normal']||MOVE_COLORS.normal;
-   if(motion.projectile!==undefined){const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor;const from={x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]},t=motion.projectile;const px=Math.round(from.x+(target.x-from.x)*t),py=Math.round(from.y+(target.y-12-from.y)*t);ctx.fillStyle=color[0];ctx.fillRect(px-3,py-3,7,5);ctx.fillStyle=color[1];ctx.fillRect(px,py-2,3,3);}
-   if(motion.hit){const spread=5+Math.floor(motion.hurtTime/35);ctx.fillStyle=color[0];for(let n=0;n<6;n++){const angle=n*Math.PI/3;ctx.fillRect(Math.round(target.x+Math.cos(angle)*spread),Math.round(target.y-12+Math.sin(angle)*spread),2,3);}ctx.fillStyle=color[1];ctx.fillRect(target.x-2,target.y-14,4,4);}
+  if(play&&substitute){
+   const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor,user={ground:{x,y},head:{x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]}};
+   for(const effect of play.effects)drawEffect(effect,user,substitute,actor.direction,play.move.arc);
+  }
+  if(particles||!play&&active&&motion.projectile!==undefined){
+   const color=MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal;
+   if(!play&&motion.projectile!==undefined){const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor;const from={x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]},t=motion.projectile;const px=Math.round(from.x+(target.x-from.x)*t),py=Math.round(from.y+(target.y-12-from.y)*t);ctx.fillStyle=color[0];ctx.fillRect(px-3,py-3,7,5);ctx.fillStyle=color[1];ctx.fillRect(px,py-2,3,3);}
+   if(particles){const spread=5+Math.floor(motion.hurtTime/35);ctx.fillStyle=color[0];for(let n=0;n<6;n++){const angle=n*Math.PI/3;ctx.fillRect(Math.round(target.x+Math.cos(angle)*spread),Math.round(target.y-12+Math.sin(angle)*spread),2,3);}ctx.fillStyle=color[1];ctx.fillRect(target.x-2,target.y-14,4,4);}
   }
   if(attention){
    ctx.fillStyle='#f7e8b6';ctx.fillRect(x-6,y-38,13,14);ctx.fillRect(x-2,y-24,4,3);
