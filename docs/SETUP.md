@@ -48,7 +48,7 @@ npm run import:sound -- --output "C:/path/to/your/pack"
 ```
 
 The first adds battle and idle animations to every Pokémon in the pack. The
-second refreshes the maps and adds move effects and ten dungeons with their stairs and trap. The third adds
+second refreshes the maps and adds move effects, the game's menu frames and font, and ten dungeons with their stairs and trap. The third adds
 the wild Pokémon that live in them, almost 900 species, which takes ten to twenty minutes; without it,
 agents battle Substitute in the dungeon. The fourth adds music and sound effects, which stay off
 until you switch them on under **Sound**. All four preserve the roster and session assignments. A failed download leaves completed Pokémon usable; run the

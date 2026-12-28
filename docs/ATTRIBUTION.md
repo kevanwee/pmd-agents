@@ -105,6 +105,17 @@ Floor layouts are original code, not game maps. All imported files are
 `local-reference-only`, carry a source URL and SHA-256 in the pack manifest, and stay out of
 Git and the VSIX. The repository holds only dungeon names, tileset numbers and pool types.
 
+## Menus and font, 1.0.0
+
+The window frames, arrows, selection corners, small icons and font come from `data/system_sbin.s` at the same
+pinned pret/pmd-red revision. The importer writes the pictures as PNG files with their native colours and the
+letters as a TrueType file, all in the pack's `ui` folder. Its ellipsis is the game's full stop drawn three
+times. The files are `local-reference-only`, carry a source URL and SHA-256 in the pack manifest, and stay out
+of Git and the VSIX.
+
+The repository holds the layout, the colour values and the plain CSS frames used when a pack has no menu
+artwork. Letters and signs that the game font lacks are drawn with Pixelify Sans (SIL Open Font License).
+
 ## Music and sound effects, 1.0.0
 
 Sequences, voice tables and samples come from the same pinned pret/pmd-red revision (`sound/`),

@@ -469,7 +469,7 @@ function drawTitle(w:number,h:number,dpr:number){
  const {dungeon,state}=delve!;
  ctx.globalAlpha=Math.min(1,titleLeft/TITLE_FADE);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
  ctx.fillStyle='#f7e8b6';ctx.textAlign='center';ctx.font=24*dpr+'px '+MENU_FONT;ctx.fillText(dungeon.name,w/2,h/2-6*dpr,w*.9);
- ctx.font=12*dpr+'px '+MENU_FONT;ctx.fillText('Floor '+state.floor,w/2,h/2+20*dpr,w*.9);ctx.globalAlpha=1;
+ ctx.fillText('Floor '+state.floor,w/2,h/2+20*dpr,w*.9);ctx.globalAlpha=1;
 }
 function draw(delta:number){
  const started=performance.now();

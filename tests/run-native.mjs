@@ -10,6 +10,7 @@ process.stdout.write(result.stdout);
 // Test the actual packaged entry point and inherited-pipe shutdown, not just Form disposal.
 const child=spawn(resolve('native/PmdWidget.exe'),[],{windowsHide:true,stdio:'pipe'});
 const {moves:_moves,dungeons:_dungeons,wild:_wild,...pack}=JSON.parse(await readFile('assets/local/manifest.json','utf8'));
+pack.ui=JSON.parse(await readFile(resolve('assets/local',pack.ui),'utf8'));
 const profileDirectory=resolve('artifacts/native-profiles',randomUUID());
 try{
  const closed=new Promise((res,rej)=>{child.once('error',rej);child.once('exit',code=>res(code));});

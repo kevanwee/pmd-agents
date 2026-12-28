@@ -155,6 +155,15 @@ The importer writes `assets/local/manifest.json`, original credit records and fi
 
 The storage system needs no Python: the extension builds `dex.json` from the pinned tracker the first time the PC opens and imports chosen Pokémon itself. To prepare the catalog ahead of time, or refresh it after changing the pinned revision, run `npm run import:dex` (optionally with a pack directory). `npm run import:game` fetches every box icon, front and shiny sprite plus type data in one pass; the PC's **Fetch all game sprites** button does the same from inside VS Code.
 
+### Menu artwork
+
+`npm run import:scenery` also writes the Red Rescue Team window frames, arrows, icons and font to the pack's
+`ui` folder (`scripts/rescue_ui.py`). `src/assets.ts` checks the file list, the picture sizes and the font when
+the pack loads, and `src/webview/theme.ts` hands them to `style.css`. Without them, or without a pack, the
+same layout and colours use plain CSS frames. If the files are damaged, **Connections** says so and the plain
+frames are used. Text is 12 or 24 pixels high, because the game's letters are 12 pixels high and stay sharp only
+at whole multiples.
+
 ### Connect agents
 
 | Source | What works today | Practical limit |

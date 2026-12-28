@@ -234,5 +234,15 @@ await maps.setViewportSize({width:320,height:850});assert.equal(await maps.evalu
 await maps.emulateMedia({reducedMotion:'reduce'});await maps.waitForTimeout(100);const frozen=await maps.locator('canvas').getAttribute('data-world-time');await maps.waitForTimeout(250);assert.equal(await maps.locator('canvas').getAttribute('data-world-time'),frozen);
 await maps.getByRole('button',{name:'Activity',exact:true}).click();assert.ok(await maps.getByRole('combobox',{name:'Activity source'}).isVisible());
 assert.deepEqual(errors,[]);
+const look=page=>page.evaluate(async()=>{await document.fonts.ready;const header=getComputedStyle(document.querySelector('header'));return {frame:header.borderImageSource,fill:header.backgroundColor,border:header.borderTopColor,name:getComputedStyle(document.querySelector('h1')).color,font:[...document.fonts].find(font=>font.family==='Rescue')?.status};});
+const themed=await browser.newPage({viewport:{width:538,height:900}});await themed.goto(preview.url);
+assert.ok(await themed.evaluate(()=>window.PMD_BOOT.pack.ui),'the pack in assets/local needs the menu artwork: npm run import:scenery');
+const game=await look(themed);assert.match(game.frame,/ui\/window-blue\.png/);assert.equal(game.font,'loaded','the menu font from the pack is in use');assert.equal(game.name,'rgb(255, 255, 7)');
+await themed.getByRole('button',{name:'Credits',exact:true}).click();assert.ok(await themed.getByText(/original menu window frames, cursors, icons and font/).isVisible());
+const pictures=await themed.evaluate(()=>Promise.all(Object.values(window.PMD_BOOT.pack.ui.pictures).map(async picture=>{const image=new Image();image.src=window.PMD_BOOT.assetBase+picture.file;await image.decode();return image.naturalWidth===picture.width&&image.naturalHeight===picture.height;})));assert.ok(pictures.length>10&&pictures.every(Boolean));
+const plain=await browser.newPage({viewport:{width:538,height:900}});await plain.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">','<script>delete window.PMD_BOOT.pack.ui</script><script src="/media/app.js">')});});await plain.goto(preview.url);
+assert.deepEqual(await look(plain),{frame:'none',fill:'rgb(39, 79, 111)',border:'rgb(103, 135, 255)',name:'rgb(255, 255, 7)',font:undefined},'a pack without menu artwork gets the same colours from plain CSS');
+await plain.getByRole('button',{name:'Credits',exact:true}).click();assert.ok(await plain.getByText(/windows are plain CSS until/).isVisible());
+for(const box of [themed,plain])for(const width of [1440,538,320]){await box.setViewportSize({width,height:900});assert.equal(await box.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no sideways scrolling at '+width);}
 console.log('Browser checks passed: motion, stable placement, journal, links, demo isolation, credits, storage system and narrow layout. Screenshots in artifacts/.');
 } finally {await browser.close();preview.close();}
