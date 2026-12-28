@@ -1,0 +1,20 @@
+import tempfile, unittest
+from pathlib import Path
+from import_scenery import SKY_CREDIT, CREDIT, kept_sky, receipt
+from sky_cache import fetch
+
+class SceneryUpgradeTests(unittest.TestCase):
+    def test_sky_receipts_name_the_cached_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp)/'MAP_BG_d17p11a.bma').write_bytes(b'native')
+            raw, source = fetch('MAP_BG/d17p11a.bma', temp)
+            self.assertEqual(raw, b'native')
+            self.assertEqual(receipt(source)['file'], 'sources/scenery/MAP_BG_d17p11a.bma')
+    def test_rescue_receipts_use_the_url_name(self):
+        self.assertEqual(receipt(dict(url='https://example.test/data/map_bg/H01P01.bpl', sha256='0'))['file'], 'sources/scenery/H01P01.bpl')
+    def test_sky_maps_survive_an_import_without_the_sky_decoder(self):
+        manifest=dict(maps=[dict(id='meadow',credit=CREDIT),dict(id='magmaplatform',credit=SKY_CREDIT)])
+        self.assertEqual(kept_sky(manifest),[dict(id='magmaplatform',credit=SKY_CREDIT)])
+        self.assertEqual(kept_sky({}),[])
+
+if __name__=='__main__': unittest.main()

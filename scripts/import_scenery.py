@@ -1,8 +1,8 @@
 """Refresh only scenery in an existing local pack, preserving Pokemon and preferences.
 
 All 57 Red Rescue Team Friend Areas are decoded from pinned pret/pmd-red data. The Explorers of Sky areas
-(pinned pret/pmd-sky data) also import when skytemple-files is installed (Python 3.10-3.13); otherwise they
-are skipped and the pack keeps every Rescue Team area.
+(pinned pret/pmd-sky data) also import when skytemple-files is installed (Python 3.10-3.13); otherwise a
+pack keeps the Sky areas it already has.
 """
 import hashlib, json
 from pathlib import Path
@@ -22,6 +22,13 @@ def key_of(area_id):
     """pret's FRIEND_AREA_* name for an area id (ids are the names without underscores, lower case)."""
     return next(k for k in KEYS if k.replace('_','').lower()==area_id)
 
+def receipt(source):
+    name=source.get('file') or source['url'].rsplit('/',1)[1]
+    return dict(file='sources/scenery/'+name,source=source['url'],sha256=source['sha256'],distribution='local-reference-only',changes='Unmodified native map data')
+
+def kept_sky(manifest):
+    return [m for m in manifest.get('maps',[]) if m['credit']==SKY_CREDIT]
+
 def import_scenery(out, manifest):
     out=Path(out); maps=[]; records=[]
     areas=json.loads((ROOT/'assets/friend-areas.json').read_text(encoding='utf-8'))
@@ -31,7 +38,7 @@ def import_scenery(out, manifest):
         layers=[dict(file='maps/'+l['src'],credit=credit,**{k:v for k,v in l.items() if k!='src'}) for l in result['layers']]
         maps.append(dict(id={'transformforest':'forest','thundermeadow':'meadow'}.get(area,area),name=names[area],subtitle='Original Friend Area',file='maps/'+result['background'],width=result['size'][0],height=result['size'][1],credit=credit,layers=layers))
         for source in result['sources']:
-            records.append(dict(file='sources/scenery/'+source['url'].rsplit('/',1)[1],source=source['url'],sha256=source['sha256'],distribution='local-reference-only',changes='Unmodified native map data'))
+            records.append(receipt(source))
         for filename in [result['background'],area+'-source.json']+[l['src'] for l in result['layers']]:
             records.append(dict(file='maps/'+filename,source=result['sources'][0]['url'],sha256=hashlib.sha256((out/'maps'/filename).read_bytes()).hexdigest(),distribution='local-reference-only',changes='Decoded tiles, RGB555 palette cycles, tile animation and native frame durations; source hashes in map receipt'))
     for area in MAPS:
@@ -43,12 +50,14 @@ def import_scenery(out, manifest):
     try:
         from sky_scenery import export as export_sky
     except ImportError:
-        print('Explorers of Sky areas skipped: install skytemple-files (Python 3.10-3.13) to include them.')
+        maps+=kept_sky(manifest)
+        print('Explorers of Sky areas not refreshed: install skytemple-files (Python 3.10-3.13) to import them. Existing ones are kept.')
     else:
         for area in areas:
             if area.get('map'): add(area['id'],export_sky(area['map'],area['id'],out/'maps',out/'sources/scenery'),SKY_CREDIT)
     replaced={r['file'] for r in records}
-    manifest['files']=[r for r in manifest.get('files',[]) if r['file'] not in replaced]+records
+    sources={r['source'] for r in records}
+    manifest['files']=[r for r in manifest.get('files',[]) if r['file'] not in replaced and not (r['file'].startswith('sources/scenery/') and r['source'] in sources)]+records
     # Keep stable ids for existing saved scene preferences.
     manifest['maps']=sorted(maps,key=lambda m:(0 if m['id']=='meadow' else 1 if m['id']=='forest' else 2))
     return manifest
