@@ -105,6 +105,10 @@ function visit(id:string){
  if(placement.slots.has(id))area=placement.page(id);
  render();
 }
+const met=new Map<string,Species>(pack?.wild?.map(sp=>[sp.id,sp]));
+function meet(wild:Species[]){
+ for(const sp of wild){met.set(sp.id,sp);for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);}
+}
 function explore(){
  if(!pack?.dungeons)return;
  const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent),helpers:helpersOf(agent,agents)}]:[];});
@@ -113,7 +117,8 @@ function explore(){
  if(entering){
   if(delve&&place==='dungeon'&&!still())titleLeft=TITLE_TIME+TITLE_FADE;
   const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
-  for(const sp of wild)for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);
+  meet(wild);
+  send({type:'wild',dungeon:dungeon.id,seed:state.seed});
   delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild,seen),time:0};camera=undefined;
  }
  delve?.crew.sync(team);
@@ -321,7 +326,7 @@ function render() {
   sidebar.append(node('p','Scenery uses native Red Rescue Team palette frames and timings. Map geometry is authored for this project, not extracted game collision data.','muted'),node('p','Pixelify Sans Project Authors · SIL OFL. Substitute: SpriteCollab source credits above. Move particles: original decorative effects.','muted'));
   if(pack?.moves)sidebar.append(node('h3','Moves'),node('p',pack.moves.credit,'muted'));
   if(pack?.dungeons)sidebar.append(node('h3','Dungeons'),node('p',pack.dungeons.credit,'muted'),node('p','Levitate data for newer Pokémon comes from PokeAPI (BSD-3-Clause). Floor layouts are original.','muted'));
-  if(pack?.wild?.length){sidebar.append(node('h3','Wild Pokémon'));for(const s of pack.wild)sidebar.append(node('p',s.name+': '+[...new Set([...s.artists,...s.portraitCredits])].join(' · '),'credit-text'));}
+  if(met.size){sidebar.append(node('h3','Wild Pokémon met'),node('p','Every other wild Pokémon in the pack has its credits in the pack’s wild and sources folders.','muted'));for(const s of met.values())sidebar.append(node('p',s.name+': '+[...new Set([...s.artists,...s.portraitCredits])].join(' · '),'credit-text'));}
   sidebar.append(node('h3','Storage system'),node('p','Box icons come from the Smogon / Pokémon Showdown sprite repository (pinned): Gen 6/7 menu sprites, with Generation VIII and IX icons drawn by the Smogon community in the same style. Front and shiny sprites come from the PokeAPI sprites repository (pinned), whose later-generation fronts are the Smogon Sprite Project’s Gen 5-style sprites. All artwork depicts Nintendo, Creatures Inc. and GAME FREAK characters and is kept only in your local pack. Types come from PokeAPI data (BSD-3-Clause). The storage frames, wallpaper and menus are original CSS.','muted'));
  }
  const live=team.filter(a=>a.attention!=='none').length;
@@ -594,6 +599,7 @@ window.addEventListener('message',event=>{
  if(m.type==='hookSetup'){hookSetup=m;hookResult=undefined;tab='connections';render();}
  if(m.type==='hookResult'){hookSetup=undefined;hookResult=m;tab='connections';render();}
  if(m.type==='snapshot'){const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;actors.clear();pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='wild'&&delve?.dungeon.id===m.dungeon&&delve?.state.seed===m.seed&&m.species.length){meet(m.species);delve!.crew.populate(m.species);draw(0);}
  if(m.type==='visibility'){visible=m.visible;restart();}
  if(m.type==='dex')pc.setDex(m);
  if(m.type==='dexPortraits')pc.portraitsReady(m);

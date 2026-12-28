@@ -86,6 +86,16 @@ const scenarios={
    if(quiet)assert.ok((await page.evaluate(()=>window.titles)).every(title=>!title));await page.close();
   }));
  },
+ async 'the host sends each floor its own wild Pokémon'(){
+  const page=await open(),deep=floor('stormysea',4);
+  const chosen=await page.evaluate(()=>window.PMD_BOOT.pack.wild.filter(s=>s.dex>400).slice(0,3));assert.equal(chosen.length,3);
+  await show(page,[agent('a','editing')],deep,mons);await until(page,()=>window.sent.some(m=>m.type==='wild'&&m.dungeon==='stormysea'&&m.seed===4));
+  await page.evaluate(species=>window.postMessage({type:'wild',dungeon:'stormysea',seed:4,species},'*'),chosen);await page.waitForTimeout(100);
+  const already=(await data(page)).members[0].foe;await page.evaluate(()=>{window.seen=[];});
+  const met=()=>page.evaluate(first=>[...new Set(window.seen.flatMap(s=>s.members.map(m=>m.foe)).filter(foe=>foe&&foe!==first))].sort(),already);
+  await until(page,first=>new Set(window.seen.flatMap(s=>s.members.map(m=>m.foe)).filter(foe=>foe&&foe!==first)).size===3,already,40000);
+  assert.deepEqual(await met(),chosen.map(s=>s.id).sort());await page.close();
+ },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
   await show(page,[agent('swimmer','working')],floor('tinywoods',2),swimmer);
@@ -192,7 +202,7 @@ const scenarios={
  },
  async 'the demo has its own expedition'(){
   const page=await open();await page.getByRole('button',{name:'Try demo'}).click();await until(page,()=>window.seen.at(-1)?.members.length===3);
-  await page.getByRole('button',{name:'Credits',exact:true}).first().click();await page.getByText(/original dungeon tilesets/).waitFor();await page.getByText('Wild Pokémon',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Credits',exact:true}).first().click();await page.getByText(/original dungeon tilesets/).waitFor();await page.getByText('Wild Pokémon met',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Exit demo'}).click();await until(page,()=>document.querySelector('canvas').dataset.place==='base');await page.close();
  }
 };

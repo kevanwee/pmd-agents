@@ -70,10 +70,6 @@ test('writing an import validates it, appends receipts and keeps the manifest lo
   const pack=await loadPack(dir);assert.equal(pack.sprites.length,2);
   // A repeat import replaces the entry without duplicating receipts.
   const again=await writeImport(dir,result,validateSpecies);assert.equal(again.sprites.length,2);assert.equal(again.files!.length,manifest.files!.length);
-  const wild=await importSpecies({id:'wild-0133',name:'Eevee',dex:133,path:'0133',label:'Normal',optional:['Hurt']},localFetch('eevee'),names);
-  await writeImport(dir,wild,validateSpecies,'wild');
-  const withWild=await writeImport(dir,wild,validateSpecies,'wild');
-  assert.deepEqual([withWild.sprites.map(s=>s.id),withWild.wild!.map(s=>s.id)],[['eevee','eevee-shiny'],['wild-0133']]);
   // Portrait fetches are cached per file and failures are reported, never thrown.
   const calls:string[]=[];
   const get=async(rel:string)=>{calls.push(rel);if(rel.includes('9999'))throw Error('offline');return new Uint8Array(await readFile('assets/local/eevee/portrait.png'));};

@@ -227,6 +227,18 @@ test('a wild Pokémon faints after three hits and another arrives',()=>{
  assert.equal(hits,3,seen.join());const gone=seen.indexOf('gone');
  assert.ok(seen[gone-1].endsWith('fainting'),seen.join());assert.ok(seen[gone+1].endsWith('idle'));assert.notEqual(seen[gone+1].split(' ')[0],seen[0].split(' ')[0]);
 });
+test('wild Pokémon come back only after most of the others, in no fixed order',()=>{
+ const cast=Array.from({length:12},(_,n)=>species('wild-'+n,500+n)),order=()=>{
+  const {crew}=start(1,{},undefined,cast),met:number[]=[];crew.sync([entry('a','running',charmander)]);crew.settle();let last:unknown;
+  run(crew,200000,()=>{const foe=crew.members.get('a')!.foe;if(foe&&foe!==last){last=foe;met.push(foe.species!.dex!);}});return met;
+ },first=order(),second=order();
+ assert.ok(first.length>20,'met '+first.length);for(let n=9;n<first.length;n++)assert.ok(!first.slice(n-8,n).includes(first[n]),first.join());
+ assert.notDeepEqual(first,second);assert.equal(new Set(first).size,12);
+});
+test('a cast that arrives late replaces the Substitute',()=>{
+ const {crew}=start(1,{wild:[]},undefined,[]);crew.sync([entry('a','editing',charmander)]);crew.settle();const foe=()=>crew.members.get('a')!.foe!;
+ assert.equal(foe().species,undefined);crew.populate(WILD);assert.ok(WILD.includes(foe().species!));
+});
 test('a wild Pokémon is never a species the team is using',()=>{
  const seen=new Set<string>();
  const watch=(crew:Crew,time:number)=>run(crew,time,()=>{for(const m of crew.members.values())if(m.foe)seen.add(m.foe.species?.id??'substitute');});

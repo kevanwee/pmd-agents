@@ -540,3 +540,24 @@ Validated on 28 December 2026: `npm run check` (228 tests), the Python importer 
 and `test:package` all exit 0. The packaged VSIX has 16 files and no artwork or game data. The
 pictures in `docs/screenshots` show simulated sessions. The owner's installed pack does not have
 the trap picture yet; without it, a Pokémon is hurt but no trap is drawn.
+
+## Wild Pokémon for every dungeon (28 December 2026)
+
+Each dungeon had four wild Pokémon that came round in a fixed order. Now 931 species live in the
+ten dungeons, 68 to 165 in each:
+
+- A dungeon also takes in the Pokémon of related Red Rescue Team dungeons. Mt. Blaze has those of
+  Mt. Blaze Peak, Fiery Field and Magma Cavern.
+- A species that none of those lists, including everything after generation 3, goes where its types
+  fit best. `assets/dungeons.json` holds the weights. Its first type counts a little more than its
+  second, and a tie places it in both. This is a choice made here, not data from a game.
+- Legendary and mythical Pokémon do not appear.
+- Each floor draws 32 of the residents from its seed, so every view and window shows the same
+  ones. The next opponent is a random one of those that have not appeared lately.
+- 57 species have no finished sprites or portrait in SpriteCollab and are skipped by name. The
+  importer picks them up when the pinned revision moves on.
+- A species' data is a file of its own in the pack's `wild` folder. The host reads only the 32 a
+  floor needs, so loading does not slow down with the number of species. Importing moves
+  wild Pokémon out of the manifests of older packs.
+- 0.7.2 and earlier cannot read dungeon data with this many residents. Upgrade the extension
+  before the pack.

@@ -1,6 +1,6 @@
-import struct, unittest
+import json, struct, unittest
 from PIL import Image
-from rescue_dungeons import Archive, at4p, atlas, color_loops, commonest, indexed, levitating, movement_types, picture
+from rescue_dungeons import Archive, at4p, atlas, ROOT, color_loops, indexed, levitating, movement_types, picture, residents
 
 def stream(control, body):
     data=bytes([control])+body
@@ -52,12 +52,17 @@ class DungeonTests(unittest.TestCase):
         monsters=[dict(name='MonsterNamePidgey',dexInternal=[16,16]),dict(name='MonsterNameSquirtle',dexInternal=[7,7],movementType='MOVEMENT_TYPE_WATER'),dict(name='MonsterNameCharizard',dexInternal=[6,6],movementType='MOVEMENT_TYPE_LAVA'),
                   dict(name='MonsterNameButterfree',dexInternal=[12,12],movementType='MOVEMENT_TYPE_CHASM'),dict(name='MonsterNameGengar',dexInternal=[94,94],movementType='MOVEMENT_TYPE_WALL'),dict(name='MonsterNameGengar2',dexInternal=[94,95]),dict(name='MonsterNameDecoy',dexInternal=[0,420])]
         self.assertEqual(movement_types(monsters),{'0016':'walk','0007':'swim','0006':'lava','0012':'float','0094':'float'})
-    def test_commonest_skips_absent_species_and_breaks_ties_by_order(self):
+    def test_residents_come_from_the_games_own_lists_then_by_type(self):
         def table(**chances): return dict(pokemon=[dict(species='MONSTER_'+name,probability=chance) for name,chance in chances.items()])
-        found=dict(tables=[table(PIDGEY=5,NIDORAN_F=5,KECLEON=0,ZUBAT=5),table(ZUBAT=5,WURMPLE=5,SUNKERN=5,KECLEON=0)])
-        names=['Pidgey','NidoranF','Zubat','Wurmple','Sunkern','Kecleon']
-        monsters=[dict(name='MonsterName'+name,dexInternal=[number+1,0]) for number,name in enumerate(names)]
-        self.assertEqual(commonest(found,monsters),[3,1,2,4])
+        species='id,identifier,is_legendary,is_mythical\n1,nidoran-f,0,0\n2,zubat,0,0\n3,zapdos,1,0\n4,shinx,0,0\n5,gible,0,0\n6,manaphy,0,1\n7,rotom,0,0\n10001,rotom-heat,0,0\n'
+        types='pokemon_id,type_id,slot\n1,4,1\n2,4,1\n3,13,1\n4,13,1\n5,16,1\n5,5,2\n6,11,1\n7,13,1\n7,8,2\n10001,13,1\n'
+        names='id,identifier\n4,poison\n5,ground\n8,ghost\n11,water\n13,electric\n16,dragon\n'
+        config=[dict(id='cave',types=dict(electric=4,ghost=4)),dict(id='canyon',types=dict(ground=5,dragon=1)),dict(id='woods',types=dict(ghost=4,electric=4))]
+        found=dict(cave=[table(NIDORAN_F=5,ZAPDOS=5,ZUBAT=0)],canyon=[table(ZUBAT=5),table(NIDORAN_F=1)],woods=[])
+        self.assertEqual(residents(config,found,species,types,names),dict(cave=[1,4,7],canyon=[1,2,5],woods=[4,7]))
+    def test_every_configured_dungeon_names_regions_and_types(self):
+        for dungeon in json.loads((ROOT/'assets/dungeons.json').read_text(encoding='utf-8')):
+            self.assertTrue(dungeon['regions'] and dungeon['types'])
     def test_levitating_reads_species_only(self):
         self.assertEqual(levitating('pokemon_id,ability_id,is_hidden,slot\n92,26,0,1\n93,27,0,1\n487,26,0,1\n10007,26,0,1\n'),[92,487])
 

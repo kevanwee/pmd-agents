@@ -93,8 +93,11 @@ lists in `data/dungeon/<name>/pokemon_found.json` and movement types in
 `data/monster/monster_data.json`. The importer composes each tileset into one sheet of
 24 × 24 tiles, with animated tiles sampled from the native palette loops. Levitate data for
 newer Pokémon comes from `pokemon_abilities.csv` in the pinned PokeAPI data (BSD-3-Clause).
-Wild Pokémon sprites come from the pinned SpriteCollab revision, with their credit records,
-and are named in the in-guild Credits view.
+Pokémon that no chosen dungeon lists are placed by type, using `pokemon_species.csv`,
+`pokemon_types.csv` and `types.csv` from the same PokeAPI data.
+Wild Pokémon sprites come from the pinned SpriteCollab revision. Each species has a file in the
+pack's `wild` folder with its artists, source URLs and SHA-256 values. The in-guild Credits view
+names those met since the window opened.
 
 Floor layouts are original code, not game maps. All imported files are
 `local-reference-only`, carry a source URL and SHA-256 in the pack manifest, and stay out of

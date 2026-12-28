@@ -17,7 +17,7 @@ type Doing=Act|'follow'|'leave';
 interface Body extends Member {parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
 export const FOE_DISTANCE=29,FAR=77,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,FOE_ARRIVES=600,FOE_READY=300,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
-const FADE=300,RISE=40,FOLLOW_COST=3,FALLEN_BEHIND=3;
+const FADE=300,RISE=40,FOLLOW_COST=3,UNSEEN=.75,FALLEN_BEHIND=3;
 const EXITS:Partial<Record<Agent['outcome'],Exit>>={failed:'faint',interrupted:'warp'};
 const TOWARDS_VIEWER=0,TOWARDS_FOE=2;
 const SCENES:Record<Agent['activity'],Act>={idle:'rest',working:'explore',reading:'scout',editing:'battle',running:'battle',browsing:'browse',planning:'plan',delegating:'explore'};
@@ -40,8 +40,8 @@ export class Crew {
  readonly members=new Map<string,Member>();
  private readonly bodies=this.members as Map<string,Body>;
  private readonly ground:Tile[];
- private taken=new Set<number|undefined>();private arrivals=0;
- constructor(private readonly floor:Floor,private readonly pools:Pools,private readonly pack:Pack,private readonly wild:Species[],private readonly seen:Map<string,Seen>=new Map()){
+ private taken=new Set<number|undefined>();private met:number[]=[];
+ constructor(private readonly floor:Floor,private readonly pools:Pools,private readonly pack:Pack,private wild:Species[],private readonly seen:Map<string,Seen>=new Map()){
   this.ground=floor.rooms.flatMap(room=>Array.from({length:room.w*room.h},(_,n)=>({x:room.x+n%room.w,y:room.y+Math.floor(n/room.w)})));
  }
  sync(team:Teammate[]){
@@ -86,6 +86,10 @@ export class Crew {
     partner.leaving=!wanted;if(parent)partner.scene={place:'dungeon',act:'explore',stance:'ordinary',faded:parent.scene.faded};
    }
   }
+ }
+ populate(wild:Species[]){
+  this.wild=wild;
+  for(const body of this.bodies.values())if(body.foe&&!body.foe.species)body.foe.species=this.newcomer();
  }
  step(delta:number){for(const body of [...this.bodies.values()])this.advance(body,delta);}
  settle(still=false){
@@ -250,7 +254,10 @@ export class Crew {
  private newcomer():Species|undefined{
   const allowed=(list:Species[]|undefined)=>(list??[]).filter(species=>!this.taken.has(species.dex));
   const own=allowed(this.wild),choices=own.length?own:allowed(this.pack.wild);
-  return choices.length?choices[this.arrivals++%choices.length]:undefined;
+  const unseen=Math.floor(choices.length*UNSEEN),recent=this.met.slice(this.met.length-unseen),fresh=choices.filter(species=>!recent.includes(species.dex!));
+  const species=fresh[Math.floor(Math.random()*fresh.length)];
+  if(species)this.met=[...this.met,species.dex!].slice(-choices.length);
+  return species;
  }
  private fight(body:Body,delta:number){
   body.direction=TOWARDS_FOE;this.ageFoe(body,delta);

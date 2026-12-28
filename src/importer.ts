@@ -94,7 +94,7 @@ export async function together<T>(items:T[],limit:number,work:(item:T)=>Promise<
  if(failures.length)throw failures[0];
 }
 /** Write an import into the pack and append it to the manifest atomically. Existing entries with the same id are replaced. */
-export async function writeImport(root:string,result:ImportResult,validate:(root:string,s:Species)=>Promise<void>,list:'sprites'|'wild'='sprites'){
+export async function writeImport(root:string,result:ImportResult,validate:(root:string,s:Species)=>Promise<void>){
  return locked(resolve(root,'manifest.json'),async()=>{
  for(const [rel,bytes] of Object.entries(result.written)){
   if(!/^[-a-zA-Z0-9_./]+$/.test(rel)||rel.includes('..')||rel.startsWith('/'))throw Error('Invalid pack path');
@@ -103,7 +103,7 @@ export async function writeImport(root:string,result:ImportResult,validate:(root
  await validate(root,result.species);
  const manifestPath=resolve(root,'manifest.json');
  const manifest=JSON.parse(await readFile(manifestPath,'utf8')) as Pack&{files?:Receipt[]};
- manifest[list]=[...(manifest[list]??[]).filter(s=>s.id!==result.species.id),result.species];
+ manifest.sprites=[...manifest.sprites.filter(s=>s.id!==result.species.id),result.species];
  manifest.files=mergeFiles(manifest.files||[],result.files);
  const json=JSON.stringify(manifest)+'\n';
  if(manifest.sprites.length>1200||Buffer.byteLength(json)>16_000_000)throw Error('The pack has reached its supported size limit.');

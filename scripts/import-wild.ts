@@ -1,18 +1,19 @@
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {validateSpecies} from '../src/assets';
 import {loadDex,trackerFetch} from '../src/catalog';
-import {cachedFetch,importSpecies,together,writeImport,RAW,type ImportResult} from '../src/importer';
-const TOGETHER=5;
+import {cachedFetch,importSpecies,together,type ImportResult} from '../src/importer';
+import {moveListed,present,writeWild} from '../src/wild';
+const TOGETHER=10;
 const output=process.argv.indexOf('--output');
 if(output>=0&&!process.argv[output+1])throw Error('--output needs a pack directory');
 const root=resolve(output>=0?process.argv[output+1]:'assets/local');
 const manifest=JSON.parse(await readFile(resolve(root,'manifest.json'),'utf8'));
 if(!manifest.dungeons)throw Error('This pack has no dungeons yet. Run npm run import:scenery first.');
 const {dungeons}=JSON.parse(await readFile(resolve(root,manifest.dungeons),'utf8')) as {dungeons:{wild:number[]}[]};
-const imported=new Set<string>((manifest.wild??[]).filter((species:{source?:string})=>species.source?.startsWith(RAW)).map((species:{id:string})=>species.id));
+await moveListed(root);
+const imported=await present(root);
 const idOf=(dex:number)=>'wild-'+String(dex).padStart(4,'0');
-const waiting=[...new Set(dungeons.flatMap(dungeon=>dungeon.wild))].filter(dex=>!imported.has(idOf(dex)));
+const waiting=[...new Set(dungeons.flatMap(dungeon=>dungeon.wild))].filter(dex=>!imported.has(dex));
 const catalog=await loadDex(root,trackerFetch),get=cachedFetch(root);
 const names=new TextDecoder().decode(await get('spritebot_credits.txt'));
 let added=0;const unusable:string[]=[];
@@ -26,7 +27,7 @@ await together(waiting,TOGETHER,async dex=>{
   if(failedDownload)throw error;
   unusable.push(idOf(dex)+' ('+(error as Error).message+')');return;
  }
- await writeImport(root,result,validateSpecies,'wild');added++;
- console.log('Added '+species.name);
+ await writeWild(root,result);added++;
+ if(added%50===0)console.log(added+' of '+waiting.length);
 });
 console.log(`${added} wild Pokémon added, ${imported.size} already present.`+(unusable.length?' Skipped: '+unusable.join(', '):''));

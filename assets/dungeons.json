@@ -1,12 +1,12 @@
 [
- {"id":"tinywoods","name":"Tiny Woods","directory":"TinyWoods","tileset":14,"pools":"water"},
- {"id":"thunderwavecave","name":"Thunderwave Cave","directory":"ThunderwaveCave","tileset":50,"pools":"water"},
- {"id":"mtsteel","name":"Mt. Steel","directory":"MtSteel","tileset":39,"pools":"water"},
- {"id":"sinisterwoods","name":"Sinister Woods","directory":"SinisterWoods","tileset":41,"pools":"water"},
- {"id":"silentchasm","name":"Silent Chasm","directory":"SilentChasm","tileset":2,"pools":"water"},
- {"id":"greatcanyon","name":"Great Canyon","directory":"GreatCanyon","tileset":44,"pools":"water"},
- {"id":"mtblaze","name":"Mt. Blaze","directory":"MtBlaze","tileset":46,"pools":"lava"},
- {"id":"frostyforest","name":"Frosty Forest","directory":"FrostyForest","tileset":36,"pools":"water"},
- {"id":"skytower","name":"Sky Tower","directory":"SkyTower","tileset":35,"pools":"sky"},
- {"id":"stormysea","name":"Stormy Sea","directory":"StormySea","tileset":49,"pools":"water"}
+ {"id":"tinywoods","name":"Tiny Woods","tileset":14,"pools":"water","regions":["TinyWoods","UproarForest","HowlingForest"],"types":{"grass":3,"bug":3,"normal":3,"fairy":2,"flying":1}},
+ {"id":"thunderwavecave","name":"Thunderwave Cave","tileset":50,"pools":"water","regions":["ThunderwaveCave","LightningField","MtThunder","MtThunderPeak"],"types":{"electric":5,"steel":1,"normal":1}},
+ {"id":"mtsteel","name":"Mt. Steel","tileset":39,"pools":"water","regions":["MtSteel","RockPath","LapisCave","MtFaraway"],"types":{"steel":4,"fighting":4,"rock":2}},
+ {"id":"sinisterwoods","name":"Sinister Woods","tileset":41,"pools":"water","regions":["SinisterWoods","DarknightRelic","MurkyCave"],"types":{"ghost":4,"poison":2,"dark":3,"grass":2,"bug":1,"fairy":1}},
+ {"id":"silentchasm","name":"Silent Chasm","tileset":2,"pools":"water","regions":["SilentChasm","PitfallValley","SolarCave"],"types":{"poison":4,"bug":2,"psychic":2,"dark":3}},
+ {"id":"greatcanyon","name":"Great Canyon","tileset":44,"pools":"water","regions":["GreatCanyon","DesertRegion","WyvernHill","NorthernRange","SouthernCavern"],"types":{"ground":4,"rock":4,"flying":2,"dragon":2,"normal":1}},
+ {"id":"mtblaze","name":"Mt. Blaze","tileset":46,"pools":"lava","regions":["MtBlaze","MtBlazePeak","FieryField","MagmaCavern","MagmaCavernPit"],"types":{"fire":6,"rock":1,"ground":1}},
+ {"id":"frostyforest","name":"Frosty Forest","tileset":36,"pools":"water","regions":["FrostyForest","FrostyGrotto","MtFreeze","MtFreezePeak","SnowPath","NorthwindField"],"types":{"ice":6,"normal":1}},
+ {"id":"skytower","name":"Sky Tower","tileset":35,"pools":"sky","regions":["SkyTower","SkyTowerSummit"],"types":{"flying":4,"dragon":4,"psychic":4,"fairy":3,"ghost":1}},
+ {"id":"stormysea","name":"Stormy Sea","tileset":49,"pools":"water","regions":["StormySea","SilverTrench","GrandSea","FaroffSea","WondrousSea","MarvelousSea","WaterfallPond"],"types":{"water":5}}
 ]

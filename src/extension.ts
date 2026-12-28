@@ -13,6 +13,7 @@ import {Expedition} from './expedition';
 import {startReceiver} from './receiver';
 import {prepareSetup,installSetup,type HookPlan} from './setup';
 import {loadPack,validateSpecies} from './assets';
+import {loadCast} from './wild';
 import {loadDex,trackerFetch} from './catalog';
 import {portraitFile,portraitPath,type Dex} from './dex';
 import {cachedFetch,ensurePortraits,importSpecies,writeImport} from './importer';
@@ -72,11 +73,15 @@ export async function activate(context:vscode.ExtensionContext) {
  const evidence=sessions.evidence;
  let watcher:ReturnType<typeof startTranscriptWatcher>|undefined;
  let publishTimer:ReturnType<typeof setTimeout>|undefined;
- const expedition=new Expedition();let dungeons:string[]=[];
+ const expedition=new Expedition();let residents=new Map<string,number[]>(),packRoot='';
  const explore=()=>{
   const linked=new Set(sessions.links.values());
   const all=[...store.agents.values()];
-  return expedition.update(all.filter(a=>a.attached&&!a.ended&&!linked.has(a.id)).map(a=>({...a,helpers:helpersOf(a,all)})),dungeons);
+  return expedition.update(all.filter(a=>a.attached&&!a.ended&&!linked.has(a.id)).map(a=>({...a,helpers:helpersOf(a,all)})),[...residents.keys()]);
+ };
+ const castFor=async({dungeon,seed}:{dungeon?:unknown;seed?:unknown})=>{
+  const living=residents.get(String(dungeon))??[];
+  return {type:'wild',dungeon,seed,species:Number.isInteger(seed)?await loadCast(packRoot,living,seed as number):[]};
  };
  const snapshot=()=>(spawn(),{type:'snapshot',expedition:explore(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:context.workspaceState.get<string>('scene','forest'),quiet:context.workspaceState.get<boolean>('quiet',false),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
  const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());},80);};
@@ -126,7 +131,7 @@ export async function activate(context:vscode.ExtensionContext) {
  async function openPack(directory:string){
   const pack=await loadPack(directory);
   pack.sprites.forEach(addToPack);
-  dungeons=pack.dungeons?.dungeons.map(dungeon=>dungeon.id)??[];
+  packRoot=directory;residents=new Map(pack.dungeons?.dungeons.map(dungeon=>[dungeon.id,dungeon.wild]));
   return pack;
  }
  async function mount(webview:vscode.Webview,presentation:'full'|'widget') {
@@ -194,6 +199,7 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='scene'&&typeof msg.id==='string'&&pack?.maps.some(m=>m.id===msg.id)){await context.workspaceState.update('scene',msg.id);publish();}
     if(msg.type==='autoConnect'&&typeof msg.enabled==='boolean'){await vscode.workspace.getConfiguration('pmdAgents').update('autoConnect',msg.enabled,vscode.ConfigurationTarget.Workspace);reconcile();publish();}
     if(msg.type==='autoAttach'&&typeof msg.enabled==='boolean'){await vscode.workspace.getConfiguration('pmdAgents').update('autoAttach',msg.enabled,vscode.ConfigurationTarget.Workspace);reconcile();publish();}
+    if(msg.type==='wild')void webview.postMessage(await castFor(msg));
     if(msg.type==='rescan')await watcher?.rescan();
     if(msg.type==='addWorkspaceFolder')await vscode.commands.executeCommand('workbench.action.addRootFolder');
     if(msg.type==='character'&&typeof msg.id==='string'&&store.agents.has(msg.id)&&pack?.sprites.some(s=>s.id===msg.species)){
@@ -281,6 +287,7 @@ export async function activate(context:vscode.ExtensionContext) {
    if(message.type==='desktopStopped'){desktop=undefined;desktopBound=false;ownerMinimized=false;visibility();}
    if(message.type==='ready'){desktop?.send({type:'message',message:snapshot()});}
    if(message.type==='openGuild')await open();
+   if(message.type==='wild')current.send({type:'message',message:await castFor(message)});
    if(message.type==='scene'&&typeof message.id==='string'){
     const pack=(desktopBoot?.boot as {pack?:Pack})?.pack;
     if(pack?.maps.some(map=>map.id===message.id)){await context.workspaceState.update('scene',message.id);publish();}
