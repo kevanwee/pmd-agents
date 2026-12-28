@@ -2,7 +2,7 @@
 
 **Your coding agents, as a Pokémon Mystery Dungeon exploration team.**
 
-PMD Agents is a local VS Code extension inspired by [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents). Codex chats, Claude Code sessions and terminal jobs appear as Pokémon in selectable PMD Friend Areas: training against Substitute while working, scouting while reading, and stopping when they need your attention.
+PMD Agents is a local VS Code extension inspired by [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents). Codex chats, Claude Code sessions and terminal jobs appear as Pokémon that rest in a PMD Friend Area and enter a mystery dungeon when they start working: exploring while they think, scouting while they read, battling wild Pokémon while they edit, and stopping when they need your attention.
 
 [![Checks](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/release-0.7.2-529b72)](https://github.com/kevanwee/pmd-agents/releases/tag/v0.7.2)
@@ -36,7 +36,10 @@ The original code uses a [proprietary use licence](LICENSE): installation and pe
 - **Observes your existing workflow.** Keep using native Codex and Claude Code chats and VS Code terminals. PMD Agents is an observer, not a replacement chat client.
 - **Uses authentic PMD animations.** Directional sheets, native frame durations, portraits and shadow anchors; no four-frame sprite assumptions.
 - **Reconnects automatically.** Supported recent workspace chats join without Scan or Add. Overlapping guild windows pause automatic attachment instead of silently claiming the same chat.
-- **Makes activity visible.** Each Pokémon trains against Substitute with moves it learns in Red Rescue Team, drawn with the game's own effects. Editing and thinking rotate its ordinary moves; running a command charges up its strongest. Newer Pokémon use moves of their type. Attention stops training immediately.
+- **Shows who is busy by where they are.** Resting teammates stay at the base; working ones enter one of ten Red Rescue Team dungeons on a freshly generated floor, and leave by the stairs when their turn finishes.
+- **Finds anyone with one click.** Both widgets have a second screen under the view with a card for every agent. Click one to follow it, or leave **Auto** on: the camera goes to whoever needs you first, then to whoever acted last. An agent you picked is never left; others that need you turn red.
+- **Makes terrain matter.** Swimmers cross water, Fire types cross lava, and Pokémon that float cross everything. The rest walk around, and every room can always be reached on foot.
+- **Makes activity visible.** Each Pokémon fights wild Pokémon with moves it learns in Red Rescue Team, drawn with the game's own effects. Editing rotates its ordinary moves; running a command charges up its strongest. Newer Pokémon use moves of their type. Attention stops a battle immediately.
 - **Rests like a guild.** Idle teammates sit, eat and look around before they fall asleep, using the poses their sprite has.
 - **Keeps session identity stable.** Teammates joining or leaving does not reshuffle existing Pokémon. Extra sessions use additional clearings.
 - **Shows its evidence.** An Activity journal lists observed events, timestamps and sources. Missing evidence becomes uncertainty, never invented success.
@@ -135,7 +138,7 @@ The extension can observe sessions without artwork; the scene needs a complete l
 
 ### Import artwork
 
-Source sheets and game maps are **not included in Git or the VSIX**. The importer downloads pinned SpriteCollab sheets, all 57 original Red Rescue Team Friend Areas from [pret/pmd-red](https://github.com/pret/pmd-red), 16 Explorers of Sky Friend Areas from [pret/pmd-sky](https://github.com/pret/pmd-sky) when [skytemple-files](https://github.com/SkyTemple/skytemple-files) is installed (Python 3.10–3.13), and Pixelify Sans. Maps are decoded from native tile and palette data, including original palette frames and durations, with source hashes recorded in the local pack. Python and Pillow are required. To refresh maps and move effects while preserving your imported Pokemon, run `npm run import:scenery -- --output C:/path/to/your/pack`. A pack from an earlier version keeps working without moves; [setup](docs/SETUP.md#upgrade-an-existing-pack) explains how to upgrade it.
+Source sheets and game maps are **not included in Git or the VSIX**. The importer downloads pinned SpriteCollab sheets, all 57 original Red Rescue Team Friend Areas from [pret/pmd-red](https://github.com/pret/pmd-red), 16 Explorers of Sky Friend Areas from [pret/pmd-sky](https://github.com/pret/pmd-sky) when [skytemple-files](https://github.com/SkyTemple/skytemple-files) is installed (Python 3.10–3.13), and Pixelify Sans. Maps are decoded from native tile and palette data, including original palette frames and durations, with source hashes recorded in the local pack. Python and Pillow are required. To refresh maps, move effects and dungeons while preserving your imported Pokemon, run `npm run import:scenery -- --output C:/path/to/your/pack`, then `npm run import:wild -- --output C:/path/to/your/pack` for the dungeons' wild Pokémon. A pack from an earlier version keeps working without moves or dungeons; [setup](docs/SETUP.md#upgrade-an-existing-pack) explains how to upgrade it.
 
 ```powershell
 python -m pip install Pillow
@@ -189,13 +192,21 @@ In **Activity**, use the source picker to switch between Codex, Claude and termi
 
 | Observed state | Pokémon behaviour |
 | --- | --- |
-| Working / thinking / responding | Use ordinary moves on Substitute, then explore between bouts |
-| Reading / searching | Routes across the clearing |
-| Editing | Ordinary moves and exploration circuit |
-| Running a command | Charge and use the strongest move, then explore |
-| Approval or input requested | Idle in place with an attention bubble |
-| Turn finished | Wander, rest with idle poses, then sleep |
-| Stale, paused or unavailable observation | Stop and show uncertainty |
+| New prompt | Leaves the base and enters the dungeon |
+| Working / thinking / responding | Explores from room to room |
+| Reading / searching | Scouts one room and looks around |
+| Editing | Battles a wild Pokémon with its ordinary moves |
+| Running a command | Charges and battles with its strongest move |
+| Approval or input requested | Stands still where it is with `!` or `?` |
+| Turn finished | Takes the stairs back to base, rests with idle poses, then sleeps |
+| Turn failed | Returns to base with `!` |
+| Stale, paused or unavailable observation | Stays where it was, faded, with `…` |
+
+Battles, wild Pokémon, floors and stairs are decoration. A wild Pokémon fainting never means the code works, and leaving by the stairs means “turn finished”, never “task succeeded”. Codex reports most of its work as one general command tool, so its agents mostly show the command scene.
+
+A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. All views show the same floor, though positions can differ slightly between them.
+
+A pack without dungeons keeps the earlier scenes: agents train against Substitute in the Friend Area.
 
 A change of activity lets the current move finish; a request for your attention stops it at once. Moves without a hit effect of their own show particles in the colour of the move’s type. Without move data, Pokémon use their attack sheets with particles in the colours of their primary type. Attacks, effects and hit reactions are decorative; they do not count tool calls, measure progress or imply successful work.
 
@@ -281,7 +292,8 @@ See the [0.4.3 code review](docs/REVIEW-2026-10-10.md) for findings and remainin
 - [x] Main-series game view as the primary storage layout, with every box icon, front and shiny sprite and typed move colours
 - [ ] Durable exact-window manual attachment restoration and process reconciliation
 - [x] Native moves with the game's effects, chosen from each Pokémon's learnset, and idle poses
-- [ ] A dungeon that busy teammates explore, with a roster strip and a camera that follows the action ([design](docs/superpowers/specs/2026-12-28-living-dungeon-design.md))
+- [x] A dungeon that busy teammates explore, with terrain, wild Pokémon, a second screen and a camera that follows the action ([design](docs/superpowers/specs/2026-12-28-living-dungeon-design.md))
+- [ ] Scenes for errors, subagents, to-do lists, web searches, failed and interrupted turns, and deeper floors
 - [ ] Optional sound effects from the game, off by default
 
 The [full plan](docs/PLAN.md) separates delivered work from future proposals. [Research](docs/RESEARCH.md) records the predecessor review and archive receipt.

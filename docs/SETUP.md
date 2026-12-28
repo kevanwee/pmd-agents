@@ -36,18 +36,20 @@ replace it. Do not attach your pack, transcripts or full VS Code logs to issues.
 
 ### Upgrade an existing pack
 
-Packs from earlier versions keep working without moves and idle poses. To add
-them, make a copy of the pack, then run both commands from a source checkout with
+Packs from earlier versions keep working without moves, idle poses and dungeons.
+To add them, make a copy of the pack, then run the commands in this order from a source checkout with
 Node.js, its dependencies, Python and Pillow installed, and reload the window:
 
 ```powershell
 npm run import:training -- --output "C:/path/to/your/pack"
 npm run import:scenery -- --output "C:/path/to/your/pack"
+npm run import:wild -- --output "C:/path/to/your/pack"
 ```
 
 The first adds battle and idle animations to every Pokémon in the pack. The
-second refreshes the maps and adds move effects. Both preserve the roster and
-session assignments. A failed download leaves completed Pokémon usable; run the
+second refreshes the maps and adds move effects and ten dungeons. The third adds
+the 40 wild Pokémon that live in them; without it, agents battle Substitute in
+the dungeon. All three preserve the roster and session assignments. A failed download leaves completed Pokémon usable; run the
 command again to continue. A battle or idle sheet that is unusable at the source is
 skipped and named; that Pokémon uses another pose instead. Explorers of Sky maps already in the pack are kept when
 skytemple-files is not installed.

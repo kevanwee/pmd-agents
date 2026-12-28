@@ -441,3 +441,42 @@ Substitute, charging before the strong move, a move finishing across an activity
 change, an approval clearing every effect on one frame, rest poses, and a pack
 without moves behaving as before. The VSIX holds 16 files with no artwork or move
 data.
+
+## Dungeon, terrain and second screen: stage 2 of 1.0.0 (28 December 2026)
+
+Working agents leave the base for a generated floor in one of ten Red Rescue Team
+dungeons. The [design](superpowers/specs/2026-12-28-living-dungeon-design.md) and
+[plan](superpowers/plans/2026-12-28-stage-2-dungeon.md) hold the decisions. Decided while
+building:
+
+- An expedition ends 20 seconds after the last agent goes idle, not at once. "Everyone is
+  back at base" includes the walk, and a quick follow-up prompt must turn a lone agent round
+  instead of moving it to another dungeon.
+- Views place agents directly on first display or when a floor is replaced under them.
+  Otherwise they enter by the stairs.
+- Auto follows agents that need approval or input. A failed turn is marked red but does not
+  hold the camera, because it can stay failed for hours.
+- Auto prefers agents at work over one that has just finished.
+- Agents keep a tile of distance from other agents' battles while there is room.
+- A damaged wild Pokémon is dropped and named under Connections; the dungeons stay.
+
+Measured on the owner's Windows machine with the 12-Pokémon development pack:
+
+| | Without dungeons | With dungeons |
+| --- | --- | --- |
+| Pack additions | | 0.8 MB of tilesets and data, 1.8 MB of wild sprites, 8.6 MB of source records |
+| Page start to first frame, eight agents, median of 13 | 221 ms | 248 ms |
+| Average frame, eight agents at 460 × 440 | | 0.4 ms (limit 4 ms) |
+
+Loading and validating that pack takes about 110 ms. `manifest.json` is 1.3 MB.
+
+Every species in the development pack (12 roster, 40 wild) and in the owner's installed pack
+(55) resolves to a movement type.
+
+Validated on 28 December 2026: `npm run check`, the 26 importer tests, `test:browser`,
+`test:training`, `test:widget`, `test:dungeon`, `test:native`, `test:extension` and
+`test:package` all exit 0. The packaged VSIX has 16 files and no artwork or game data.
+The owner's installed pack has not been upgraded.
+
+Not in this stage: errors and traps, partners, to-dos, web search, failed and interrupted
+scenes, deeper floors. The label always says Floor 1.
