@@ -41,7 +41,7 @@ pre{overflow-x:auto;padding:16px 16px 68px;font:14px/1.7 Consolas,ui-monospace,m
 #copy{position:absolute;right:12px;bottom:12px}
 footer{display:grid;gap:12px;padding:32px clamp(16px,3vw,40px) 40px;background:var(--ground);border-top:2px solid var(--inner);font-size:15px}footer p{max-width:100ch}
 dialog{width:min(1200px,calc(100% - 24px),calc((100dvh - 110px)*16/9));max-width:none;padding:0;border:3px solid var(--edge);border-radius:14px;background:var(--box);color:var(--soft);overflow:hidden}dialog::backdrop{background:#000c}
-dialog video{display:block;width:100%;aspect-ratio:16/9}dialog form{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 10px 20px}
+dialog video{display:block;width:100%;aspect-ratio:16/9}dialog form{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:10px 12px 10px 20px}
 @media(max-width:640px){body{font-size:16px}header{gap:8px}.name{font-size:18px}#floor{font-size:15px;padding-left:8px;line-height:1.15}header .button{display:none}.name{white-space:nowrap}section{padding-bottom:16px}section>.box{bottom:16px}.box{padding:22px 20px;gap:14px}.box .row>*{flex:1 1 auto;justify-content:center}dl div{grid-template-columns:7.5em 1fr;padding:6px 0}li{padding-left:36px}pre{font-size:12.5px}}
 @media(max-height:640px){section>.box{position:static}section{min-height:140svh}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#title.shown{animation:none}}

@@ -60,7 +60,7 @@ not an announcement or a completed release. Use the exact reviewed commit:
 
 ```powershell
 $releaseCommit = git rev-parse HEAD
-gh release create v0.7.2 artifacts/pmd-agents-0.7.2.vsix artifacts/pmd-agents-0.7.2.vsix.sha256 --repo kevanwee/pmd-agents --target $releaseCommit --title 'PMD Agents 0.7.2' --notes-file docs/releases/0.7.2.md --draft
+gh release create v1.0.0 artifacts/pmd-agents-1.0.0.vsix artifacts/pmd-agents-1.0.0.vsix.sha256 --repo kevanwee/pmd-agents --target $releaseCommit --title 'PMD Agents 1.0.0' --notes-file docs/releases/1.0.0.md --draft
 ```
 
 Inspect the draft's commit, notes, files and checksums. When publication is
