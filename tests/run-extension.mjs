@@ -1,4 +1,5 @@
 import {runTests,resolveCliPathFromVSCodeExecutablePath} from '@vscode/test-electron';
+import assert from 'node:assert/strict';
 import {join,resolve} from 'node:path';
 import {mkdir,writeFile,mkdtemp,readFile,readdir,utimes} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
@@ -40,7 +41,7 @@ const registry=join(base,'test-registry'),crashedLease=join(registry,'workspaces
 await mkdir(join(registry,'workspaces'),{recursive:true});
 await writeFile(crashedLease,Buffer.alloc(576));await utimes(crashedLease,yesterday,yesterday);
 const emptyPack=join(base,'empty-pack');if(packaged)await mkdir(emptyPack);
-const settings={'security.workspace.trust.enabled':false,'terminal.integrated.shellIntegration.enabled':true,'terminal.integrated.defaultProfile.windows':'PowerShell','workbench.startupEditor':'none',...(packaged?{'pmdAgents.assetPath':emptyPack}:{'pmdAgents.favorites':['squirtle','pikachu','charmander']})};
+const settings={'security.workspace.trust.enabled':false,'terminal.integrated.shellIntegration.enabled':true,'terminal.integrated.defaultProfile.windows':'PowerShell','workbench.startupEditor':'none',...(packaged?{'pmdAgents.assetPath':emptyPack}:{'pmdAgents.favorites':['squirtle','missingno','charmander']})};
 await writeFile(profile+'/User/settings.json',JSON.stringify(settings));
 const run=profile=>runTests({
  vscodeExecutablePath:executable,
@@ -49,6 +50,7 @@ const run=profile=>runTests({
  launchArgs:[resolve('artifacts/test-workspace'),'--user-data-dir',profile,'--extensions-dir',extensions,'--disable-extensions','--skip-welcome','--skip-release-notes','--disable-workspace-trust'],
  extensionTestsEnv:{PMD_AGENTS_REGISTRY:registry,CODEX_HOME:codexHome,CLAUDE_CONFIG_DIR:claudeHome}
 });
+const manifest='assets/local/manifest.json',packBefore=existsSync(manifest)&&await readFile(manifest,'utf8');
 await run(profile);
 if(!packaged&&process.platform==='win32'&&existsSync('assets/local/dungeons')){
  const closed=await mkdtemp(resolve('artifacts/closed-widget-'));await mkdir(closed+'/User',{recursive:true});
@@ -56,4 +58,5 @@ if(!packaged&&process.platform==='win32'&&existsSync('assets/local/dungeons')){
  await writeFile(claudeLogs+'/fixture.jsonl',claudeTurn());
  await run(closed);
 }
+if(packBefore)assert.ok(await readFile(manifest,'utf8')===packBefore,'The run changed the local artwork pack that the other suites share');
 if(packaged)console.log('Installed VSIX passed in a fresh profile with an explicitly empty asset pack: '+base);
