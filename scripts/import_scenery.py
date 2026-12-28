@@ -8,6 +8,8 @@ import hashlib, json
 from pathlib import Path
 from rescue_scenery import export, MAPS
 from rescue_maps import export as export_any
+from sky_cache import BASE as SKY_BASE, cache_name
+from rescue_moves import export as export_moves
 ROOT=Path(__file__).resolve().parents[1]
 CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original game artwork, decoded from pinned pret/pmd-red map data. Local reference only.'
 SKY_CREDIT='Pokemon Mystery Dungeon: Explorers of Sky; original game artwork, decoded from pinned pret/pmd-sky map data. Local reference only.'
@@ -28,6 +30,14 @@ def receipt(source):
 
 def kept_sky(manifest):
     return [m for m in manifest.get('maps',[]) if m['credit']==SKY_CREDIT]
+
+def kept_receipts(receipts, replaced):
+    kept={}
+    for record in receipts:
+        if record['file'].startswith('sources/scenery/') and record['source'].startswith(SKY_BASE):
+            record=dict(record,file='sources/scenery/'+cache_name(record['source'].removeprefix(SKY_BASE)))
+        if record['file'] not in replaced: kept[record['file']]=record
+    return list(kept.values())
 
 def import_scenery(out, manifest):
     out=Path(out); maps=[]; records=[]
@@ -55,9 +65,13 @@ def import_scenery(out, manifest):
     else:
         for area in areas:
             if area.get('map'): add(area['id'],export_sky(area['map'],area['id'],out/'maps',out/'sources/scenery'),SKY_CREDIT)
+    moves=export_moves(out/'moves',out/'sources/moves')
+    manifest['moves']='moves/moves.json'
+    records+=[dict(file='sources/moves/'+source['file'],source=source['url'],sha256=source['sha256'],distribution='local-reference-only',changes='Unmodified native move data') for source in moves['sources']]
+    for filename in moves['files']:
+        records.append(dict(file='moves/'+filename,source=moves['sources'][0]['url'],sha256=hashlib.sha256((out/'moves'/filename).read_bytes()).hexdigest(),distribution='local-reference-only',changes='Decoded effect frames, palettes and native frame durations'))
     replaced={r['file'] for r in records}
-    sources={r['source'] for r in records}
-    manifest['files']=[r for r in manifest.get('files',[]) if r['file'] not in replaced and not (r['file'].startswith('sources/scenery/') and r['source'] in sources)]+records
+    manifest['files']=kept_receipts(manifest.get('files',[]),replaced)+records
     # Keep stable ids for existing saved scene preferences.
     manifest['maps']=sorted(maps,key=lambda m:(0 if m['id']=='meadow' else 1 if m['id']=='forest' else 2))
     return manifest
@@ -67,4 +81,4 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--output',default=str(ROOT/'assets/local'));args=parser.parse_args();out=Path(args.output)
     path=out/'manifest.json';manifest=import_scenery(out,json.loads(path.read_text(encoding='utf-8')))
     temp=path.with_suffix('.json.tmp');temp.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8');temp.replace(path)
-    print(f"Imported {len(manifest['maps'])} native Friend Areas; existing Pokemon preserved.")
+    print(f"Imported {len(manifest['maps'])} native Friend Areas and {len(list((out/'moves').glob('*.png')))} move effects; existing Pokemon preserved.")

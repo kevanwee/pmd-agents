@@ -1,7 +1,7 @@
 import tempfile, unittest
 from pathlib import Path
-from import_scenery import SKY_CREDIT, CREDIT, kept_sky, receipt
-from sky_cache import fetch
+from import_scenery import SKY_CREDIT, CREDIT, kept_receipts, kept_sky, receipt
+from sky_cache import BASE, fetch
 
 class SceneryUpgradeTests(unittest.TestCase):
     def test_sky_receipts_name_the_cached_file(self):
@@ -16,5 +16,12 @@ class SceneryUpgradeTests(unittest.TestCase):
         manifest=dict(maps=[dict(id='meadow',credit=CREDIT),dict(id='magmaplatform',credit=SKY_CREDIT)])
         self.assertEqual(kept_sky(manifest),[dict(id='magmaplatform',credit=SKY_CREDIT)])
         self.assertEqual(kept_sky({}),[])
+    def test_receipts_written_with_the_wrong_sky_name_are_repaired_once(self):
+        wrong=dict(file='sources/scenery/d17p11a.bma',source=BASE+'MAP_BG/d17p11a.bma')
+        rescue=dict(file='sources/scenery/H01P01.bpl',source='https://example.test/H01P01.bpl')
+        strip=dict(file='maps/magmaplatform.png',source=BASE+'MAP_BG/d17p11a.bma')
+        kept=kept_receipts([wrong,dict(wrong),rescue,strip],replaced={'sources/scenery/other'})
+        self.assertEqual(kept,[dict(wrong,file='sources/scenery/MAP_BG_d17p11a.bma'),rescue,strip])
+        self.assertEqual(kept_receipts([rescue],replaced={rescue['file']}),[])
 
 if __name__=='__main__': unittest.main()
