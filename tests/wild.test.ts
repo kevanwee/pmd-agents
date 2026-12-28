@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm,symlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename,join} from 'node:path';
 import {CAST,castOf,loadCast,writeWild,moveListed} from '../src/wild';
 import {loadPack} from '../src/assets';
 import {dungeonData,wildSpecies,writePack} from './fixtures';
@@ -21,6 +21,10 @@ test('a cast loads from the pack without its damaged members',()=>inPack(async d
  assert.deepEqual((await loadCast(dir,[16,191,265,300],1)).map(species=>species.dex).sort((a,b)=>a!-b!),[16,191,265]);
  await writeFile(join(dir,'wild','0191.json'),'{broken');const wrong=wildSpecies(265);wrong.animations.Idle.w=99;await writeFile(join(dir,'wild','0265.json'),JSON.stringify({species:wrong,files:[]}));
  assert.deepEqual((await loadCast(dir,[16,191,265],1)).map(species=>species.dex),[16]);
+}));
+test('a cast loads through a linked folder and a path written another way',()=>inPack(async dir=>{
+ await save(dir,16);const link=dir+'-link';await symlink(dir,link,'junction');
+ try{for(const root of [link,dir+'/../'+basename(dir)])assert.equal((await loadCast(root,[16],1)).length,1,root);}finally{await rm(link,{recursive:true,force:true});}
 }));
 test('wild Pokémon stay out of the manifest, and those listed there move out',()=>inPack(async dir=>{
  await moveListed(dir);assert.deepEqual(await readdir(join(dir,'wild')),['0016.json','0191.json']);

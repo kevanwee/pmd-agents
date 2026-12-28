@@ -26,6 +26,7 @@ async function header(root:string,name:unknown){
 const point=(v:unknown,w:number,h:number)=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&v[0]>=0&&v[0]<w&&v[1]>=0&&v[1]<h;
 /** One species (or the Substitute dummy): ids, credits, every required sheet's geometry, anchors and timing. */
 export async function validateSpecies(root:string,s:Species,dummy=false){
+ root=await realpath(root);
  if(!/^[a-z0-9-]{1,48}$/.test(s.id)||typeof s.name!=='string'||s.name.length>60||!Array.isArray(s.artists)||(!dummy&&!Array.isArray(s.portraitCredits)))throw Error('Invalid species');
  if(s.shadow!==undefined&&![0,1,2].includes(s.shadow))throw Error('Invalid shadow size');
  if(s.form!==undefined&&(typeof s.form!=='object'||!/^[0-9]{4}(\/[0-9]{4}){0,4}$/.test(s.form.path)||typeof s.form.label!=='string'||s.form.label.length>60))throw Error('Invalid form');
