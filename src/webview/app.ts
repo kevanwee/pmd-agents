@@ -12,7 +12,7 @@ import {frameAt,facing,type Pack,type Species,type Point} from '../world';
 import {crossingOf,type Dungeon} from '../dungeons';
 import {generateFloor,TILE,type Floor} from '../floor';
 import {Expedition,type ExpeditionState} from '../expedition';
-import {Crew,faintLength,FOE_DISTANCE,type Member} from '../crew';
+import {Crew,faintLength,type Member,type Seen} from '../crew';
 import {Director,candidateOf,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
 import {renderCards} from './cards';
@@ -93,6 +93,7 @@ interface Leaver {species:Species;p:Point;direction:number;left:number}
 const LEAVE_TIME=400,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
 const director=new Director();
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,firstDisplay=true;
+const seen=new Map<string,Seen>();
 let following='',place:'base'|'dungeon'='base',camera:Point|undefined,leavers=new Map<string,Leaver>(),markers:Marker[]=[],drawTimes:number[]=[];
 const residents=()=>shown().filter(a=>!delve?.crew.members.has(a.id));
 const rank=(a:Agent)=>({approval:0,input:1,error:2,none:3}[a.attention]);
@@ -111,7 +112,7 @@ function explore(){
  if(entering){
   const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
   for(const sp of wild)for(const action of ['Idle','Hurt'])if(sp.animations[action])img(sp.animations[action].file,false);
-  delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild),time:0};camera=undefined;
+  delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild,seen),time:0};camera=undefined;
  }
  delve?.crew.sync(team);
  if(entering&&settled||still())delve?.crew.settle();
@@ -408,7 +409,7 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
  const stairs=img(pack!.dungeons!.stairs,false);if(stairs)ctx.drawImage(stairs,floor.stairs.x*TILE,floor.stairs.y*TILE);
  const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
  const places=team.map(({member,sp})=>{
-  const foePoint={x:member.p.x+FOE_DISTANCE,y:member.p.y},foe=member.foe&&drawFoe(member,foePoint);
+  const foePoint={x:member.p.x+member.foeDistance,y:member.p.y},foe=member.foe&&drawFoe(member,foePoint);
   return {user:drawMember(member,sp),foe,foePoint};
  });
  for(const [n,{member,agent,sp}] of team.entries()){

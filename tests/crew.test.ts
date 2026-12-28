@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Crew,sceneOf,type Member} from '../src/crew';
+import {Crew,sceneOf,FAR,FOE_DISTANCE,LINGER,type Member,type Seen} from '../src/crew';
 import {generateFloor,tileAt,TILE,GROUND,POOL,type Floor} from '../src/floor';
 import type {Activity,Agent} from '../src/core';
 import type {Pack,Species} from '../src/world';
@@ -9,7 +9,7 @@ const animation={file:'mon.png',w:16,h:16,rows:8,durations:[6],anchors:[[[8,8]]]
 const species=(id:string,dex:number,extra:string[]=[]):Species=>({id,name:id,dex,element:'normal',portrait:'mon.png',artists:[],portraitCredits:[],animations:Object.fromEntries(['Idle','Walk','Attack','Sleep','Hurt',...extra].map(name=>[name,animation]))});
 const WILD=[species('wild-0016',16),species('wild-0191',191),species('wild-0265',265)];
 const pack=(changes:Partial<Pack>={}):Pack=>({version:1,sprites:[],maps:[],moves:moveData(),dungeons:dungeonData(),wild:WILD,...changes});
-const eevee=species('eevee',133,['LookUp']),charmander=species('charmander',4),squirtle=species('squirtle',7);
+const eevee=species('eevee',133,['LookUp','Nod']),charmander=species('charmander',4),squirtle=species('squirtle',7);
 const agent=(id:string,activity:Activity,changes:Partial<Agent>={}):Agent=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:0,tools:{},started:0,finished:0,errors:0,erred:false,...changes});
 const entry=(id:string,activity:Activity,mon=eevee,changes:Partial<Agent>={},uncertain=false)=>({agent:agent(id,activity,changes),species:mon,uncertain});
 const start=(seed=1,changes:Partial<Pack>={},floor=generateFloor(seed,'small'),wild=WILD.slice(0,2))=>({floor,crew:new Crew(floor,'water',pack(changes),wild)});
@@ -24,6 +24,7 @@ test('every observed state has its scene',()=>{
  assert.equal(scene('reading'),'dungeon scout ordinary false');
  assert.equal(scene('editing'),'dungeon battle ordinary false');
  assert.equal(scene('running'),'dungeon battle strong false');
+ assert.equal(scene('browsing'),'dungeon browse ordinary false');assert.equal(scene('planning'),'dungeon plan ordinary false');assert.equal(scene('delegating'),'dungeon explore ordinary false');
  for(const attention of ['approval','input'] as const){assert.equal(scene('running',{attention}),'dungeon wait strong false');assert.equal(scene('idle',{attention}),'base wait ordinary false');}
  assert.equal(scene('idle',{attention:'error',outcome:'failed'}),'base wait ordinary false');
  assert.equal(scene('editing',{},true),'dungeon wait ordinary true');assert.equal(scene('idle',{},true),'base wait ordinary true');
@@ -57,6 +58,49 @@ test('edits use ordinary moves and commands the strongest, on ground with the fo
 test('a tool that overlaps another shows what the agent is most busy with',()=>{
  const {crew}=start();crew.sync([entry('a','running',charmander,{tools:{one:'reading',two:'running'}})]);
  assert.equal(crew.members.get('a')!.scene.act,'battle');
+});
+test('a tool that is over before anyone could see it still gets its scene',()=>{
+ const {floor,crew}=start();crew.sync([entry('a','working')]);run(crew,3000);crew.sync([entry('a','working',eevee,{started:1,finished:1,latest:'reading'})]);
+ const member=crew.members.get('a')!;let looked=0;const rooms=new Set<number>();
+ assert.equal(member.scene.act,'explore','the label keeps to the truth');
+ run(crew,8000,()=>{if(member.action==='LookUp'){looked+=50;rooms.add(roomOf(floor,member));}});
+ assert.ok(looked>=LINGER-100&&looked<LINGER+1300,'looked around for '+looked);assert.equal(rooms.size,1);
+ run(crew,5000);run(crew,8000,()=>assert.notEqual(member.action,'LookUp','it went back to exploring'));
+});
+test('of many quick tools only the newest shows',()=>{
+ const {crew}=start();crew.sync([entry('a','working',charmander)]);run(crew,2000);
+ for(let n=1;n<=20;n++){crew.sync([entry('a','working',charmander,{started:n,latest:n===20?'editing':n%2?'reading':'browsing'})]);run(crew,50);}
+ const member=crew.members.get('a')!,moves=new Set<string>(),distances=new Set<number>();
+ run(crew,12000,()=>{if(member.play){moves.add(member.play.move.name);distances.add(member.foeDistance);}});
+ assert.deepEqual([[...moves],[...distances]],[['Ember'],[FOE_DISTANCE]]);assert.equal(member.foe,undefined);assert.equal(member.play,undefined);
+});
+test('an open tool replaces a lingering scene, and needing you stops it at once',()=>{
+ const {crew}=start();crew.sync([entry('a','working')]);run(crew,2000);
+ crew.sync([entry('a','editing',charmander,{started:1,latest:'editing'})]);const member=crew.members.get('a')!;let fought=false;run(crew,6000,()=>{fought||=!!member.foe;});assert.ok(fought);
+ crew.sync([entry('a','reading',charmander,{started:2,latest:'reading'})]);run(crew,3000);assert.equal(member.foe,undefined);
+ crew.sync([entry('a','working',charmander,{started:3,latest:'running'})]);run(crew,1500);
+ crew.sync([entry('a','working',charmander,{started:4,latest:'running',attention:'approval'})]);crew.step(50);
+ assert.deepEqual([member.walking,member.play,member.foe,member.action],[false,undefined,undefined,'Idle']);
+});
+test('tools from before an agent was first seen do not linger',()=>{
+ const seen=new Map<string,Seen>(),floor=generateFloor(1,'small'),crew=new Crew(floor,'water',pack(),WILD,seen);
+ crew.sync([entry('a','working',charmander,{started:50,latest:'editing'})]);const member=crew.members.get('a')!;
+ run(crew,15000,()=>assert.equal(member.foe,undefined));assert.equal(seen.get('a')!.started,50);
+ crew.sync([entry('a','idle',charmander,{started:50}),entry('b','idle',eevee,{started:3})]);assert.equal(seen.get('b')!.started,3,'also at base');
+ crew.sync([]);assert.equal(seen.size,0);
+});
+test('web searches use the long-range move from afar, or look up',()=>{
+ for(let seed=0;seed<30;seed++){
+  const {floor,crew}=start(seed);crew.sync([entry('a','browsing',charmander),entry('b','browsing')]);const [a,b]=[...crew.members.values()],moves=new Set<string>(),actions=new Set<string>();
+  run(crew,6000);run(crew,6000,()=>{if(a.play)moves.add(a.play.move.name);actions.add(b.action);});
+  assert.deepEqual([...moves],['Ember'],'seed '+seed);assert.equal(a.foeDistance,FAR);for(let n=0;n<4;n++)assert.equal(tileAt(floor,a.tile.x+n,a.tile.y),GROUND);
+  assert.deepEqual([...actions],['LookUp']);assert.equal(b.foe,undefined);assert.equal(tileAt(floor,b.tile.x,b.tile.y),GROUND);
+ }
+});
+test('a plan update stops the agent and it nods',()=>{
+ const {crew}=start();crew.sync([entry('a','working')]);run(crew,3000);crew.sync([entry('a','planning')]);run(crew,500);
+ const member=crew.members.get('a')!,at=key(member.tile);run(crew,4000,()=>assert.deepEqual([member.action,key(member.tile),member.direction,member.walking],['Nod',at,0,false]));
+ crew.sync([entry('a','planning',charmander)]);run(crew,300);assert.equal(member.action,'Idle');
 });
 test('a wild Pokémon faints after three hits and another arrives',()=>{
  const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();
@@ -158,19 +202,19 @@ test('agents that need you as soon as they arrive do not hide each other on the 
 });
 test('agents choose places with room around them, so nobody stands in front of a battle',()=>{
  for(let seed=0;seed<40;seed++){
-  const {crew}=start(seed);crew.sync([entry('a','editing',charmander),entry('b','working',eevee,{attention:'input'}),entry('c','working'),entry('d','reading')]);crew.settle();
-  const spots=[...crew.members.values()].flatMap(m=>[{id:m.id,...m.tile},...(m.foe?[{id:m.id,x:m.tile.x+1,y:m.tile.y}]:[])]);
+  const {crew}=start(seed);crew.sync([entry('a','editing',charmander),entry('b','working',eevee,{attention:'input'}),entry('c','working'),entry('d','browsing',charmander)]);crew.settle();
+  const spots=[...crew.members.values()].flatMap(m=>[{id:m.id,...m.tile},...(m.foe?[1,...(m.foeDistance===FAR?[2,3]:[])].map(n=>({id:m.id,x:m.tile.x+n,y:m.tile.y})):[])]);
   for(const one of spots)for(const other of spots)if(one.id!==other.id)assert.ok(Math.abs(one.x-other.x)>1||Math.abs(one.y-other.y)>1,'seed '+seed+' '+one.id+other.id);
  }
 });
 test('nobody fights or stands on an agent that has stopped to wait for you',()=>{
- const activities:Activity[]=['editing','running','working','reading'],crowded:string[]=[];
+ const activities:Activity[]=['editing','browsing','working','running','reading'],crowded:string[]=[];
  for(let seed=0;seed<60;seed++){
-  const {crew}=start(seed),team=(waiting:number)=>Array.from({length:12},(_,n)=>entry('m'+n,activities[(n+seed)%4],charmander,n===waiting?{attention:'approval'}:{}));
+  const {crew}=start(seed),team=(waiting:number)=>Array.from({length:12},(_,n)=>entry('m'+n,activities[(n+seed)%5],charmander,n===waiting?{attention:'approval'}:{}));
   crew.sync(team(-1));run(crew,1500);
   for(let waiting=0;waiting<6;waiting++){
    crew.sync(team(waiting));run(crew,6000);const still=crew.members.get('m'+waiting)!;
-   for(const other of crew.members.values())if(other!==still&&!other.walking)for(const x of [other.p.x,...(other.foe?[other.p.x+TILE]:[])])
+   for(const other of crew.members.values())if(other!==still&&!other.walking)for(const x of [other.p.x,...(other.foe?[other.p.x+other.foeDistance-5]:[])])
     if(Math.hypot(x-still.p.x,other.p.y-still.p.y)<12)crowded.push('seed '+seed+' '+still.id+' '+other.id);
    crew.sync(team(-1));run(crew,1500+waiting*350);
   }

@@ -38,6 +38,13 @@ const scenarios={
   await until(page,()=>document.querySelector('canvas').dataset.place==='base',undefined,20000);assert.equal((await data(page)).members.length,0);
   await page.close();
  },
+ async 'web searches and plans have their own scenes'(){
+  const page=await open(),woods=floor('tinywoods',5);
+  await show(page,[agent('a','browsing'),agent('c','planning')],woods,mons);
+  await until(page,()=>window.seen.at(-1)?.members.some(m=>m.id==='a'&&m.move&&m.foe)&&window.seen.at(-1).members.some(m=>m.id==='c'&&m.action==='Nod'));
+  assert.match(await page.locator('.team-row').filter({hasText:'Charmander'}).innerText(),/Searching the web/);assert.match(await page.locator('.team-row').filter({hasText:'Eevee'}).innerText(),/Updating its plan/);
+  await page.waitForTimeout(700);await picture(page,'browsing');await page.close();
+ },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);
   await show(page,[agent('swimmer','working')],floor('tinywoods',2),swimmer);

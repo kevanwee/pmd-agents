@@ -57,6 +57,10 @@ test('Charmander uses its own attacking moves, strongest for commands',()=>{
  assert.equal(set.strong.name,'Flamethrower');assert.deepEqual(set.ordinary.map(m=>m.name),['Ember','Scratch']);
  assert.deepEqual(movesFor({dex:4,element:'dragon'},library()),set,'a mega form uses its species\' learnset');
 });
+test('the long-range move is the strongest one that flies',()=>{
+ const data=library();assert.equal(movesFor({dex:4,element:'fire'},data)!.ranged!.name,'Ember');assert.equal(movesFor({dex:133,element:'normal'},data)!.ranged,undefined);
+ data.moves.FLAMETHROWER.projectile='137';assert.equal(movesFor({dex:4,element:'fire'},data)!.ranged!.name,'Flamethrower');
+});
 test('Eevee mixes Bite with moves that have no effect',()=>{
  const set=movesFor({dex:133,element:'normal'},library())!;
  assert.equal(set.strong.name,'Bite');assert.deepEqual(set.ordinary.map(m=>m.name),['Tackle','Take Down']);

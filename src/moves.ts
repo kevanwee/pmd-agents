@@ -25,7 +25,7 @@ export function parseMoves(value:unknown):MoveData {
  table<string[]>(data.learnsets,'learnsets',known);table<string[]>(data.byType,'type lists',known);
  return data;
 }
-export interface MoveSet {ordinary:Move[];strong:Move}
+export interface MoveSet {ordinary:Move[];strong:Move;ranged?:Move}
 const ATTACK_POWER=3,ORDINARY_MOVES=3;
 const LISTED_AS:Record<string,string>={fairy:'normal'};
 const showsEffect=(move:Move)=>!!(move.attack||move.hit||move.projectile);
@@ -44,5 +44,6 @@ export function movesFor(species:Pick<Species,'dex'|'element'>,data:MoveData,typ
  const others=candidates.filter(move=>move!==strong);
  const vivid=spread(others.filter(showsEffect),ORDINARY_MOVES,start);
  const ordinary=[...vivid,...spread(others.filter(move=>!showsEffect(move)),ORDINARY_MOVES-vivid.length,start)];
- return {ordinary:ordinary.length?ordinary:[strong],strong};
+ const ranged=candidates.filter(move=>move.projectile).at(-1);
+ return {ordinary:ordinary.length?ordinary:[strong],strong,...(ranged?{ranged}:{})};
 }
