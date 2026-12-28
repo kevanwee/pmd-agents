@@ -177,6 +177,7 @@ function render() {
   const recent=agents.filter(a=>a.attached&&a.ended).sort((a,b)=>b.lastSeen-a.lastSeen).slice(0,8);
   if(recent.length){sidebar.append(node('h3','Recently closed'));for(const ended of recent)sidebar.append(button(label(ended)+' · '+ended.id.slice(-6),()=>{selected=ended.id;render();},'recent-session'));}
  }else if(tab==='connections'){
+  if(pack?.movesError)sidebar.append(node('p',pack.movesError,'muted'));
   sidebar.append(node('div','PROVIDER CONNECTIONS','section-label'));
   sidebar.append(node('h3','Keep your own chats'),node('p','Supported local chats are discovered continuously. Workspace auto mode brings them into the guild without scanning or adding each one.','muted'));
   const spawn=button(autoAttach?'Auto-attach: on':'Auto-attach: off',()=>send({type:'autoAttach',enabled:!autoAttach}));spawn.setAttribute('aria-pressed',String(autoAttach));sidebar.append(spawn);

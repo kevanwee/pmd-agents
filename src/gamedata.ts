@@ -70,10 +70,16 @@ export function parseTypes(pokemonCsv:string,pokemonTypesCsv:string,typesCsv:str
  return out;
 }
 export const validTypes=(x:unknown):x is GameTypes=>!!x&&typeof x==='object'&&Object.entries(x as object).every(([k,v])=>/^\d{4}$/.test(k)&&Array.isArray(v)&&v.length>=1&&v.length<=2&&v.every(t=>TYPES.includes(t)));
+export async function cachedTypes(root:string):Promise<GameTypes|undefined> {
+ try{
+  const saved=JSON.parse(await readFile(resolve(root,'game','types.json'),'utf8'));
+  if(saved?.revision===DATA_REV&&validTypes(saved.types)&&Object.keys(saved.types).length>=1000)return saved.types;
+ }catch{return;}
+}
 /** The pack's game/types.json, built once from the pinned CSVs. */
 export async function loadTypes(root:string,get:(url:string,limit?:number)=>Promise<Uint8Array>=fetchUrl):Promise<GameTypes> {
  const path=resolve(root,'game','types.json');
- try{const saved=JSON.parse(await readFile(path,'utf8'));if(saved?.revision===DATA_REV&&validTypes(saved.types)&&Object.keys(saved.types).length>=1000)return saved.types;}catch{}
+ const saved=await cachedTypes(root);if(saved)return saved;
  const text=async(name:string)=>new TextDecoder().decode(await get(DATA_RAW+name,2_000_000));
  const types=parseTypes(await text('pokemon.csv'),await text('pokemon_types.csv'),await text('types.csv'));
  if(!validTypes(types)||Object.keys(types).length<1000)throw Error('PokeAPI type data could not be parsed');

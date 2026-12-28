@@ -3,6 +3,8 @@ import {resolve,sep} from 'node:path';
 import type {Pack,Animation,Species} from './world';
 import {terrainSizes} from './navigation';
 import {pngSize} from './png';
+import {cachedTypes} from './gamedata';
+import {parseMoves,type MoveData} from './moves';
 const PATH=/^[-a-zA-Z0-9_./]+$/;
 async function safePath(root:string,name:unknown){
  if(typeof name!=='string'||!PATH.test(name))throw Error('Invalid asset path');
@@ -33,6 +35,14 @@ export async function validateSpecies(root:string,s:Species,dummy=false){
   if(!size||size.width!==a.w*a.durations.length||size.height!==a.h*a.rows)throw Error('Sheet geometry mismatch');
  }
 }
+async function loadMoves(root:string,name:unknown):Promise<MoveData> {
+ const data=parseMoves(JSON.parse(await readFile(await safePath(root,name),'utf8')));
+ for(const [id,effect] of Object.entries(data.effects)){
+  const size=pngSize(await header(root,effect.file));
+  if(!size||size.width!==effect.w*Math.max(...effect.durations.map(row=>row.length))||size.height!==effect.h*effect.rows)throw Error('Effect '+id+' has the wrong size');
+ }
+ return data;
+}
 export async function loadPack(directory:string):Promise<Pack> {
  const root=await realpath(directory);
  const manifestPath=resolve(root,'manifest.json');
@@ -58,5 +68,9 @@ export async function loadPack(directory:string):Promise<Pack> {
   }
  }
  await safePath(root,'PixelifySans.woff2');
- return p;
+ const {moves:movesFile,...pack}=p as Omit<Pack,'moves'>&{moves?:unknown};
+ const optional:Pick<Pack,'moves'|'movesError'>={};
+ if(movesFile!==undefined)try{optional.moves=await loadMoves(root,movesFile);}
+ catch(error){optional.movesError='Move effects unavailable: '+(error instanceof Error?error.message:'unknown error');}
+ return {...pack,...optional,types:await cachedTypes(root)};
 }
