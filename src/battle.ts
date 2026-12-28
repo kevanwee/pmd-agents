@@ -7,8 +7,8 @@ export const HURT=230;
 const FLIGHT=220,PAUSE=500,SHORTEST_MOVE=1600,LONGEST_EFFECT=2000;
 const milliseconds=(ticks:number[])=>ticks.reduce((sum,tick)=>sum+tick,0)*1000/60;
 const effectLength=(effect:Effect)=>Math.min(LONGEST_EFFECT,Math.max(...effect.durations.map(milliseconds)));
-export function nextMove(set:MoveSet,stance:Stance,turn:number):Move{
- return stance==='strong'?set.strong:set.ordinary[turn%set.ordinary.length];
+export function nextMove(set:MoveSet,kind:keyof MoveSet,turn:number):Move{
+ return set[kind][turn%set[kind].length];
 }
 export function playMove(species:Pick<Species,'animations'>,move:Move,data:MoveData,stance:Stance,elapsed:number):Play {
  const charge=stance==='strong'?species.animations.Charge:undefined,chargeLength=charge?milliseconds(charge.durations):0;

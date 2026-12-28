@@ -41,8 +41,8 @@ The original code uses a [proprietary use licence](../LICENSE): installation and
 - **Brings helpers along.** A subagent follows its agent through the dungeon. A subagent that hooks report has its own card; otherwise a wild Pokémon stands in for it while the call is open.
 - **Goes deeper.** After every 30 finished actions the team moves down a floor, and after five floors to another dungeon.
 - **Makes terrain matter.** Swimmers cross water, Fire types cross lava, and Pokémon that float cross everything. The rest walk around, and every room can always be reached on foot.
-- **Makes activity visible.** Each Pokémon fights wild Pokémon with moves it learns in Red Rescue Team, drawn with the game's own effects. Editing rotates its ordinary moves; running a command charges up its strongest. Newer Pokémon use moves of their type. Attention stops a battle immediately.
-- **Plays the game's music.** Each dungeon has its Red Rescue Team song, and moves, traps and stairs their effects. Both are off until you switch them on under **Sound**; one view in one window plays, and Quiet silences it.
+- **Makes activity visible.** Wild Pokémon stand around each floor. An agent walks up to one and fights it with moves its species learns, drawn with Red Rescue Team's own effects. Editing goes through up to five ordinary moves; running a command charges up one of its three strongest. Attention stops a battle immediately.
+- **Plays the game's music.** Each dungeon has its Red Rescue Team song, and moves, traps and stairs their effects. **Sound** has a switch and a volume for each; one view in one window plays, and Quiet silences it.
 - **Rests like a guild.** Idle teammates sit, eat and look around before they fall asleep, using the poses their sprite has.
 - **Keeps session identity stable.** Teammates joining or leaving does not reshuffle existing Pokémon. Extra sessions use additional clearings.
 - **Shows its evidence.** An Activity journal lists observed events, timestamps and sources. Missing evidence becomes uncertainty, never invented success.
@@ -201,7 +201,7 @@ In **Activity**, use the source picker to switch between Codex, Claude and termi
 | Working / thinking / responding | Explores from room to room |
 | Reading / searching | Scouts one room and looks around |
 | Editing | Battles a wild Pokémon with its ordinary moves |
-| Running a command | Charges and battles with its strongest move |
+| Running a command | Charges and battles with its strongest moves |
 | Searching or opening the web | Uses a long-range move from a distance, or gazes up if it has none |
 | Updating its plan or to-do list | Stops and nods over its plan |
 | Working with a subagent | A partner arrives by the stairs and follows until the call ends |
@@ -312,7 +312,7 @@ See the [0.4.3 code review](REVIEW-2026-10-10.md) for findings and remaining rel
 - [x] Native moves with the game's effects, chosen from each Pokémon's learnset, and idle poses
 - [x] A dungeon that busy teammates explore, with terrain, wild Pokémon, a second screen and a camera that follows the action ([design](superpowers/specs/2026-12-28-living-dungeon-design.md))
 - [x] Scenes for errors, subagents, to-do lists, web searches, failed and interrupted turns, and deeper floors
-- [x] Music and sound effects from the game, off by default ([design](superpowers/specs/2026-12-28-music-and-sound-design.md))
+- [x] Music and sound effects from the game ([design](superpowers/specs/2026-12-28-music-and-sound-design.md))
 
 The [full plan](PLAN.md) separates delivered work from future proposals. [Research](RESEARCH.md) records the predecessor review and archive receipt.
 

@@ -76,7 +76,9 @@ Move effects, move data and learnsets are obtained from pret/pmd-red at
 `013475aa04f5be3191e5527c186d9bfceae7cae0`: effect sprites, frames and palettes under
 `data/effects/`, `src/data/effects/` and `graphics/ax/pal/`, the effect and move tables in
 `src/effect_data.c`, and the move, Pokémon and learnset records under `data/`.
-Type data comes from the PokeAPI CSVs already listed above. The importer composes
+Type data comes from the PokeAPI CSVs already listed above. Species with fewer than eight attacks in the
+game's learnsets, and all later species, are completed from `pokemon_moves.csv`, `moves.csv` and
+`pokemon.csv` in the same pinned PokeAPI data (BSD-3-Clause). The importer composes
 each effect into a PNG strip with its native palette and frame durations, cut to a
 192 × 192 window around its attachment point. Full-screen background effects are
 not imported. The pack manifest records the source URL and SHA-256 of every input.

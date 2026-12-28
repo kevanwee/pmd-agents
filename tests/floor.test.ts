@@ -15,13 +15,8 @@ for(const [size,w,h,rooms] of SIZES)test('2,000 '+size+' floors connect every ro
   for(const room of floor.rooms){
    assert.ok(room.w>=7&&room.h>=5,label);
    for(let y=room.y;y<room.y+room.h;y++)for(let x=room.x;x<room.x+room.w;x++)if(at(floor,{x,y})!==GROUND||!Number.isFinite(reached.cost({x,y})))assert.fail(label+' has unreachable room ground at '+x+','+y);
-   assert.ok(floor.sites.filter(s=>s.x>=room.x&&s.x<room.x+room.w&&s.y>=room.y&&s.y<room.y+room.h).length>=2,label);
   }
-  for(const [n,site] of floor.sites.entries()){
-   if(at(floor,site)!==GROUND||at(floor,{x:site.x+1,y:site.y})!==GROUND||!inRoom(floor,site))assert.fail(label+' has a bad site');
-   if(floor.sites.slice(0,n).some(other=>Math.abs(other.x-site.x)<4&&Math.abs(other.y-site.y)<2))assert.fail(label+' has crowded sites');
-  }
-  assert.ok(inRoom(floor,floor.stairs)&&!floor.sites.some(s=>s.y===floor.stairs.y&&(s.x===floor.stairs.x||s.x+1===floor.stairs.x)),label);
+  assert.ok(inRoom(floor,floor.stairs),label);
   for(let x=0;x<w;x++)for(let y=0;y<h;y++)if((x<2||y<2||x>=w-2||y>=h-2)&&at(floor,{x,y})!==WALL)assert.fail(label+' reaches the edge');
   if(floor.tiles.includes(POOL))pools++;
  }
@@ -35,7 +30,7 @@ test('routes respect pools, never cut corners and only get shorter when pools ca
  let shortcuts=0;
  for(let seed=0;seed<200;seed++){
   const floor=generateFloor(seed,SIZES[seed%3][0]),from=floor.stairs;
-  for(const to of [floor.sites[0],floor.sites.at(-1)!,floor.sites[seed%floor.sites.length]]){
+  for(const to of [floor.rooms[0],floor.rooms.at(-1)!,floor.rooms[seed%floor.rooms.length]].map(({x,y})=>({x,y}))){
    const dry=route(floor,from,to,false),wet=route(floor,from,to,true);
    for(const [path,allowed] of [[dry,[GROUND]],[wet,[GROUND,POOL]]] as const){
     assert.deepEqual(path.at(-1),to);
@@ -55,7 +50,7 @@ test('a route leaves a pool for someone standing in it, and standing still needs
  const wall={x:0,y:0};assert.deepEqual(route(floor,floor.stairs,wall,true),[]);
 });
 test('tile masks follow the game\'s neighbour order',()=>{
- const floor=(rows:string[]):Floor=>({w:rows[0].length,h:rows.length,tiles:Uint8Array.from(rows.join('').split('').map(Number)),rooms:[],stairs:{x:0,y:0},sites:[]});
+ const floor=(rows:string[]):Floor=>({w:rows[0].length,h:rows.length,tiles:Uint8Array.from(rows.join('').split('').map(Number)),rooms:[],stairs:{x:0,y:0}});
  assert.equal(maskAt(floor(['000','010','000']),1,1),0x200);
  assert.equal(maskAt(floor(['111','111','111']),1,1),0x2ff);
  assert.equal(maskAt(floor(['222','222','222']),1,1),0x1ff);

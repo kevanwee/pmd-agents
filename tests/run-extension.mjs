@@ -47,7 +47,7 @@ const run=profile=>runTests({
  vscodeExecutablePath:executable,
  extensionDevelopmentPath:extensionPath,
  extensionTestsPath:resolve('dist/extension-test.cjs'),
- launchArgs:[resolve('artifacts/test-workspace'),'--user-data-dir',profile,'--extensions-dir',extensions,'--disable-extensions','--skip-welcome','--skip-release-notes','--disable-workspace-trust'],
+ launchArgs:[resolve('artifacts/test-workspace'),'--user-data-dir',profile,'--extensions-dir',extensions,'--disable-extensions','--mute-audio','--skip-welcome','--skip-release-notes','--disable-workspace-trust'],
  extensionTestsEnv:{PMD_AGENTS_REGISTRY:registry,CODEX_HOME:codexHome,CLAUDE_CONFIG_DIR:claudeHome}
 });
 const manifest='assets/local/manifest.json',packBefore=existsSync(manifest)&&await readFile(manifest,'utf8');
