@@ -14,7 +14,7 @@ export interface Teammate {agent:Agent;species:Species;uncertain:boolean;helpers
 type Exit='stairs'|'faint'|'warp';
 interface Lingering {act:Act;stance:Stance;left:number}
 type Doing=Act|'follow'|'leave';
-interface Body extends Member {parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;trapPending:boolean;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
+interface Body extends Member {parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;turn:number;landed:boolean;hits:number;gone:number;present:number}
 export const FOE_DISTANCE=29,FAR=77,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,FOE_ARRIVES=600,FOE_READY=300,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
 const FADE=300,RISE=40,FOLLOW_COST=3,FALLEN_BEHIND=3;
@@ -50,7 +50,8 @@ export class Crew {
   for(const id of this.seen.keys())if(!present.has(id))this.seen.delete(id);
   for(const {agent,species,uncertain} of team){
    const scene=sceneOf(agent,uncertain),before=this.seen.get(agent.id);let body=this.bodies.get(agent.id);
-   this.seen.set(agent.id,{started:agent.started,errors:agent.errors});
+   const shown=before&&(body||scene.place==='dungeon')?Math.min(before.errors,agent.errors):agent.errors;
+   this.seen.set(agent.id,{started:agent.started,errors:shown});
    if(!body){
     if(scene.place==='base')continue;
     body=this.arrive(agent.id,scene,species);this.bodies.set(agent.id,body);
@@ -59,13 +60,14 @@ export class Crew {
    body.scene=scene;body.parent=agent.parent;body.leaving=scene.place==='base';body.toolOpen=agent.activity!=='working';
    const exit=EXITS[agent.outcome]??'stairs';if(exit!==body.exit){body.exit=exit;if(body.doing==='leave')body.doing=undefined;}
    if(before&&agent.latest&&agent.started>before.started)body.lingering={act:SCENES[agent.latest],stance:stanceOf(agent.latest),left:LINGER};
-   if(before&&agent.errors>before.errors)body.trapPending=true;
+   body.errors=agent.errors;
   }
   this.accompany(team);
   for(const body of this.bodies.values())if(body.foe?.species&&this.taken.has(body.foe.species.dex)){body.foe=undefined;body.gone=FOE_ARRIVES;}
  }
  private accompany(team:Teammate[]){
   const own=new Set(team.map(({species})=>species.dex)),partners=[...this.bodies.values()].filter(body=>body.partnerOf);
+  const reported=new Set(team.map(({agent})=>agent.parent));
   this.taken=new Set([...own,...partners.map(({species})=>species.dex)]);
   for(const partner of partners)if(own.has(partner.species.dex)){
    const other=this.newcomer();
@@ -80,16 +82,17 @@ export class Crew {
      partner=this.arrive(id,parent.scene,species);partner.partnerOf=agent.id;this.bodies.set(id,partner);this.taken.add(species.dex);
     }
     if(!partner)continue;
+    if(!wanted&&reported.has(agent.id)){this.bodies.delete(id);continue;}
     partner.leaving=!wanted;if(parent)partner.scene={place:'dungeon',act:'explore',stance:'ordinary',faded:parent.scene.faded};
    }
   }
  }
  step(delta:number){for(const body of [...this.bodies.values()])this.advance(body,delta);}
- settle(){
+ settle(still=false){
   const bodies=[...this.bodies.values()],led=bodies.filter(body=>this.leaderOf(body));
   for(const body of [...bodies.filter(body=>!led.includes(body)),...led]){
    if(body.leaving){this.bodies.delete(body.id);continue;}
-   body.arrived=true;body.lingering=undefined;body.trapPending=false;body.trapped=undefined;body.trap=false;this.begin(body,this.wanted(body));if(body.doing==='follow')this.follow(body);
+   body.arrived=true;body.lingering=undefined;if(still)this.acknowledge(body);body.trapped=undefined;body.trap=false;this.begin(body,this.wanted(body));if(body.doing==='follow')this.follow(body);
    if(body.goal){body.tile=body.goal;body.p=center(body.goal);body.next=undefined;}
    body.route=[];body.walking=false;body.striking=undefined;body.play=undefined;
    if(body.span){body.direction=TOWARDS_FOE;body.foe={species:body.foe?.species??this.newcomer(),state:'idle',elapsed:0};}
@@ -97,7 +100,7 @@ export class Crew {
   }
  }
  private arrive(id:string,scene:Scene,species:Species):Body{
-  const body:Body={id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,trap:false,trapPending:false,opacity:1,lift:0,exit:'stairs',ending:0,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
+  const body:Body={id,p:center(this.floor.stairs),tile:this.floor.stairs,direction:TOWARDS_VIEWER,walking:false,overPool:false,foeDistance:FOE_DISTANCE,toolOpen:false,trap:false,errors:0,opacity:1,lift:0,exit:'stairs',ending:0,span:0,scene,leaving:false,arrived:false,present:0,action:'Idle',actionTime:0,species,overPools:false,seed:hash(id),route:[],visited:new Set(),picks:0,paused:0,stance:'ordinary',turn:0,landed:false,hits:0,gone:FOE_ARRIVES};
   this.become(body,species);return body;
  }
  private become(body:Body,species:Species){
@@ -220,12 +223,14 @@ export class Crew {
   const poses=(fainting?['Faint','Hurt']:['Rotate']).filter(pose=>body.species.animations[pose]);
   this.show(body,poses[0]??'Idle',delta);
  }
+ private acknowledge(body:Body){const seen=this.seen.get(body.id);if(seen)seen.errors=body.errors;}
  private sprung(body:Body,act:Doing,delta:number){
   if(act==='wait'){body.trapped=undefined;body.trap=false;return false;}
   if(body.trapped===undefined){
-   if(!body.trapPending||body.striking!==undefined)return false;
+   if(body.errors<=(this.seen.get(body.id)?.errors??body.errors)||body.striking!==undefined)return false;
+   body.opacity=1;body.lift=0;
    if(body.next){const {route}=body;body.route=[];this.walk(body,delta);body.route=route;this.place(body);return true;}
-   body.trapPending=false;body.trapped=0;body.play=undefined;body.walking=false;body.trap=!body.overPool;
+   this.acknowledge(body);body.trapped=0;body.play=undefined;body.walking=false;body.trap=!body.overPool;
   }else body.trapped+=delta;
   if(body.trapped>=TRAP_TIME){body.trapped=undefined;body.trap=false;return false;}
   this.show(body,body.species.animations.Hurt?'Hurt':'Idle',delta);return true;

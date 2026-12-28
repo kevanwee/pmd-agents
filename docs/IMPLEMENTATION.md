@@ -515,13 +515,27 @@ planning and building:
   floor under agents walking out.
 - A new floor shows a black card with its name for 1.2 seconds instead of a walk to the stairs.
 
+An independent review found three gaps between parts that had only been tested apart, and two
+smaller ones that broke a stated rule. All are fixed with tests that failed first:
+
+- With hooks installed, transcripts were ignored, so errors, failed turns and Claude
+  interruptions were never shown. Transcripts now supply those three while hooks supply the rest.
+- Reading a very long turn again could count its actions and errors twice.
+- An error arriving with a new floor lost its trap. The dungeon also holds still under the title
+  card now, so the trap is seen.
+- An agent called back while warping could stay half faded, and the first subagent that hooks
+  reported was briefly shown next to its stand-in.
+
+Left as they are: the first long-range move of a session can miss an effect that is still
+loading, and after one of two parallel tools fails the error label stays until the next action.
+
 Known limits: a background subagent whose call has returned is invisible without hooks; a
 subagent with a card disappears when it ends rather than walking out; agents that start at the
 same moment overlap briefly at the stairs.
 
 Average frame with eight agents and three partners at 460 × 440: 0.48 ms (limit 4 ms).
 
-Validated on 28 December 2026: `npm run check` (223 tests), the Python importer tests,
+Validated on 28 December 2026: `npm run check` (228 tests), the Python importer tests,
 `test:browser`, `test:training`, `test:widget`, `test:dungeon`, `test:native`, `test:extension`
 and `test:package` all exit 0. The packaged VSIX has 16 files and no artwork or game data. The
 pictures in `docs/screenshots` show simulated sessions. The owner's installed pack does not have

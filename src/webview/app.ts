@@ -117,7 +117,7 @@ function explore(){
   delve={key,dungeon,state,floor,crew:new Crew(floor,dungeon.pools,pack,wild,seen),time:0};camera=undefined;
  }
  delve?.crew.sync(team);
- if(entering&&settled||still())delve?.crew.settle();
+ if(entering&&settled||still())delve?.crew.settle(still());
  if(!state&&!delve?.crew.members.size)delve=undefined;
  if(team.length)firstDisplay=false;
  for(const {species:sp} of team){const set=movesOf(sp);if(set)for(const move of [...set.ordinary,set.strong])for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(pack.moves!.effects[id].file,false);}
@@ -448,7 +448,7 @@ function drawTitle(w:number,h:number,dpr:number){
 function draw(delta:number){
  const started=performance.now();
  const inside=delve?.crew.members.size;
- if(!still())delve?.crew.step(delta);
+ if(!still()&&!titleLeft)delve?.crew.step(delta);
  if(inside!==delve?.crew.members.size)showCards();
  ensureActors();follow();paint(delta);
  canvas.dataset.place=place;canvas.dataset.following=following;

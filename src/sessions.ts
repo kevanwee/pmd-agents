@@ -39,7 +39,7 @@ export class Sessions {
   if(source.workspace&&previous&&!previous.workspace)this.evidence.set(event.session,{...previous,workspace:source.workspace});
   if(source.source==='transcript'&&lastHook!==undefined){
    // Silence alone is insufficient: recovery also requires a newer transcript event.
-   if(now-lastHook<120000||event.at<=lastHook||now-event.at>120000)return;
+   if(now-lastHook<120000||event.at<=lastHook||now-event.at>120000){this.supplement(event,lastHook);return;}
    this.hookAt.delete(event.session);
    this.store.resetObservation(event.session);
    source={...source,partial:true};
@@ -62,6 +62,11 @@ export class Sessions {
    this.journal.record(event,source.source);
   }
   this.prune();
+ }
+ private supplement(event:Event,lastHook:number){
+  const agent=this.store.agents.get(event.session)!;
+  const missing=event.failed?!!agent.tools[event.tool!]:['failure','interrupt'].includes(event.kind)&&event.at>lastHook;
+  if(missing&&this.store.apply({...event,turn:agent.turn},false))this.journal.record(event,'transcript');
  }
  attach(id:string,membership:'manual'|'window'='manual'){
   const a=this.store.agents.get(id);if(!a||a.ended)return;

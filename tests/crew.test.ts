@@ -130,7 +130,21 @@ test('an error right before the turn ends is shown before the agent leaves',()=>
 test('old errors, a fresh start and Quiet set off no trap',()=>{
  const {crew}=start();crew.sync([entry('a','working',eevee,{errors:9})]);assert.deepEqual(traps(crew,3000),[]);
  crew.sync([entry('a','working',eevee,{errors:2})]);assert.deepEqual(traps(crew,3000),[]);
- crew.sync([entry('a','working',eevee,{errors:3})]);crew.settle();assert.deepEqual(traps(crew,3000),[]);
+ crew.sync([entry('a','working',eevee,{errors:3})]);crew.settle(true);assert.deepEqual(traps(crew,3000),[]);
+});
+test('an error on the way to another floor sets off its trap there, once',()=>{
+ for(const changes of [{},{attention:'approval'}] as Partial<Agent>[]){
+  const seen=new Map<string,Seen>(),floors=[1,2,3].map(seed=>new Crew(generateFloor(seed,'small'),'water',pack(),WILD,seen));
+  floors[0].sync([entry('a','working')]);run(floors[0],3000);if(changes.attention)floors[0].sync([entry('a','working',eevee,{...changes,errors:1})]);
+  floors[1].sync([entry('a','working',eevee,{...changes,errors:1})]);floors[1].settle();
+  if(changes.attention){assert.deepEqual(traps(floors[1],2000),[]);floors[1].sync([entry('a','working',eevee,{errors:1})]);}
+  assert.equal(traps(floors[1],4000).length,1);
+  floors[2].sync([entry('a','working',eevee,{errors:1})]);floors[2].settle();assert.deepEqual(traps(floors[2],3000),[]);
+ }
+});
+test('an error that arrives with a new prompt keeps a fading agent fully visible',()=>{
+ const {crew}=start();crew.sync([entry('a','working',actor)]);run(crew,3000);crew.sync([ended('interrupted','none')]);run(crew,400);const member=crew.members.get('a')!;assert.ok(member.opacity<1);
+ crew.sync([entry('a','working',actor,{errors:1})]);run(crew,1500,()=>assert.deepEqual([member.opacity,member.lift],[1,0]));
 });
 const ENDINGS=[['failed','error','Faint'],['interrupted','none','Rotate']] as const,actor=species('actor',4,['Faint','Rotate']);
 actor.animations.Faint={...animation,durations:[60]};
@@ -194,6 +208,10 @@ test('partners and wild opponents are never the same species, nor a teammate\'s'
  for(let round=0;round<3;round++)run(crew,10000,()=>{const partner=crew.members.get('a>1')!,foe=crew.members.get('b')!.foe;if(foe)assert.notEqual(foe.species?.dex,partner.species.dex);});
  const taken=crew.members.get('a>1')!.species;crew.sync([leading(1),entry('b','editing',taken)]);assert.notEqual(crew.members.get('a>1')!.species.dex,taken.dex);
  const none=start(1,{wild:[]},undefined,[]);none.crew.sync([leading(2)]);assert.equal(none.crew.members.size,1);
+});
+test('a partner makes way at once for the subagent it stood in for',()=>{
+ const {crew}=start();crew.sync([leading(1)]);run(crew,3000);assert.ok(crew.members.has('a>1'));
+ crew.sync([leading(0),entry('child','working',charmander,{parent:'a'})]);assert.deepEqual([...crew.members.keys()],['a','child']);
 });
 test('settling puts partners beside their agent',()=>{
  for(let seed=0;seed<20;seed++){const {crew}=start(seed);crew.sync([entry('child','working',charmander,{parent:'a'}),leading(2)]);crew.settle();const a=crew.members.get('a')!;

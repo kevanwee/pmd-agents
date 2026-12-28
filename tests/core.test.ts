@@ -96,6 +96,12 @@ test('a reported error shows until the agent carries on',()=>{
  const s=new GuildStore();s.apply(event('tool-start',{tool:'a'}));s.apply(event('tool-end',{tool:'a',failed:true}));s.apply(event('finish'));assert.equal(status(s.snapshot()[0]),'Turn finished');
  assert.equal(validEvent(event('tool-start',{tool:'a',failed:true})),false);assert.equal(validEvent({...event('tool-end',{tool:'a'}),failed:'text'}),false);assert.ok(validEvent(event('tool-end',{tool:'a',failed:true})));
 });
+test('an older event without a turn does not count again',()=>{
+ const s=new GuildStore(),now=Date.now(),tool=(kind:'tool-start'|'tool-end',at:number,extra={})=>event(kind,{tool:'a',at,...extra}),counts=()=>{const [a]=s.snapshot();return [a.started,a.finished,a.errors,a.activity];};
+ s.apply(event('turn',{turn:'t',at:now-900}));s.apply(tool('tool-start',now-800,{turn:'t'}));s.apply(tool('tool-end',now-700,{turn:'t',failed:true}));s.apply(event('pulse',{turn:'t',at:now-600}));
+ const before=counts();s.apply(tool('tool-start',now-800));s.apply(tool('tool-end',now-700,{failed:true}));
+ assert.deepEqual(before,[1,1,1,'working']);assert.deepEqual(counts(),before);
+});
 test('helpers are open calls that no reported subagent accounts for',()=>{
  const s=new GuildStore(),count=()=>{const team=s.snapshot();return helpersOf(team[0],team);};
  s.apply(event('turn'));assert.equal(count(),0);s.apply(event('tool-start',{tool:'r',activity:'reading'}));assert.equal(count(),0);

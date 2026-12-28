@@ -51,7 +51,7 @@ export class GuildStore {
   if(a.ended) return false;
   const turnKey=e.session+':'+(e.turn||'');
   if(e.turn && this.settled.has(turnKey) && !['end','session'].includes(e.kind)) return false;
-  if(e.turn && a.turn && e.turn!==a.turn && e.at<a.lastSeen) return false;
+  if(a.turn && e.turn!==a.turn && e.at<a.lastSeen) return false;
   if(e.kind==='pulse'&&a.outcome&&(!e.turn||e.turn===a.turn))return false;
   const key=turnKey+':'+e.tool;
   if(['tool-start','tool-end','approval','input'].includes(e.kind)&&e.tool&&this.done.has(key))return false;

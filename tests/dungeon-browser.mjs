@@ -75,12 +75,12 @@ const scenarios={
  async 'going deeper keeps everyone'(){
   await Promise.all([false,true].map(async quiet=>{
    const page=await open({width:460,height:440,presentation:'desktop'}),first=floor('tinywoods',5),second={...floor('tinywoods',9),floor:2};
-   const team=[agent('a','idle',{attention:'none',outcome:'finished'}),agent('b','working'),agent('c','editing',{attention:'approval'})];
-   await show(page,[agent('a','working'),...team.slice(1)],first,{...mons,quiet});await until(page,()=>window.seen.at(-1)?.members.length===3);
+   const team=[agent('a','idle',{attention:'none',outcome:'finished'}),agent('b','working',{errors:1,erred:true}),agent('c','editing',{attention:'approval'})];
+   await show(page,[agent('a','working'),agent('b','working'),team[2]],first,{...mons,quiet});await until(page,()=>window.seen.at(-1)?.members.length===3);
    await page.locator('.card').filter({hasText:'Squirtle'}).click();await until(page,()=>document.querySelector('canvas').dataset.following==='b');
    await page.evaluate(()=>{window.titles=[];const watch=()=>{window.titles.push(document.querySelector('canvas').dataset.title);requestAnimationFrame(watch);};watch();});
    await show(page,team,second,{...mons,quiet});await until(page,()=>document.querySelector('#place').textContent==='Tiny Woods · Floor 2');
-   if(!quiet){await until(page,()=>window.titles.includes('Tiny Woods · Floor 2'),undefined,2000);await picture(page,'title');await until(page,()=>!document.querySelector('canvas').dataset.title,undefined,4000);}
+   if(!quiet){await until(page,()=>window.titles.includes('Tiny Woods · Floor 2'),undefined,2000);await picture(page,'title');await until(page,()=>!document.querySelector('canvas').dataset.title,undefined,4000);await until(page,()=>window.seen.at(-1).members.some(m=>m.id==='b'&&m.trap),undefined,1000);}
    await page.waitForTimeout(300);const now=await data(page);assert.equal(now.following,'b');assert.equal(now.place,'dungeon');
    assert.deepEqual(now.members.map(m=>m.id).sort(),['b','c']);assert.equal(now.members.find(m=>m.id==='c').act,'wait');assert.equal(await page.locator('.card').count(),3);
    if(quiet)assert.ok((await page.evaluate(()=>window.titles)).every(title=>!title));await page.close();

@@ -217,6 +217,8 @@ A trap means a tool result was marked as an error. That includes a command that 
 
 Actions that finish in an instant still show their scene for 1.6 seconds, but labels and cards never wait for an animation. Codex runs most file reads and searches as commands, so its agents battle more than they scout; its edits, web searches, plan updates and subagents have their own scenes.
 
+Errors, failed turns and Claude interruptions come from the local transcript, also when observer hooks are installed, so they need local chat observation switched on. While Codex hooks are active, edits, web searches and plan updates appear only if the hooks report them.
+
 Without hooks, a subagent is visible only through the call that started it. A subagent that keeps running in the background after that call returns is not shown.
 
 A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. After 30 finished actions everyone moves a floor deeper, whoever is waiting for you included, and after five floors to another dungeon. The floor number counts actions seen, never progress. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor, though positions can differ slightly between them.
@@ -288,7 +290,7 @@ npm run package
 
 The repository is public. Earlier private-repository Actions jobs were blocked by an account billing/spending restriction; current workflow status is shown by the Checks badge. No billing settings were changed.
 
-The local build has **223 focused tests**, plus browser and VS Code integration checks. CI verifies source-only checks, not native provider coverage. See the dated [implementation evidence](docs/IMPLEMENTATION.md) for exact versions and gaps.
+The local build has **228 focused tests**, plus browser and VS Code integration checks. CI verifies source-only checks, not native provider coverage. See the dated [implementation evidence](docs/IMPLEMENTATION.md) for exact versions and gaps.
 
 See the [0.4.3 code review](docs/REVIEW-2026-10-10.md) for findings and remaining reliability work.
 
