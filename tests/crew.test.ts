@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Crew,sceneOf,type Member} from '../src/crew';
+import {generateFloor,tileAt,TILE,GROUND,POOL,type Floor} from '../src/floor';
+import type {Activity,Agent} from '../src/core';
+import type {Pack,Species} from '../src/world';
+import {dungeonData,moveData} from './fixtures';
+const animation={file:'mon.png',w:16,h:16,rows:8,durations:[6],anchors:[[[8,8]]],hit:0};
+const species=(id:string,dex:number,extra:string[]=[]):Species=>({id,name:id,dex,element:'normal',portrait:'mon.png',artists:[],portraitCredits:[],animations:Object.fromEntries(['Idle','Walk','Attack','Sleep','Hurt',...extra].map(name=>[name,animation]))});
+const WILD=[species('wild-0016',16),species('wild-0191',191),species('wild-0265',265)];
+const pack=(changes:Partial<Pack>={}):Pack=>({version:1,sprites:[],maps:[],moves:moveData(),dungeons:dungeonData(),wild:WILD,...changes});
+const eevee=species('eevee',133,['LookUp']),charmander=species('charmander',4),squirtle=species('squirtle',7);
+const agent=(id:string,activity:Activity,changes:Partial<Agent>={}):Agent=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:0,tools:{},...changes});
+const entry=(id:string,activity:Activity,mon=eevee,changes:Partial<Agent>={},uncertain=false)=>({agent:agent(id,activity,changes),species:mon,uncertain});
+const start=(seed=1,changes:Partial<Pack>={},floor=generateFloor(seed,'small'),wild=WILD.slice(0,2))=>({floor,crew:new Crew(floor,'water',pack(changes),wild)});
+const run=(crew:Crew,milliseconds:number,each:()=>void=()=>{})=>{for(let time=0;time<milliseconds;time+=50){crew.step(50);each();}};
+const roomOf=(floor:Floor,member:Member)=>floor.rooms.findIndex(r=>member.tile.x>=r.x&&member.tile.x<r.x+r.w&&member.tile.y>=r.y&&member.tile.y<r.y+r.h);
+const key=(tile:{x:number;y:number})=>tile.x+':'+tile.y;
+
+test('every observed state has its scene',()=>{
+ const scene=(activity:Activity,changes:Partial<Agent>={},uncertain=false)=>{const s=sceneOf(agent('a',activity,changes),uncertain);return [s.place,s.act,s.stance,s.faded].join(' ');};
+ assert.equal(scene('idle'),'base rest ordinary false');
+ assert.equal(scene('working'),'dungeon explore ordinary false');
+ assert.equal(scene('reading'),'dungeon scout ordinary false');
+ assert.equal(scene('editing'),'dungeon battle ordinary false');
+ assert.equal(scene('running'),'dungeon battle strong false');
+ for(const attention of ['approval','input'] as const){assert.equal(scene('running',{attention}),'dungeon wait strong false');assert.equal(scene('idle',{attention}),'base wait ordinary false');}
+ assert.equal(scene('idle',{attention:'error',outcome:'failed'}),'base wait ordinary false');
+ assert.equal(scene('editing',{},true),'dungeon wait ordinary true');assert.equal(scene('idle',{},true),'base wait ordinary true');
+});
+test('an agent enters by the stairs, explores several rooms and leaves by the stairs',()=>{
+ const {floor,crew}=start();
+ crew.sync([entry('a','idle')]);assert.equal(crew.members.size,0,'resting agents stay at the base');
+ crew.sync([entry('a','working')]);
+ const member=crew.members.get('a')!,rooms=new Set<number>();
+ assert.deepEqual(member.tile,floor.stairs);
+ run(crew,40000,()=>rooms.add(roomOf(floor,member)));rooms.delete(-1);
+ assert.ok(rooms.size>=3,'visited '+rooms.size);assert.equal(member.foe,undefined);
+ crew.sync([entry('a','idle')]);assert.equal(member.leaving,true);assert.ok(crew.members.has('a'),'it walks out');
+ run(crew,20000);assert.equal(crew.members.size,0);
+});
+test('reading keeps an agent in one room, looking around between short walks',()=>{
+ const {floor,crew}=start();crew.sync([entry('a','reading')]);
+ const member=crew.members.get('a')!,rooms=new Set<number>(),actions=new Set<string>(),tiles=new Set<string>();
+ run(crew,20000,()=>{rooms.add(roomOf(floor,member));actions.add(member.action);tiles.add(key(member.tile));});
+ assert.equal(rooms.size,1);assert.deepEqual([...actions].sort(),['LookUp','Walk']);assert.ok(tiles.size>5);
+});
+test('edits use ordinary moves and commands the strongest, on ground with the foe beside it',()=>{
+ const {floor,crew}=start();crew.sync([entry('a','editing',charmander)]);
+ const member=crew.members.get('a')!,moves=new Set<string>();
+ run(crew,20000,()=>{if(member.play)moves.add(member.play.move.name);});
+ assert.deepEqual([...moves].sort(),['Ember','Scratch']);
+ assert.ok(floor.sites.some(site=>key(site)===key(member.tile)));assert.equal(member.direction,2);assert.deepEqual(member.p,{x:member.tile.x*TILE+TILE/2,y:member.tile.y*TILE+TILE/2});
+ moves.clear();crew.sync([entry('a','running',charmander)]);run(crew,3000);
+ run(crew,6000,()=>{if(member.play)moves.add(member.play.move.name);});assert.deepEqual([...moves],['Flamethrower']);
+});
+test('a tool that overlaps another shows what the agent is most busy with',()=>{
+ const {crew}=start();crew.sync([entry('a','running',charmander,{tools:{one:'reading',two:'running'}})]);
+ assert.equal(crew.members.get('a')!.scene.act,'battle');
+});
+test('a wild Pokémon faints after three hits and another arrives',()=>{
+ const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();
+ const member=crew.members.get('a')!,seen:string[]=[];let hits=0,last='';
+ run(crew,12000,()=>{
+  const state=member.foe?member.foe.species!.id+' '+member.foe.state:'gone';
+  if(state!==last){seen.push(state);if(state.endsWith('hurt')&&seen.filter(s=>s==='gone').length===0)hits++;last=state;}
+ });
+ assert.equal(hits,3,seen.join());const gone=seen.indexOf('gone');
+ assert.ok(seen[gone-1].endsWith('fainting'),seen.join());assert.ok(seen[gone+1].endsWith('idle'));assert.notEqual(seen[gone+1].split(' ')[0],seen[0].split(' ')[0]);
+});
+test('a wild Pokémon is never a species the team is using',()=>{
+ const seen=new Set<string>();
+ const watch=(crew:Crew,time:number)=>run(crew,time,()=>{for(const m of crew.members.values())if(m.foe)seen.add(m.foe.species?.id??'substitute');});
+ const partly=start();partly.crew.sync([entry('a','editing',charmander),entry('b','idle',species('pidgey',16))]);watch(partly.crew,20000);assert.deepEqual([...seen],['wild-0191']);
+ seen.clear();const all=start();all.crew.sync([entry('a','editing',species('pidgey',16)),entry('b','idle',species('sunkern',191))]);watch(all.crew,20000);assert.deepEqual([...seen],['wild-0265'],'another dungeon helps out');
+ seen.clear();const none=start(1,{wild:[]},undefined,[]);none.crew.sync([entry('a','editing')]);watch(none.crew,20000);assert.deepEqual([...seen],['substitute']);
+});
+test('a wild Pokémon that joins the team as someone\'s species is replaced',()=>{
+ const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();
+ const foe=crew.members.get('a')!.foe!.species!;
+ crew.sync([entry('a','editing',charmander),entry('b','working',species('same',foe.dex!))]);crew.step(50);
+ assert.notEqual(crew.members.get('a')!.foe?.species?.dex,foe.dex);
+});
+test('without move data an agent still attacks and hits',()=>{
+ const {crew}=start(1,{moves:undefined});crew.sync([entry('a','editing')]);crew.settle();
+ const member=crew.members.get('a')!,actions=new Set<string>(),states=new Set<string>();
+ run(crew,8000,()=>{actions.add(member.action);if(member.foe)states.add(member.foe.state);});
+ assert.ok(actions.has('Attack')&&states.has('hurt')&&states.has('fainting'));assert.equal(member.play,undefined);
+});
+test('a move finishes before the next activity shows, but needing you stops everything at once',()=>{
+ const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();
+ const member=crew.members.get('a')!;run(crew,300);const move=member.play!.move.name;
+ crew.sync([entry('a','working',charmander)]);assert.equal(member.scene.act,'explore','the label is already right');
+ crew.step(50);assert.equal(member.play!.move.name,move);
+ run(crew,2500);assert.equal(member.play,undefined);assert.equal(member.foe,undefined);
+ run(crew,500);assert.equal(member.walking,true);
+ const before={...member.p};crew.sync([entry('a','working',charmander,{attention:'approval'})]);crew.step(50);
+ assert.deepEqual([member.p,member.walking,member.action,member.direction],[before,false,'Idle',0]);
+ run(crew,5000);assert.deepEqual(member.p,before);
+ crew.sync([entry('a','working',charmander)]);run(crew,1000);assert.notDeepEqual(member.p,before,'it carries on');
+});
+test('needing you interrupts a battle in the middle of a move',()=>{
+ const {crew}=start();crew.sync([entry('a','running',charmander)]);crew.settle();const member=crew.members.get('a')!;run(crew,300);assert.ok(member.play);
+ crew.sync([entry('a','running',charmander,{attention:'input'})]);crew.step(50);
+ assert.deepEqual([member.play,member.foe,member.action,member.scene.act],[undefined,undefined,'Idle','wait']);
+});
+test('a swimmer that needs you stops in the pool, and carries on afterwards',()=>{
+ let stopped=false;
+ for(let seed=0;seed<40&&!stopped;seed++){
+  const {crew}=start(seed);crew.sync([entry('a','working',squirtle)]);const member=crew.members.get('a')!;
+  run(crew,30000,()=>{
+   if(stopped||!member.overPool)return;stopped=true;
+   const at={...member.p};crew.sync([entry('a','working',squirtle,{attention:'approval'})]);for(let n=0;n<20;n++)crew.step(50);
+   assert.deepEqual([member.p,member.overPool],[at,true]);crew.sync([entry('a','working',squirtle)]);
+  });
+  if(stopped){run(crew,3000);assert.equal(member.overPool,false,'nobody works in a pool');}
+ }
+ assert.ok(stopped);
+});
+test('a new prompt on the way out turns the agent round without a jump',()=>{
+ const {crew}=start(3);crew.sync([entry('a','working')]);run(crew,9000);
+ const member=crew.members.get('a')!;crew.sync([entry('a','idle')]);run(crew,300);assert.ok(crew.members.has('a')&&member.leaving);
+ let last={...member.p};crew.sync([entry('a','editing')]);assert.equal(member.leaving,false);
+ run(crew,8000,()=>{assert.ok(Math.hypot(member.p.x-last.x,member.p.y-last.y)<=7,'jumped');last={...member.p};});
+ assert.equal(crew.members.get('a'),member);assert.ok(member.foe);
+});
+test('walkers never touch a pool, however busy the floor is',()=>{
+ const activities:Activity[]=['working','reading','editing','running'];
+ for(let seed=0;seed<50;seed++){
+  const {floor,crew}=start(seed);
+  for(let round=0;round<6;round++){
+   crew.sync(['a','b','c','d'].map((id,n)=>entry(id,activities[(n+round+seed)%4])));
+   run(crew,10000,()=>{for(const m of crew.members.values())if(m.overPool||tileAt(floor,Math.floor(m.p.x/TILE),Math.floor(m.p.y/TILE))!==GROUND)assert.fail('seed '+seed);});
+  }
+ }
+});
+test('a walker that replaces a swimmer in a pool walks out of it',()=>{
+ let tried=false;
+ for(let seed=0;seed<40&&!tried;seed++){
+  const {crew}=start(seed);crew.sync([entry('a','working',squirtle)]);const member=crew.members.get('a')!;
+  for(let time=0;time<30000&&!member.overPool;time+=50)crew.step(50);
+  if(!member.overPool)continue;tried=true;
+  crew.sync([entry('a','working',eevee)]);run(crew,8000);assert.equal(member.overPool,false);run(crew,20000,()=>assert.equal(member.overPool,false));
+ }
+ assert.ok(tried);
+});
+test('more agents than the floor was made for still get their own place',()=>{
+ for(const count of [12,30]){
+  const {floor,crew}=start(2),team=Array.from({length:count},(_,n)=>entry('agent'+n,'editing',charmander));
+  crew.sync(team);run(crew,15000);const fought=new Set<string>();run(crew,5000,()=>{for(const m of crew.members.values())if(m.foe)fought.add(m.id);});
+  const taken=[...crew.members.values()].flatMap(m=>[key(m.tile),key({x:m.tile.x+1,y:m.tile.y})]);
+  assert.equal(new Set(taken).size,count*2,count+' agents');assert.equal(fought.size,count);assert.ok([...crew.members.values()].every(m=>tileAt(floor,m.tile.x+1,m.tile.y)===GROUND));
+ }
+});
+test('agents that need you as soon as they arrive do not hide each other on the stairs',()=>{
+ const {floor,crew}=start();crew.sync(['a','b','c'].map(id=>entry(id,'working',eevee,{attention:'approval'})));run(crew,3000);
+ const tiles=[...crew.members.values()].map(m=>key(m.tile));assert.equal(new Set([...tiles,key(floor.stairs)]).size,4);
+});
+test('settling puts everyone in place at once and stays put',()=>{
+ const {floor,crew}=start(4);
+ const team=[entry('a','working'),entry('b','reading'),entry('c','editing',charmander),entry('d','running',charmander),entry('e','working',eevee,{attention:'input'}),entry('f','working',eevee,{},true)];
+ crew.sync(team);crew.settle();
+ const state=()=>[...crew.members.values()].map(m=>[m.id,m.p.x,m.p.y,m.walking,m.action==='Walk',m.foe?.state,m.overPool].join());
+ const first=state();assert.equal(new Set([...crew.members.values()].map(m=>key(m.tile))).size,6);
+ assert.ok([...crew.members.values()].every(m=>!m.walking&&tileAt(floor,m.tile.x,m.tile.y)===GROUND&&key(m.tile)!==key(floor.stairs)));
+ assert.deepEqual([crew.members.get('c')!.foe?.state,crew.members.get('f')!.scene.faded],['idle',true]);
+ crew.sync(team);crew.settle();assert.deepEqual(state(),first);
+ crew.sync([entry('a','idle'),...team.slice(1)]);crew.settle();assert.equal(crew.members.has('a'),false);
+});
+test('an agent that is gone from the team is gone from the dungeon',()=>{
+ const {crew}=start();crew.sync([entry('a','working'),entry('b','working')]);crew.sync([entry('b','working')]);assert.deepEqual([...crew.members.keys()],['b']);
+});
+test('a pool is only a shortcut for those who can cross it',()=>{
+ let swam=0;for(let seed=0;seed<30;seed++){const {floor,crew}=start(seed);if(!floor.tiles.includes(POOL))continue;crew.sync([entry('a','working',squirtle)]);const m=crew.members.get('a')!;let wet=false;run(crew,30000,()=>{wet||=m.overPool;});if(wet)swam++;}
+ assert.ok(swam>=8,'swam on '+swam+' floors');
+});

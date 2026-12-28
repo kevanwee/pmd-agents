@@ -3,7 +3,8 @@ import type {Species} from './world';
 export type Stance='ordinary'|'strong';
 export interface EffectPlay {id:string;at:'user'|'target'|'flight';elapsed:number;progress:number}
 export interface Play {body:string;bodyElapsed:number;acting:boolean;effects:EffectPlay[];hurt:boolean;hurtTime:number;length:number}
-const FLIGHT=220,HURT=230,PAUSE=500,SHORTEST_MOVE=1600,LONGEST_EFFECT=2000;
+export const HURT=230;
+const FLIGHT=220,PAUSE=500,SHORTEST_MOVE=1600,LONGEST_EFFECT=2000;
 const milliseconds=(ticks:number[])=>ticks.reduce((sum,tick)=>sum+tick,0)*1000/60;
 const effectLength=(effect:Effect)=>Math.min(LONGEST_EFFECT,Math.max(...effect.durations.map(milliseconds)));
 export function nextMove(set:MoveSet,stance:Stance,turn:number):Move{

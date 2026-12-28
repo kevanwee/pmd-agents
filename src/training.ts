@@ -8,11 +8,13 @@ export function combatActions(species:Pick<Species,'animations'>){
   const key=animation.file||action;if(seen.has(key))return false;seen.add(key);return true;
  });
 }
+export function trainingPeriod(species:Pick<Species,'animations'>){
+ const attackLength=Math.max(...combatActions(species).map(a=>species.animations[a].durations.reduce((n,d)=>n+d,0)))*1000/60;
+ return Math.max(2400,attackLength+700);
+}
 // Decorative cycles never change observed session status or imply completed work.
 export function trainingAt(species:Pick<Species,'animations'>,elapsed:number){
- const actions=combatActions(species);
- const attackLength=Math.max(...actions.map(a=>species.animations[a].durations.reduce((n,d)=>n+d,0)))*1000/60;
- const period=Math.max(2400,attackLength+700),cycle=elapsed%period;
+ const actions=combatActions(species),period=trainingPeriod(species),cycle=elapsed%period;
  const action=actions[Math.floor(elapsed/period)%actions.length]||'Attack';
  const animation=species.animations[action];
  const duration=animation.durations.reduce((n,d)=>n+d,0)*1000/60;
