@@ -8,11 +8,11 @@ export const atWork=(agent:Worker,now:number)=>agent.activity!=='idle'&&recent(a
 export class Expedition {
  private current?:ExpeditionState;private previous?:string;private over=0;
  constructor(private readonly random:()=>number=Math.random,private readonly now:()=>number=Date.now){}
- update(team:Worker[],dungeons:string[]):ExpeditionState|undefined{
+ update(team:(Worker&{helpers?:number})[],dungeons:string[]):ExpeditionState|undefined{
   const now=this.now(),working=team.filter(agent=>atWork(agent,now));
   if(now>=this.over||this.current&&!dungeons.includes(this.current.dungeon))this.current=undefined;
   this.over=working.length?Math.max(...working.map(agent=>agent.lastSeen))+SILENT_TIME:Math.min(this.over,now+RETURN_TIME);
-  if(working.length&&!this.current&&dungeons.length)this.current=this.start(team.length,dungeons);
+  if(working.length&&!this.current&&dungeons.length)this.current=this.start(team.reduce((sum,{helpers=0})=>sum+1+helpers,0),dungeons);
   return this.current;
  }
  private start(agents:number,dungeons:string[]):ExpeditionState{

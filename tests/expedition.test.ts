@@ -39,6 +39,10 @@ test('the size is fixed when the floor is created',()=>{
  expedition.update([],DUNGEONS);time.pass(RETURN_TIME);
  assert.equal(expedition.update(team('working','idle','idle','idle','idle','idle'),DUNGEONS)!.size,'large');
 });
+test('partners count towards the size',()=>{
+ const size=(...helpers:number[])=>new Expedition(Math.random,()=>0).update(helpers.map(n=>({activity:'delegating' as const,lastSeen:0,helpers:n})),DUNGEONS)!.size;
+ assert.deepEqual([size(0,0),size(1,0),size(2,2),size(1,3)],['small','medium','large','large']);
+});
 test('the same dungeon is never picked twice in a row unless it is the only one',()=>{
  for(const pick of [0,.5,.999]){
   const time=clock(),expedition=new Expedition(()=>pick,time.now);let previous='';

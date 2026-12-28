@@ -1,6 +1,6 @@
 import {connectionStatus,attachmentReason} from '../connectionStatus';
 import type {Evidence} from '../transcripts';
-import {GuildStore,status,type Agent,type Event} from '../core';
+import {GuildStore,helpersOf,status,type Agent,type Event} from '../core';
 import {ActivityJournal,journalText,type JournalEntry} from '../journal';
 import {trainingAt} from '../training';
 import {nextMove,playMove,type EffectPlay,type Stance} from '../battle';
@@ -107,8 +107,8 @@ function visit(id:string){
 }
 function explore(){
  if(!pack?.dungeons)return;
- const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent)}]:[];});
- const state=demo?demoExpedition.update(shown(),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
+ const {dungeons}=pack.dungeons,team=shown().flatMap(agent=>{const sp=species(agent);return sp?[{agent,species:sp,uncertain:uncertain(agent),helpers:helpersOf(agent,agents)}]:[];});
+ const state=demo?demoExpedition.update(shown().map(a=>({...a,helpers:helpersOf(a,agents)})),dungeons.map(d=>d.id)):hostExpedition,key=JSON.stringify(state),dungeon=dungeons.find(d=>d.id===state?.dungeon);
  const entering=!!state&&!!dungeon&&delve?.key!==key,settled=firstDisplay||!!delve?.crew.members.size;
  if(entering){
   const floor=generateFloor(state.seed,state.size),wild=dungeon.wild.flatMap(dex=>pack.wild?.filter(sp=>sp.dex===dex)??[]);
@@ -395,7 +395,7 @@ function drawMember(member:Member,sp:Species):Attachment{
  ctx.globalAlpha=(member.scene.faded?.45:1)*member.opacity;
  if(member.id===(compact?following:selected))drawRing(Math.round(x),Math.round(y));
  if(!swimming)drawShadow(Math.round(x),Math.round(y));
- const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:y-member.lift-(crossing==='float'?HOVER:0)},true,swimming);
+ const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:y-member.lift-(crossing==='float'?HOVER:0)},!member.partnerOf,swimming);
  if(swimming){ctx.strokeStyle='#e8f7ffcc';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y)-WATERLINE,9,2,0,0,Math.PI*2);ctx.stroke();}
  ctx.globalAlpha=1;return drawn??{ground:member.p,head:{x,y:y-20}};
 }
@@ -410,7 +410,7 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
  ctx.drawImage(delve!.painted.canvas,0,0);
  if(sheet)drawLive(ctx,delve!.painted,tileset,sheet,delve!.time,{left:at.x,top:at.y,right:at.x+w/scale,bottom:at.y+h/scale});
  const stairs=img(pack!.dungeons!.stairs,false);if(stairs)ctx.drawImage(stairs,floor.stairs.x*TILE,floor.stairs.y*TILE);
- const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
+ const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:member.partnerOf&&!brokenImages.has(member.species.animations.Idle.file)?[{member,agent,sp:member.species}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
  const trap=pack!.dungeons!.trap&&img(pack!.dungeons!.trap,false);
  if(trap)for(const {member} of team)if(member.trap)ctx.drawImage(trap,member.tile.x*TILE,member.tile.y*TILE);
  const places=team.map(({member,sp})=>{
@@ -422,13 +422,13 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
   if(play&&foe)for(const effect of play.effects)drawEffect(effect,user,foe,member.direction,play.move.arc);
   if(member.foe?.state==='hurt'&&!play?.move.hit)drawParticles(foePoint,MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal,member.foe.elapsed);
   if(member.trap&&member.actionTime<HURT_SPARKS)drawParticles(member.p,MOVE_COLORS.normal,member.actionTime);
-  if(member.scene.act==='wait')drawBubble(Math.round(member.p.x),Math.round(member.p.y),member.scene.faded?'…':agent.attention==='input'?'?':'!');
+  if(member.scene.act==='wait')drawBubble(Math.round(member.p.x),Math.round(member.p.y),member.scene.faded?'…':agent?.attention==='input'?'?':'!');
  }
  const margin=MARKER*dpr*.6;
- markers=spreadMarkers(team.flatMap(({member})=>{const edge=edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
+ markers=spreadMarkers(team.flatMap(({member,agent})=>{const edge=agent&&edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
  ctx.setTransform(1,0,0,1,0,0);
  for(const marker of markers){
-  const {agent,sp}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(sp.portrait,false),alarmed=agent.attention!=='none';
+  const {agent,sp}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(sp.portrait,false),alarmed=agent!.attention!=='none';
   ctx.fillStyle=alarmed?'#e2503f':'#d7bd73';ctx.fillRect(marker.x-size/2,marker.y-size/2,size,size);
   ctx.fillStyle='#14242b';ctx.fillRect(marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);
   if(portrait)ctx.drawImage(portrait,marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);

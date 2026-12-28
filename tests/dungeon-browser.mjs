@@ -11,7 +11,7 @@ const open=async({width=1000,height=800,presentation='full',prepare=async()=>{}}
  await page.addInitScript(()=>{window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>window.sent.push(m),getState:()=>({}),setState:()=>{}});});
  await page.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>window.PMD_BOOT.presentation='${presentation}'</script><script src="/media/app.js">`)});});
  await prepare(page);await page.goto(preview.url);
- await page.evaluate(()=>{window.seen=[];const watch=()=>{const data=document.querySelector('canvas').dataset;if(data.dungeon)window.seen.push({leaving:Number(data.leaving),place:data.place,following:data.following,members:JSON.parse(data.dungeon)});requestAnimationFrame(watch);};watch();});
+ await page.evaluate(()=>{window.seen=[];window.edges=[];const watch=()=>{const data=document.querySelector('canvas').dataset;window.edges.push(...JSON.parse(data.markers||'[]').map(m=>m.id));if(data.dungeon)window.seen.push({leaving:Number(data.leaving),place:data.place,following:data.following,members:JSON.parse(data.dungeon)});requestAnimationFrame(watch);};watch();});
  return page;
 };
 const show=(page,agents,expedition,{assignments={},...rest}={})=>page.evaluate(m=>window.postMessage(m,'*'),{type:'snapshot',scene:'forest',quiet:false,agents,assignments,expedition,...rest});
@@ -65,6 +65,12 @@ const scenarios={
    if(outcome==='failed'){await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.training)[0].action==='Sleep',undefined,1200);await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.training)[0].action==='Idle',undefined,3000);}
    assert.equal(await page.locator('.card.alarmed').count(),outcome==='failed'?1:0);await page.close();
   }));
+ },
+ async 'a helper follows without a card'(){
+  const page=await open({width:460,height:440,presentation:'desktop'}),woods=floor('tinywoods',5),team=[agent('a','delegating',{tools:{one:'delegating'}})];
+  await show(page,team,woods,mons);await until(page,()=>window.seen.at(-1)?.members.length===2);await until(page,()=>window.seen.at(-1).members.every(m=>m.action==='Walk'));
+  assert.equal(await page.locator('.card').count(),1);assert.match(await page.locator('.card').innerText(),/Working with a helper/);await page.waitForTimeout(900);await picture(page,'partner');
+  assert.ok((await page.evaluate(()=>window.edges)).every(id=>id==='a'));await show(page,[agent('a','working')],woods,mons);await until(page,()=>window.seen.at(-1).members.length===1);await page.close();
  },
  async 'swimmers cross pools'(){
   const page=await open(),swimmer={assignments:{swimmer:'squirtle'}};await show(page,[agent('swimmer','idle')],undefined,swimmer);await page.waitForTimeout(100);

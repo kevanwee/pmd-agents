@@ -98,6 +98,11 @@ export class GuildStore {
  }
  snapshot(){return [...this.agents.values()].map(a=>({...a,tools:{...a.tools}}));}
 }
+export const MOST_HELPERS=3;
+export function helpersOf(agent:Agent,team:Agent[]):number {
+ if(team.some(other=>other.parent===agent.id))return 0;
+ return Math.min(MOST_HELPERS,Object.values(agent.tools).filter(activity=>activity==='delegating').length);
+}
 export function status(a:Agent,now=Date.now()) {
  if(a.ended)return 'Session closed';
  if(now-a.lastSeen>120000 && a.activity!=='idle')return 'Status unconfirmed';

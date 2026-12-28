@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GuildStore,status,validEvent,type Event} from '../src/core';
+import {GuildStore,helpersOf,status,validEvent,type Event} from '../src/core';
 import {normalize} from '../src/provider';
 import {slots,clearPath,walkable,frameAt} from '../src/world';
 let seq=0;
@@ -95,6 +95,14 @@ test('a reported error shows until the agent carries on',()=>{
  }
  const s=new GuildStore();s.apply(event('tool-start',{tool:'a'}));s.apply(event('tool-end',{tool:'a',failed:true}));s.apply(event('finish'));assert.equal(status(s.snapshot()[0]),'Turn finished');
  assert.equal(validEvent(event('tool-start',{tool:'a',failed:true})),false);assert.equal(validEvent({...event('tool-end',{tool:'a'}),failed:'text'}),false);assert.ok(validEvent(event('tool-end',{tool:'a',failed:true})));
+});
+test('helpers are open calls that no reported subagent accounts for',()=>{
+ const s=new GuildStore(),count=()=>{const team=s.snapshot();return helpersOf(team[0],team);};
+ s.apply(event('turn'));assert.equal(count(),0);s.apply(event('tool-start',{tool:'r',activity:'reading'}));assert.equal(count(),0);
+ for(const [n,tool] of ['a','b','c','d','e'].entries()){s.apply(event('tool-start',{tool,activity:'delegating'}));assert.equal(count(),Math.min(3,n+1));}
+ for(const tool of ['a','b','c'])s.apply(event('tool-end',{tool}));assert.equal(count(),2);
+ s.apply(event('turn',{session:'codex:child',parent:'codex:one'}));assert.equal(count(),0);
+ s.apply(event('end',{session:'codex:child'}));assert.equal(count(),0,'its call closes a moment later');
 });
 test('a subagent is at work from the moment it starts',()=>{
  const s=new GuildStore();s.apply(normalize('claude',{session_id:'s',agent_id:'child',hook_event_name:'SubagentStart'})!);assert.equal(s.snapshot()[0].activity,'working');

@@ -11,7 +11,9 @@ const WILD=[species('wild-0016',16),species('wild-0191',191),species('wild-0265'
 const pack=(changes:Partial<Pack>={}):Pack=>({version:1,sprites:[],maps:[],moves:moveData(),dungeons:dungeonData(),wild:WILD,...changes});
 const eevee=species('eevee',133,['LookUp','Nod']),charmander=species('charmander',4),squirtle=species('squirtle',7);
 const agent=(id:string,activity:Activity,changes:Partial<Agent>={}):Agent=>({id,provider:'claude',attached:true,activity,attention:'none',outcome:'',ended:false,lastSeen:0,tools:{},started:0,finished:0,errors:0,erred:false,...changes});
-const entry=(id:string,activity:Activity,mon=eevee,changes:Partial<Agent>={},uncertain=false)=>({agent:agent(id,activity,changes),species:mon,uncertain});
+const entry=(id:string,activity:Activity,mon=eevee,changes:Partial<Agent>={},uncertain=false,helpers=0)=>({agent:agent(id,activity,changes),species:mon,uncertain,helpers});
+const leading=(helpers:number,activity:Activity='delegating',changes:Partial<Agent>={})=>entry('a',activity,eevee,changes,false,helpers);
+const apart=(one:Member,other:Member)=>Math.max(Math.abs(one.tile.x-other.tile.x),Math.abs(one.tile.y-other.tile.y));
 const start=(seed=1,changes:Partial<Pack>={},floor=generateFloor(seed,'small'),wild=WILD.slice(0,2))=>({floor,crew:new Crew(floor,'water',pack(changes),wild)});
 const run=(crew:Crew,milliseconds:number,each:()=>void=()=>{})=>{for(let time=0;time<milliseconds;time+=50){crew.step(50);each();}};
 const roomOf=(floor:Floor,member:Member)=>floor.rooms.findIndex(r=>member.tile.x>=r.x&&member.tile.x<r.x+r.w&&member.tile.y>=r.y&&member.tile.y<r.y+r.h);
@@ -162,6 +164,40 @@ test('a new prompt during either ending carries on from the same spot, fully vis
 });
 test('in Quiet a failed or interrupted agent is simply gone',()=>{
  for(const [outcome,attention] of ENDINGS){const {crew}=start();crew.sync([entry('a','working',actor)]);crew.sync([ended(outcome,attention)]);crew.settle();assert.equal(crew.members.size,0);}
+});
+test('a partner arrives by the stairs, follows, and leaves when its call closes',()=>{
+ for(let seed=0;seed<20;seed++){
+  const {floor,crew}=start(seed);crew.sync([entry('a','working')]);run(crew,3000);crew.sync([leading(1)]);
+  assert.deepEqual([...crew.members.keys()],['a','a>1']);const [a,partner]=[...crew.members.values()];
+  assert.equal(partner.partnerOf,'a');assert.deepEqual(partner.tile,floor.stairs);assert.notEqual(partner.species.dex,eevee.dex);
+  let caught=0;while(apart(a,partner)>2&&caught<30000){crew.step(50);caught+=50;}assert.ok(caught<30000,'seed '+seed);run(crew,2000);
+  run(crew,40000,()=>{assert.ok(apart(a,partner)<=3,'seed '+seed+' fell behind '+apart(a,partner));assert.equal(partner.foe,undefined);});
+  crew.sync([leading(0,'working')]);assert.equal(partner.leaving,true);run(crew,20000);assert.deepEqual([...crew.members.keys()],['a']);
+ }
+});
+test('a partner leaves with its agent, stays near it while it waits, and goes at once when it is detached',()=>{
+ const {crew}=start();crew.sync([leading(2)]);run(crew,8000);assert.equal(crew.members.size,3);
+ crew.sync([leading(2,'delegating',{attention:'approval'})]);run(crew,4000);const [a,...partners]=[...crew.members.values()];
+ for(const partner of partners){assert.ok(apart(a,partner)<=3);assert.notEqual(partner.scene.act,'wait');}assert.notEqual(partners[0].species.dex,partners[1].species.dex);
+ crew.sync([leading(0,'idle',{outcome:'finished'})]);run(crew,20000);assert.equal(crew.members.size,0);
+ crew.sync([leading(1)]);run(crew,3000);crew.sync([]);assert.equal(crew.members.size,0);
+});
+test('a subagent with a card follows its parent and shows its own actions',()=>{
+ const {crew}=start(3),child=(activity:Activity)=>entry('child',activity,charmander,{parent:'a'});
+ crew.sync([entry('a','working'),child('working')]);run(crew,4000);const [a,follower]=[...crew.members.values()];
+ run(crew,20000,()=>assert.ok(apart(a,follower)<=3));assert.equal(follower.partnerOf,undefined);assert.equal(follower.scene.act,'explore');
+ crew.sync([entry('a','working'),child('editing')]);let fought=false;run(crew,8000,()=>{fought||=!!follower.foe;});assert.ok(fought);
+ crew.sync([entry('a','idle'),child('working')]);run(crew,15000);assert.deepEqual([...crew.members.keys()],['child']);const rooms=new Set<string>();run(crew,20000,()=>rooms.add(key(follower.tile)));assert.ok(rooms.size>8,'it explores alone');
+});
+test('partners and wild opponents are never the same species, nor a teammate\'s',()=>{
+ const {crew}=start();crew.sync([leading(1),entry('b','editing',charmander)]);
+ for(let round=0;round<3;round++)run(crew,10000,()=>{const partner=crew.members.get('a>1')!,foe=crew.members.get('b')!.foe;if(foe)assert.notEqual(foe.species?.dex,partner.species.dex);});
+ const taken=crew.members.get('a>1')!.species;crew.sync([leading(1),entry('b','editing',taken)]);assert.notEqual(crew.members.get('a>1')!.species.dex,taken.dex);
+ const none=start(1,{wild:[]},undefined,[]);none.crew.sync([leading(2)]);assert.equal(none.crew.members.size,1);
+});
+test('settling puts partners beside their agent',()=>{
+ for(let seed=0;seed<20;seed++){const {crew}=start(seed);crew.sync([entry('child','working',charmander,{parent:'a'}),leading(2)]);crew.settle();const a=crew.members.get('a')!;
+  assert.equal(new Set([...crew.members.values()].map(m=>key(m.tile))).size,4);for(const member of crew.members.values())assert.ok(apart(a,member)<=2,'seed '+seed);}
 });
 test('a wild Pokémon faints after three hits and another arrives',()=>{
  const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();
