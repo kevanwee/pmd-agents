@@ -142,6 +142,7 @@
     "test:training": "node tests/training-browser.mjs",
     "test:extension": "node tests/run-extension.mjs",
     "preview": "tsx scripts/preview.mjs",
+    "import:wild": "tsx scripts/import-wild.ts",
     "import:assets": "python scripts/import-assets.py",
     "import:training": "tsx scripts/upgrade-training.ts",
     "import:game": "tsx scripts/import-game.ts",
