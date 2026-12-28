@@ -54,7 +54,7 @@ You need **Windows x64** and **VS Code 1.109** or newer.
 
 ### Add the artwork
 
-The artwork is fetched from public fan archives to your own computer. This needs [Git](https://git-scm.com), [Node.js 22+](https://nodejs.org) and [Python 3](https://www.python.org). The wild Pokémon take about ten minutes.
+The artwork is fetched from public fan archives to your own computer. This needs [Git](https://git-scm.com), [Node.js 22+](https://nodejs.org) and [Python 3](https://www.python.org). Allow about half an hour, most of it for the wild Pokémon.
 
 ```powershell
 git clone https://github.com/kevanwee/pmd-agents.git
