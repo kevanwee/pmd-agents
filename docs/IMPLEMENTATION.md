@@ -452,8 +452,12 @@ building:
 - An expedition ends 20 seconds after the last agent goes idle, not at once. "Everyone is
   back at base" includes the walk, and a quick follow-up prompt must turn a lone agent round
   instead of moving it to another dungeon.
-- An agent without an event for 30 minutes neither holds the floor nor attracts Auto. Otherwise
-  one dev server keeps the same dungeon all day. "Status unconfirmed" starts after two minutes,
+- The camera follows an agent inside once it has been there for a second, so a quick command
+  does not flash the view. The card changes at once.
+- When an agent stops for you, anyone heading for that spot or fighting on it chooses another.
+- An agent without an event for 30 minutes neither holds the floor nor attracts Auto. Without
+  this, one dev server keeps the same dungeon all day, and an approval left open in a dead
+  session keeps the camera. Its card stays red. "Status unconfirmed" starts after two minutes,
   which is too soon: a long build would come back to a different dungeon.
 - Views place agents directly on first display or when a floor is replaced under them.
   Otherwise they enter by the stairs.

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Director,edgeMarker,glide,origin,type Candidate} from '../src/camera';
+import {SILENT_TIME} from '../src/expedition';
+import {spreadMarkers} from '../src/webview/dungeon';
+import {Director,candidateOf,edgeMarker,glide,origin,type Candidate} from '../src/camera';
 const one=(id:string,lastSeen:number,needsYou=false,busy=true):Candidate=>({id,lastSeen,needsYou,busy});
 test('Auto follows whoever acted last and stays at least four seconds',()=>{
  const director=new Director();
@@ -35,6 +37,23 @@ test('when a picked agent leaves the team the camera returns to Auto',()=>{
 });
 test('Auto drops a followed agent that leaves the team at once',()=>{
  const director=new Director();director.choose([one('a',9),one('b',1)],0);assert.equal(director.choose([one('b',1)],10),'b');
+});
+test('an approval in a session silent for half an hour no longer holds the camera',()=>{
+ const agent=(id:string,changes:object)=>({id,provider:'claude' as const,attached:true,activity:'running' as const,attention:'none' as const,outcome:'' as const,ended:false,lastSeen:0,tools:{},...changes});
+ const asked=agent('dead',{attention:'approval'}),active=agent('live',{lastSeen:SILENT_TIME-1000}),choose=(now:number)=>new Director().choose([asked,active].map(a=>candidateOf(a,now)),now);
+ assert.equal(choose(SILENT_TIME-1),'dead');assert.equal(choose(SILENT_TIME),'live');
+ assert.equal(candidateOf(agent('question',{activity:'idle',attention:'input'}),1000).needsYou,true);assert.equal(candidateOf(agent('failed',{attention:'error'}),1000).needsYou,false);
+});
+test('markers never overlap or leave the view, wherever they crowd together',()=>{
+ const screen={width:270,height:230},size=24,margin=14.4,spots=[[margin,100],[margin,margin],[margin,screen.height-margin],[screen.width-margin,120],[130,margin],[screen.width-margin,screen.height-margin]];
+ for(const [x,y] of spots)for(const count of [1,8,16]){
+  const placed=spreadMarkers(Array.from({length:count},(_,n)=>({id:'m'+n,x:x+(x===130?n:0),y:y+(y===100||y===120?n:0)})),size,margin,screen);
+  assert.equal(placed.length,count);assert.deepEqual([placed[0].x,placed[0].y],[x,y],'the first stays where it points');
+  for(const [n,one] of placed.entries()){
+   assert.ok(one.x>=margin-.01&&one.y>=margin-.01&&one.x<=screen.width-margin+.01&&one.y<=screen.height-margin+.01,`${count} at ${x}:${y} left the view at ${one.x}:${one.y}`);
+   for(const other of placed.slice(n+1))assert.ok(Math.max(Math.abs(one.x-other.x),Math.abs(one.y-other.y))>=size-.01,`${count} at ${x}:${y} overlap`);
+  }
+ }
 });
 test('the view stays inside the world and centres a small one',()=>{
  const world={width:1000,height:600},screen={width:400,height:200};

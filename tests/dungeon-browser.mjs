@@ -81,7 +81,7 @@ const scenarios={
    await card('Riolu').click();await until(page,()=>document.querySelector('canvas').dataset.following==='d');assert.deepEqual(await pressed(),['d']);assert.equal(await page.locator('.cards-auto').getAttribute('aria-pressed'),'false');
    await card('Eevee').click();await until(page,()=>document.querySelector('canvas').dataset.place==='base');assert.ok(await page.locator('#place').isHidden());
    await card('Riolu').click();await card('Riolu').focus();
-   await show(page,[agent('a','working',{attention:'approval'}),...team.slice(1)],stormy,names);await until(page,()=>document.querySelector('.card').dataset.id==='a');
+   await show(page,[agent('a','working',{attention:'approval'}),...team.slice(1)],stormy,names);await until(page,()=>document.querySelector('.card').matches('.alarmed[data-id=a]'));
    assert.ok(await card('Charmander').evaluate(c=>c.classList.contains('alarmed')&&c.textContent.includes('!')),'whoever needs you is first and red');
    assert.equal((await state()).following,'d','the camera stays with the picked agent');assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),'d','focus survives a reordering');
    const edge=(await state()).edges.find(marker=>marker.id==='a');assert.ok(!edge||edge.needsYou);await picture(page,'cards-'+presentation);
@@ -113,6 +113,15 @@ const scenarios={
   await show(page,home,woods,mons);await page.locator('.team-row').filter({hasText:'Squirtle'}).click();await page.waitForTimeout(100);
   await page.evaluate(()=>{window.seen=[];});await show(page,away,woods,mons);await until(page,()=>window.seen.some(s=>s.leaving===1));
   await until(page,()=>window.seen.at(-1).leaving===0);await page.close();
+ },
+ async 'a quick command does not move the camera'(){
+  const page=await open({width:270,height:440,presentation:'widget'}),woods=floor('tinywoods',5);
+  await show(page,[agent('a','idle')],undefined,mons);await until(page,()=>document.querySelector('canvas').dataset.place==='base');await page.waitForTimeout(100);
+  await page.evaluate(()=>{window.seen=[];});await show(page,[agent('a','running')],woods,mons);
+  await until(page,()=>document.querySelector('.card').textContent.includes('Running command'),undefined,150);await page.waitForTimeout(100);
+  await show(page,[agent('a','idle',{outcome:'finished'})],woods,mons);await page.waitForTimeout(1500);
+  assert.deepEqual(await page.evaluate(()=>[...new Set(window.seen.map(s=>s.place))]),['base']);
+  await show(page,[agent('a','running')],woods,mons);await until(page,()=>document.querySelector('canvas').dataset.place==='dungeon',undefined,3000);await page.close();
  },
  async 'cards update while the Friend Area menu has focus'(){
   const page=await open({width:270,height:440,presentation:'widget'}),stormy=floor('stormysea',4);

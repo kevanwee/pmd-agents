@@ -28,12 +28,18 @@ export function drawLive(ctx:CanvasRenderingContext2D,painted:Painted,tileset:Ti
 function stamp(ctx:CanvasRenderingContext2D,tileset:Tileset,sheet:HTMLImageElement,cell:number,x:number,y:number){
  ctx.drawImage(sheet,cell%tileset.columns*TILE,Math.floor(cell/tileset.columns)*TILE,TILE,TILE,x,y,TILE,TILE);
 }
-export function spreadMarkers(markers:Marker[],size:number,screen:{width:number;height:number}):Marker[]{
- const placed:Marker[]=[];
+export function spreadMarkers(markers:Marker[],size:number,margin:number,screen:{width:number;height:number}):Marker[]{
+ const w=screen.width-margin*2,h=screen.height-margin*2,around=(w+h)*2,step=size/8,placed:Marker[]=[];
+ const distanceTo=({x,y}:Point)=>y<=margin?x-margin:x>=margin+w?w+y-margin:y>=margin+h?w+h+margin+w-x:around-(y-margin);
+ const pointAt=(distance:number):Point=>{
+  const d=(distance%around+around)%around;
+  return d<w?{x:margin+d,y:margin}:d<w+h?{x:margin+w,y:margin+d-w}:d<w*2+h?{x:margin+w-(d-w-h),y:margin+h}:{x:margin,y:margin+h-(d-w*2-h)};
+ };
+ const free=(spot:Point)=>placed.every(other=>Math.max(Math.abs(other.x-spot.x),Math.abs(other.y-spot.y))>=size);
  for(const marker of markers){
-  const spot={...marker},along=spot.y<=size||spot.y>=screen.height-size?'x':'y',step=spot[along]>(along==='x'?screen.width:screen.height)/2?-size:size;
-  while(placed.some(other=>Math.abs(other.x-spot.x)<size&&Math.abs(other.y-spot.y)<size))spot[along]+=step;
-  placed.push(spot);
+  let spot:Point=marker;const start=distanceTo(marker);
+  for(let shift=step;!free(spot)&&shift<=around/2;shift+=step)spot=[pointAt(start+shift),pointAt(start-shift)].find(free)??spot;
+  placed.push({id:marker.id,x:spot.x,y:spot.y});
  }
  return placed;
 }

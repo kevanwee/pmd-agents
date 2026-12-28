@@ -163,6 +163,27 @@ test('agents choose places with room around them, so nobody stands in front of a
   for(const one of spots)for(const other of spots)if(one.id!==other.id)assert.ok(Math.abs(one.x-other.x)>1||Math.abs(one.y-other.y)>1,'seed '+seed+' '+one.id+other.id);
  }
 });
+test('nobody fights or stands on an agent that has stopped to wait for you',()=>{
+ const activities:Activity[]=['editing','running','working','reading'],crowded:string[]=[];
+ for(let seed=0;seed<60;seed++){
+  const {crew}=start(seed),team=(waiting:number)=>Array.from({length:12},(_,n)=>entry('m'+n,activities[(n+seed)%4],charmander,n===waiting?{attention:'approval'}:{}));
+  crew.sync(team(-1));run(crew,1500);
+  for(let waiting=0;waiting<6;waiting++){
+   crew.sync(team(waiting));run(crew,6000);const still=crew.members.get('m'+waiting)!;
+   for(const other of crew.members.values())if(other!==still&&!other.walking)for(const x of [other.p.x,...(other.foe?[other.p.x+TILE]:[])])
+    if(Math.hypot(x-still.p.x,other.p.y-still.p.y)<12)crowded.push('seed '+seed+' '+still.id+' '+other.id);
+   crew.sync(team(-1));run(crew,1500+waiting*350);
+  }
+ }
+ assert.deepEqual(crowded,[]);
+});
+test('an agent has arrived after a second inside, or as soon as it is settled',()=>{
+ const {crew}=start();crew.sync([entry('a','running')]);run(crew,900);assert.equal(crew.members.get('a')!.arrived,false);
+ run(crew,150);assert.equal(crew.members.get('a')!.arrived,true);
+ crew.sync([]);crew.sync([entry('a','running')]);run(crew,300);crew.sync([entry('a','idle')]);
+ run(crew,3000,()=>assert.ok(!crew.members.get('a')?.arrived,'a quick command never counts'));assert.equal(crew.members.size,0);
+ crew.sync([entry('b','working')]);crew.settle();assert.equal(crew.members.get('b')!.arrived,true);
+});
 test('settling puts everyone in place at once and stays put',()=>{
  const {floor,crew}=start(4);
  const team=[entry('a','working'),entry('b','reading'),entry('c','editing',charmander),entry('d','running',charmander),entry('e','working',eevee,{attention:'input'}),entry('f','working',eevee,{},true)];

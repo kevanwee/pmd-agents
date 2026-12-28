@@ -1,5 +1,8 @@
+import type {Agent} from './core';
+import {atWork,recent} from './expedition';
 import type {Point} from './world';
 export interface Candidate {id:string;needsYou:boolean;busy:boolean;lastSeen:number}
+export const candidateOf=(agent:Agent,now:number):Candidate=>({id:agent.id,needsYou:(agent.attention==='approval'||agent.attention==='input')&&recent(agent,now),busy:atWork(agent,now),lastSeen:agent.lastSeen});
 interface Size {width:number;height:number}
 const HOLD=4000,GLIDE=120,CLOSE_ENOUGH=.5;
 export class Director {

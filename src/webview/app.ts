@@ -11,9 +11,9 @@ import {Navigator,terrains,segment,canStand} from '../navigation';
 import {frameAt,facing,type Pack,type Species,type Point} from '../world';
 import {crossingOf,type Dungeon} from '../dungeons';
 import {generateFloor,TILE,type Floor} from '../floor';
-import {Expedition,atWork,type ExpeditionState} from '../expedition';
+import {Expedition,type ExpeditionState} from '../expedition';
 import {Crew,faintLength,FOE_DISTANCE,type Member} from '../crew';
-import {Director,edgeMarker,glide,origin} from '../camera';
+import {Director,candidateOf,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
 import {renderCards} from './cards';
 import {PokemonPc} from './pc';
@@ -120,8 +120,8 @@ function explore(){
 }
 function follow(){
  if(!pack?.dungeons)return;
- const next=director.choose(shown().map(a=>({id:a.id,needsYou:a.attention==='approval'||a.attention==='input',busy:atWork(a,Date.now()),lastSeen:a.lastSeen})),Date.now())??'';
- const where=delve?.crew.members.has(next)?'dungeon':'base';
+ const next=director.choose(shown().map(a=>candidateOf(a,Date.now())),Date.now())??'';
+ const member=delve?.crew.members.get(next),where=member&&(member.arrived||place==='dungeon')?'dungeon':'base';
  if(next===following&&where===place)return;
  if(where!==place)camera=undefined;
  following=next;place=where;
@@ -416,7 +416,8 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
   if(member.foe?.state==='hurt'&&!play?.move.hit)drawParticles(foePoint,MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal,member.foe.elapsed);
   if(member.scene.act==='wait')drawBubble(Math.round(member.p.x),Math.round(member.p.y),member.scene.faded?'…':agent.attention==='input'?'?':'!');
  }
- markers=spreadMarkers(team.flatMap(({member})=>{const edge=edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,MARKER*dpr*.6);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,screen);
+ const margin=MARKER*dpr*.6;
+ markers=spreadMarkers(team.flatMap(({member})=>{const edge=edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
  ctx.setTransform(1,0,0,1,0,0);
  for(const marker of markers){
   const {agent,sp}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(sp.portrait,false),alarmed=agent.attention!=='none';

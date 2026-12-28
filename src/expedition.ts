@@ -3,7 +3,8 @@ import {sizeFor,type FloorSize} from './floor';
 export interface ExpeditionState {dungeon:string;floor:number;seed:number;size:FloorSize}
 export const RETURN_TIME=20000,SILENT_TIME=30*60000;
 type Worker=Pick<Agent,'activity'|'lastSeen'>;
-export const atWork=(agent:Worker,now:number)=>agent.activity!=='idle'&&now-agent.lastSeen<SILENT_TIME;
+export const recent=(agent:Pick<Agent,'lastSeen'>,now:number)=>now-agent.lastSeen<SILENT_TIME;
+export const atWork=(agent:Worker,now:number)=>agent.activity!=='idle'&&recent(agent,now);
 export class Expedition {
  private current?:ExpeditionState;private previous?:string;private over=0;
  constructor(private readonly random:()=>number=Math.random,private readonly now:()=>number=Date.now){}
