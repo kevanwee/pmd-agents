@@ -1,0 +1,12 @@
+[
+ {"id":"tinywoods","name":"Tiny Woods","directory":"TinyWoods","tileset":14,"pools":"water"},
+ {"id":"thunderwavecave","name":"Thunderwave Cave","directory":"ThunderwaveCave","tileset":50,"pools":"water"},
+ {"id":"mtsteel","name":"Mt. Steel","directory":"MtSteel","tileset":39,"pools":"water"},
+ {"id":"sinisterwoods","name":"Sinister Woods","directory":"SinisterWoods","tileset":41,"pools":"water"},
+ {"id":"silentchasm","name":"Silent Chasm","directory":"SilentChasm","tileset":2,"pools":"water"},
+ {"id":"greatcanyon","name":"Great Canyon","directory":"GreatCanyon","tileset":44,"pools":"water"},
+ {"id":"mtblaze","name":"Mt. Blaze","directory":"MtBlaze","tileset":46,"pools":"lava"},
+ {"id":"frostyforest","name":"Frosty Forest","directory":"FrostyForest","tileset":36,"pools":"water"},
+ {"id":"skytower","name":"Sky Tower","directory":"SkyTower","tileset":35,"pools":"sky"},
+ {"id":"stormysea","name":"Stormy Sea","directory":"StormySea","tileset":49,"pools":"water"}
+]

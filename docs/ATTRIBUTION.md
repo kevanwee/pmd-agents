@@ -85,6 +85,21 @@ Original game art retains its owners' rights; these files are
 code-generated particles only when the pack contains them.
 
 
+## Dungeons, 1.0.0
+
+Dungeon artwork and data come from the same pinned pret/pmd-red revision: tilesets, palettes
+and palette loops in `data/dungeon_sbin.s`, stairs in `data/dungeon/trappat.inc`, wild Pokémon
+lists in `data/dungeon/<name>/pokemon_found.json` and movement types in
+`data/monster/monster_data.json`. The importer composes each tileset into one sheet of
+24 × 24 tiles, with animated tiles sampled from the native palette loops. Levitate data for
+newer Pokémon comes from `pokemon_abilities.csv` in the pinned PokeAPI data (BSD-3-Clause).
+Wild Pokémon sprites come from the pinned SpriteCollab revision, with their credit records,
+and are named in the in-guild Credits view.
+
+Floor layouts are original code, not game maps. All imported files are
+`local-reference-only`, carry a source URL and SHA-256 in the pack manifest, and stay out of
+Git and the VSIX. The repository holds only dungeon names, tileset numbers and pool types.
+
 ## Windows companion dependency
 
 The Windows VSIX includes the Core/WinForms assemblies and x64 loader from

@@ -142,6 +142,7 @@
     "test:training": "node tests/training-browser.mjs",
     "test:extension": "node tests/run-extension.mjs",
     "preview": "tsx scripts/preview.mjs",
+    "import:wild": "tsx scripts/import-wild.ts",
     "import:assets": "python scripts/import-assets.py",
     "import:training": "tsx scripts/upgrade-training.ts",
     "import:game": "tsx scripts/import-game.ts",
@@ -150,6 +151,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:native": "node scripts/build-native.mjs --test && node tests/run-native.mjs",
+    "test:dungeon": "node tests/dungeon-browser.mjs",
     "test:widget": "node tests/widget.mjs",
     "test:package": "node tests/run-extension.mjs --package"
   },

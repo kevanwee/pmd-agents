@@ -1,6 +1,6 @@
 # PMD Agents 1.0.0: the living dungeon
 
-Status: approved by the owner on 28 December 2026. Stage 1 (moves and animations) is built; the later stages are not.
+Status: approved by the owner on 28 December 2026. Stages 1 (moves and animations) and 2 (dungeon, terrain and second screen) are built; stage 3 is not.
 
 Items marked **(call)** were settled while writing this document, and the owner approved them with the document as a whole. Everything else in "Agreed behaviour" was chosen or approved by the owner on 28 December 2026.
 

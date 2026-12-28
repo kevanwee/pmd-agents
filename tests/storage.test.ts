@@ -57,3 +57,12 @@ test('unknown locks time out without stealing ownership and invalid receipts are
   assert.equal(await readFile(path,'utf8'),'broken');assert.deepEqual(await readdir(dir),['receipts.json']);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+test('many writers in one process take turns, even while Windows is still deleting the last lock',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pmd-lock-')),path=join(dir,'manifest.json');let inside=0,done=0;
+ try{
+  await Promise.all(Array.from({length:6},async()=>{
+   for(let n=0;n<60;n++)await locked(path,async()=>{assert.equal(++inside,1);await Promise.resolve();inside--;done++;});
+  }));
+  assert.equal(done,360);assert.deepEqual(await readdir(dir),[]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

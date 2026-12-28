@@ -54,6 +54,7 @@ flowchart LR
 | `autoconnect.ts` | Workspace-scoped automatic attachment with a lease, paused when guild windows overlap |
 | `journal.ts` | A bounded activity journal of tool and status lines, with no raw chat text |
 | `favorites.ts` | Spawning: an agent keeps its Pokémon for good; a new one gets the first favorite no known agent has, then a random unused species; forms of one species count as the same Pokémon; favorites come from the `pmdAgents.favorites` setting |
+| `expedition.ts` | One expedition per window: dungeon, floor, seed and size. It starts with the first working agent and ends 20 seconds after the last one goes idle, so a quick follow-up prompt meets the team on its way out |
 | `storage.ts` | Atomic writes and file locks for state shared between windows |
 | `desktop.ts`, `native/PmdWidget.cs` | The Windows desktop companion window |
 
@@ -69,7 +70,13 @@ candidate until you attach it. Directory equality is never treated as proof of w
 
 | Module | Responsibility |
 | --- | --- |
-| `app.ts` | The canvas world: map, scenery layers, teammates, Substitute training, scouting and wandering, journal and controls |
+| `app.ts` | The canvas world at the base and in the dungeon, journal and controls |
+| `dungeon.ts` | Painting a floor from its tileset, animated tiles, and edge markers |
+| `cards.ts` | The second screen: one card per agent, updated in place |
+| `floor.ts` | A floor from a seed and size: rooms, corridors, pools, battle sites, the game's tile masks and shortest routes |
+| `dungeons.ts` | Validates dungeon data and decides which Pokémon cross water, lava and sky |
+| `crew.ts` | What each agent in the dungeon does: explore, scout, battle, wait and return. No drawing code |
+| `camera.ts` | Who the camera follows, where it looks and who is off screen |
 | `navigation.ts` | Floor zones, an 8 px navigation grid with checked edges, routes and six reachable work stations per map. Terrain is built on first use |
 | `placement.ts` | Stable roster order and arrivals |
 | `moves.ts` | Validates move data and chooses a Pokémon's ordinary and strongest moves from its learnset, or by type |
@@ -89,13 +96,13 @@ timing, at most 128 maps) before anything is drawn. It is never part of Git or t
 ```mermaid
 flowchart LR
     sc["PMD SpriteCollab<br/><i>pinned revision</i>"]
-    red["pret/pmd-red<br/><i>map, move and effect data</i>"]
+    red["pret/pmd-red<br/><i>map, move, effect and dungeon data</i>"]
     sky["pret/pmd-sky<br/><i>map data</i>"]
     poke["PokeAPI sprites,<br/>Smogon icons"]
     imp["import-assets.py ·<br/>importer.ts"]
-    scen["import_scenery.py<br/><i>rescue_scenery.py, rescue_maps.py,<br/>sky_scenery.py, rescue_moves.py</i>"]
+    scen["import_scenery.py<br/><i>rescue_scenery.py, rescue_maps.py,<br/>sky_scenery.py, rescue_moves.py,<br/>rescue_dungeons.py</i>"]
     dex["catalog.ts · dex.ts ·<br/>gamedata.ts"]
-    pack[("Local pack<br/>manifest.json, sheets,<br/>maps, moves, receipts")]
+    pack[("Local pack<br/>manifest.json, sheets,<br/>maps, moves, dungeons, receipts")]
     sc --> imp --> pack
     red --> scen
     sky -.->|"with skytemple-files"| scen
@@ -112,6 +119,10 @@ flowchart LR
 - **Moves** are decoded from pret/pmd-red into effect strips and `moves/moves.json`, which holds
   effects, moves, learnsets and type lists. The host validates it when it loads the pack. A damaged
   file turns moves off, is reported under Connections and leaves the rest of the guild working.
+- **Dungeons** are decoded from pret/pmd-red into ten tileset sheets and `dungeons/dungeons.json`,
+  which holds tile lookups, movement types and spawn lists. `import-wild.ts` adds the wild Pokémon
+  to the manifest's `wild` list, apart from the roster. Damaged data turns dungeons off and is
+  reported under Connections. Which dungeons are included is set in `assets/dungeons.json`.
 - **The living Pokédex** (storage system) reads SpriteCollab's tracker, PokeAPI fronts and types,
   and Smogon box icons, all pinned and fetched only as you browse.
 
@@ -120,8 +131,9 @@ flowchart LR
 | Command | Covers |
 | --- | --- |
 | `npm run typecheck`, `npm test` | Event ordering, attention, membership, recovery, journal, placement, parsing, PNG and AnimData decoding, the Pokédex, navigation on every map |
-| `python -m unittest test_rescue_scenery test_rescue_moves test_import_scenery` in `scripts/` | Map and move decoder fixtures, and map preservation when scenery is refreshed |
+| `python -m unittest test_rescue_scenery test_rescue_moves test_rescue_dungeons test_import_scenery` in `scripts/` | Map, move and dungeon decoder fixtures, and map preservation when scenery is refreshed |
 | `npm run test:browser`, `test:training`, `test:widget` | The guild against a local pack: motion, every map's animated scenery, Quiet, storage, moves with and without move data, idle poses, compact layouts |
+| `npm run test:dungeon` | The dungeon and second screen: every scene, swimming, missing artwork, Quiet, new floors, finding agents, frame time |
 | `npm run test:extension`, `test:package` | A real VS Code instance in an isolated profile, from source and from the packaged VSIX |
 
 Pack-dependent tests are skipped in source-only CI.

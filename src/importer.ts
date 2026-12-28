@@ -13,7 +13,7 @@ export const REV='47e5b9920bc5b2b491c53b18076300dc6813f103';
 export const RAW=`https://raw.githubusercontent.com/PMDCollab/SpriteCollab/${REV}/`;
 export type Fetch=(rel:string)=>Promise<Uint8Array>;
 export interface Receipt {file:string;source:string;sha256:string;distribution:string;changes:string}
-export interface ImportRequest {id:string;name:string;dex:number;path:string;label:string;element?:string;portraitPath?:string}
+export interface ImportRequest {id:string;name:string;dex:number;path:string;label:string;element?:string;portraitPath?:string;optional?:string[]}
 export interface ImportResult {species:Species;files:Receipt[];written:Record<string,Uint8Array>;skipped:string[]}
 const REQUIRED=['Idle','Walk','Attack','Sleep'];
 export const OPTIONAL_ANIMATIONS:string[]=animations;
@@ -67,7 +67,7 @@ export async function importSpecies(req:ImportRequest,get:Fetch,names:string):Pr
  const data=parseAnimData(new TextDecoder().decode(await source(root+'AnimData.xml')));
  const credit=new TextDecoder().decode(await source(root+'credits.txt'));
  const animations:Record<string,Animation>={},skipped:string[]=[];
- for(const action of [...REQUIRED,...OPTIONAL_ANIMATIONS.filter(a=>data.anims.has(a))]){
+ for(const action of [...REQUIRED,...(req.optional??OPTIONAL_ANIMATIONS).filter(a=>data.anims.has(a))]){
   const node=resolveAnim(data,action);
   const sheets=[await source(root+node.name+'-Anim.png',dir+node.name+'.png'),await source(root+node.name+'-Shadow.png'),await source(root+node.name+'-Offsets.png')];
   try{
@@ -86,8 +86,15 @@ export async function importSpecies(req:ImportRequest,get:Fetch,names:string):Pr
   source:RAW+root,artists:artistsOf(credit,names),creditRecord:credit,animations,portrait:dir+'portrait.png',portraitCredits:artistsOf(portraitCredit,names),...(portraitPath!==req.path?{portraitFrom:portraitPath}:{})} as Species;
  return {species,files,written,skipped};
 }
+export async function together<T>(items:T[],limit:number,work:(item:T)=>Promise<void>){
+ const queue=[...items],failures:unknown[]=[];
+ await Promise.all(Array.from({length:limit},async()=>{
+  while(queue.length&&!failures.length)try{await work(queue.shift()!);}catch(error){failures.push(error);}
+ }));
+ if(failures.length)throw failures[0];
+}
 /** Write an import into the pack and append it to the manifest atomically. Existing entries with the same id are replaced. */
-export async function writeImport(root:string,result:ImportResult,validate:(root:string,s:Species)=>Promise<void>){
+export async function writeImport(root:string,result:ImportResult,validate:(root:string,s:Species)=>Promise<void>,list:'sprites'|'wild'='sprites'){
  return locked(resolve(root,'manifest.json'),async()=>{
  for(const [rel,bytes] of Object.entries(result.written)){
   if(!/^[-a-zA-Z0-9_./]+$/.test(rel)||rel.includes('..')||rel.startsWith('/'))throw Error('Invalid pack path');
@@ -96,7 +103,7 @@ export async function writeImport(root:string,result:ImportResult,validate:(root
  await validate(root,result.species);
  const manifestPath=resolve(root,'manifest.json');
  const manifest=JSON.parse(await readFile(manifestPath,'utf8')) as Pack&{files?:Receipt[]};
- manifest.sprites=[...manifest.sprites.filter(s=>s.id!==result.species.id),result.species];
+ manifest[list]=[...(manifest[list]??[]).filter(s=>s.id!==result.species.id),result.species];
  manifest.files=mergeFiles(manifest.files||[],result.files);
  const json=JSON.stringify(manifest)+'\n';
  if(manifest.sprites.length>1200||Buffer.byteLength(json)>16_000_000)throw Error('The pack has reached its supported size limit.');

@@ -15,7 +15,7 @@ public static class WidgetTests {
  static void Check(bool value,string message){if(!value)throw new Exception(message);}
  static async Task Until(Func<bool> predicate,string message){var end=DateTime.UtcNow.AddSeconds(20);while(!predicate()&&DateTime.UtcNow<end)await Task.Delay(100);Check(predicate(),message);}
  static Dictionary<string,object> Config(string root,string marker){
-  var pack=PmdWidget.Json.DeserializeObject(File.ReadAllText(Path.Combine(root,"assets/local/manifest.json")));
+  var pack=PmdWidget.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(root,"assets/local/manifest.json")));foreach(var unloaded in new[]{"moves","dungeons","wild"})pack.Remove(unloaded);
   return new Dictionary<string,object>{{"size",new Dictionary<string,object>{{"width",460},{"height",440}}},{"bounds",new Dictionary<string,object>{{"left",40},{"top",40},{"width",300},{"height",250}}},{"title","PMD widget test"},{"marker",marker},{"applicationPath",Process.GetCurrentProcess().MainModule.FileName},{"profileDirectory",Path.Combine(root,"artifacts/native-profiles",Guid.NewGuid().ToString())},{"mediaDirectory",Path.Combine(root,"media")},{"assetDirectory",Path.Combine(root,"assets/local")},{"focused",false},{"boot",new {pack=pack,assetBase="https://assets.pmd.local/",mode="live",presentation="desktop",agents=new object[0]}}};
  }
  static Dictionary<string,object> Command(string type){return new Dictionary<string,object>{{"type",type}};}
