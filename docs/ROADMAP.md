@@ -21,8 +21,8 @@ Done since this list was written:
 
 ## Next: more useful while you work
 
-- **Go to the exact chat.** Clicking an agent opens its client's panel. It should open that conversation as
-  soon as Codex and Claude Code offer a way to do it.
+- **Go to the exact chat in Codex.** **Open chat** works for Claude Code. Codex agents open the Codex panel until
+  Codex documents a link to one conversation.
 - **A look back at the day.** A short summary for each agent from the activity journal: when it worked, how
   long it waited for you and which errors it met. No scores, and no guess at whether the work was good.
 - **One guild for several windows.** An optional view with the agents of every open VS Code window that you

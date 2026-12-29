@@ -180,5 +180,6 @@ export function startTranscriptWatcher(roots:string[],onEvent:(event:Event,evide
  }
  const timer=options.poll===false?undefined:setInterval(()=>void tick(),1000);
  if(options.poll!==false)void tick();
- return {diagnostics,async rescan(){lastScan=0;await tick();},dispose(){disposed=true;clearInterval(timer);tails.clear();states.clear();}};
+ const chatOf=(agent:string)=>[...tails.values()].find(({id,meta})=>id===agent&&meta.provider==='claude'&&meta.client==='VS Code')?.meta.id;
+ return {diagnostics,chatOf,async rescan(){lastScan=0;await tick();},dispose(){disposed=true;clearInterval(timer);tails.clear();states.clear();}};
 }

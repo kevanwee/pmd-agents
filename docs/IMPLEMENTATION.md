@@ -804,3 +804,13 @@ All 380 songs and effects render without an error.
   not that it is still blocked.
 - The desktop companion shows it from its tray icon. The icon stays until you return or the request is answered,
   because Windows removes the notice together with the icon.
+
+## Open the exact chat in Claude Code (29 December 2026)
+
+- **Open chat** uses `vscode://anthropic.claude-code/open?session=<id>`, which Claude Code documents. In 2.1.358 it
+  brings up a tab or sidebar that already shows the chat, and opens a tab only when none does.
+- The Codex extension 26.51218 has a similar route in its code. It is not documented, so it is not used.
+- Only chats recorded by the Claude VS Code extension qualify. A terminal session would otherwise be opened twice.
+- The guild still knows agents by a hash. The observer looks up the chat's id when you click, and the guild's page
+  only learns whether **Open chat** is possible.
+- Without local observation the button opens the Claude Code panel, as before.

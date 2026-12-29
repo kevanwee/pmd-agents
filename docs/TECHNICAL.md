@@ -185,6 +185,8 @@ at whole multiples.
 
 **Connections → Connect Codex / Connect Claude → Install hooks** shows the destination and writes the observer configuration for you. No copying or saving JSON is required. Unrelated settings are preserved, changed files are backed up, and **PMD Agents: Remove Provider Hooks** removes only this observer. Codex requires its own `/hooks` trust review. PMD Agents never grants provider approvals.
 
+**Open chat** on a Claude Code agent brings up its conversation in VS Code; a subagent brings up the chat that started it. It uses the extension's [documented link](https://code.claude.com/docs/en/vs-code-settings), so VS Code may ask once whether PMD Agents may open it. Codex documents no such link, so its agents have **Open Codex panel**. The same goes for Claude sessions that did not start in VS Code.
+
 Use **Manage guild** to link a terminal-launched agent to its terminal. Native panel chats should stay separate from unrelated terminals. Agents you attached yourself and their terminal links come back after a reload; after a restart a terminal with the same name is only suggested. Workspace auto mode reconnects qualifying chats after reload; exclusions, Pokémon choices and map choice are saved.
 
 ### Maps and movement

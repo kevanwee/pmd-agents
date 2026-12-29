@@ -132,6 +132,20 @@ test('a new Claude 2.1.296 conversation is discovered after startup and streams 
   assert.ok(!JSON.stringify(events).includes('private'));assert.equal(watcher.diagnostics.readErrors,0);
  }finally{watcher.dispose();await lease.dispose();await rm(dir,{recursive:true,force:true});}
 });
+test('only a Claude chat of the VS Code extension can be opened, and a subagent leads to its chat',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pmd-open-chat-')),root=join(dir,'project'),claudeHome=join(dir,'claude'),logs=join(claudeHome,'projects',root.replace(/[^a-zA-Z0-9-]/g,'-'));
+ const watcher=startTranscriptWatcher([root],()=>{},{codexHome:join(dir,'codex'),claudeHome,poll:false});
+ const record=(sessionId:string,entrypoint:string,extra:object={})=>JSON.stringify({type:'user',message:{role:'user',content:'x'},sessionId,cwd:root,version:'2.1.358',entrypoint,uuid:sessionId,timestamp:new Date().toISOString(),...extra})+'\n';
+ const agent=(session_id:string,agent_id?:string)=>normalize('claude',{session_id,...(agent_id?{agent_id}:{}),hook_event_name:'SessionStart'})!.session;
+ try{
+  await mkdir(join(logs,'editor','subagents'),{recursive:true});
+  await writeFile(join(logs,'editor.jsonl'),record('editor','claude-vscode'));await writeFile(join(logs,'shell.jsonl'),record('shell','cli'));
+  await writeFile(join(logs,'editor','subagents','agent-one.jsonl'),record('editor','claude-vscode',{agentId:'one',isSidechain:true}));
+  await watcher.rescan();
+  assert.equal(watcher.chatOf(agent('editor')),'editor');assert.equal(watcher.chatOf(agent('editor','one')),'editor');
+  assert.equal(watcher.chatOf(agent('shell')),undefined,'a terminal session must not be opened a second time');assert.equal(watcher.chatOf('codex:other'),undefined);
+ }finally{watcher.dispose();await rm(dir,{recursive:true,force:true});}
+});
 test('without hooks, a background subagent is shown from its own activity file until it ends, and again when it resumes',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'pmd-subagents-')),root=join(dir,'project'),claudeHome=join(dir,'claude'),logs=join(claudeHome,'projects',root.replace(/[^a-zA-Z0-9-]/g,'-'));
  const events:Event[]=[],sessions=new Sessions(),lease=new WorkspaceLease(join(dir,'leases'));
