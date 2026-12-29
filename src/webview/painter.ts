@@ -21,6 +21,9 @@ export class Painter {
   for(const {member,species,bubble} of team){
    const user=drawnTeam.get(member)!,foe=member.foe&&drawnFoes.get(member.foe),{play}=member;
    if(play&&foe)for(const effect of play.effects)this.effect(effect,user,foe,member.direction,play.move.arc);
+   const answer=member.foe?.play;
+   if(answer&&foe)for(const effect of answer.effects)this.effect(effect,foe,user,member.foe!.direction,answer.move.arc);
+   if(answer&&member.action==='Hurt'&&!answer.move.hit)this.particles(member.p,colorsOf(answer.move.type),member.actionTime);
    if(member.foe?.state==='hurt'&&!play?.move.hit)this.particles(member.foe.p,colorsOf(play?.move.type||species.element),member.foe.elapsed);
    if(member.trap&&member.actionTime<HURT_SPARKS)this.particles(member.p,colorsOf('normal'),member.actionTime);
    if(member.scene.act==='wait')this.bubble(Math.round(member.p.x),Math.round(member.p.y),bubble);
@@ -67,8 +70,8 @@ export class Painter {
   const {ctx}=this,ground=foe.p,known=foe.species&&!this.broken.has(foe.species.animations.Idle.file)?foe.species:undefined;
   ctx.globalAlpha=foe.state==='fainting'?Math.max(0,1-foe.elapsed/faintLength(foe.species)):foe.opacity;
   this.shadow(ground.x,ground.y);
-  const action=foe.state==='fainting'&&known?.animations.Faint?'Faint':foe.state==='idle'?'Idle':'Hurt';
-  const drawn=known?this.sprite(known,known.animations[action]?action:'Idle',foe.elapsed,foe.direction,ground,false):this.dummy(ground,foe.state!=='idle',foe.elapsed);
+  const action=foe.state==='fainting'&&known?.animations.Faint?'Faint':foe.state==='idle'?foe.action:'Hurt';
+  const drawn=known?this.sprite(known,known.animations[action]?action:'Idle',foe.state==='idle'?foe.actionTime:foe.elapsed,foe.direction,ground,false):this.dummy(ground,foe.state!=='idle',foe.elapsed);
   ctx.globalAlpha=1;return drawn;
  }
  private member(member:Member,species:Species,ringed:boolean):Attachment{

@@ -1,7 +1,7 @@
 import type {Resident} from './clearing';
-import type {Foe,Member,Noise} from './crew';
+import type {Foe,Member,Noise,Performed} from './crew';
 import type {Move} from './moves';
-import type {FoeFrame,MemberFrame,Performance,StageFrame} from './stage';
+import type {FoeFrame,MemberFrame,Performance,PlayFrame,StageFrame} from './stage';
 import type {Pack,Point,Species} from './world';
 export const DELAY=100;
 const GAP=400,CATCH_UP=300,KEPT=40,LONGEST_STRIDE=48,APART=1100;
@@ -37,7 +37,7 @@ export class Playback implements Performance {
   const share=later?Math.max(0,(this.at-now.at)/(later.at-now.at)):0,passed=later?Math.max(0,this.at-now.at):0;
   const between=(one:number,other=one)=>one+(other-one)*share;
   const along=(one:Point,other=one):Point=>Math.hypot(other.x-one.x,other.y-one.y)>LONGEST_STRIDE?one:{x:between(one.x,other.x),y:between(one.y,other.y)};
-  this.foes=now.foes.map((foe):Foe=>{const ahead=later?.foes.find(({id})=>id===foe.id);return {...foe,species:this.known(foe),opacity:between(foe.opacity,ahead?.opacity),elapsed:foe.elapsed+passed};});
+  this.foes=now.foes.map((foe):Foe=>{const ahead=later?.foes.find(({id})=>id===foe.id);return {...foe,species:this.known(foe),p:along(foe.p,ahead?.p),opacity:between(foe.opacity,ahead?.opacity),elapsed:foe.elapsed+passed,actionTime:foe.actionTime+passed,play:this.played(foe.play,ahead?.play,passed,between)};});
   this.members.clear();
   for(const frame of now.members){const species=this.known(frame);if(species)this.members.set(frame.id,this.member(frame,species,later?.members.find(({id})=>id===frame.id),passed,between,along));}
   this.residents.clear();
@@ -45,8 +45,10 @@ export class Playback implements Performance {
  }
  private known({species}:MemberFrame|FoeFrame){return species===undefined?undefined:this.speciesOf(species);}
  private member({play,foe,...frame}:MemberFrame,species:Species,ahead:MemberFrame|undefined,passed:number,between:(one:number,other?:number)=>number,along:(one:Point,other?:Point)=>Point):Member{
+  return {...frame,species,p:along(frame.p,ahead?.p),opacity:between(frame.opacity,ahead?.opacity),lift:between(frame.lift,ahead?.lift),actionTime:frame.actionTime+passed,foe:this.foes.find(({id})=>id===foe),play:this.played(play,ahead?.play,passed,between)};
+ }
+ private played(play:PlayFrame|undefined,ahead:PlayFrame|undefined,passed:number,between:(one:number,other?:number)=>number):Performed|undefined{
   const move=play&&this.moves.get(play.move);
-  return {...frame,species,p:along(frame.p,ahead?.p),opacity:between(frame.opacity,ahead?.opacity),lift:between(frame.lift,ahead?.lift),actionTime:frame.actionTime+passed,foe:this.foes.find(({id})=>id===foe),
-   play:move&&{move,effects:play!.effects.map(effect=>{const later=ahead?.play?.effects.find(({id,at})=>id===effect.id&&at===effect.at);return {...effect,elapsed:effect.elapsed+passed,progress:between(effect.progress,later?.progress)};})}};
+  return move&&{move,effects:play!.effects.map(effect=>{const later=ahead?.effects.find(({id,at})=>id===effect.id&&at===effect.at);return {...effect,elapsed:effect.elapsed+passed,progress:between(effect.progress,later?.progress)};})};
  }
 }

@@ -43,7 +43,7 @@ try{
   assert.ok(await scaleAt(page,n)>overview*2,'the camera moves in on section '+n);
   const shown=(await team(page)).find(agent=>agent.id===id),box=await page.locator('section').nth(n).locator('.box').boundingBox();
   assert.equal(shown.act,act);assert.ok(shown.x>box.x+box.width&&shown.x<1440&&shown.y>70&&shown.y<900,id+' stands beside its text at '+shown.x+','+shown.y);
-  if(id==='helped')assert.ok((await labels(page)).some(text=>text.endsWith(': Subagent')),'the subagent is named too');
+  if(id==='helped')await page.waitForFunction(()=>JSON.parse(document.querySelector('#map').dataset.labels).some(text=>text.endsWith(': Subagent')));
   assert.ok((await labels(page)).some(text=>text.startsWith({editor:'Charmander',helped:'Riolu',waiting:'Eevee',careless:'Bulbasaur'}[id])),'the agent that the text is about always has its label');
   if(id==='careless')await page.waitForFunction(()=>JSON.parse(document.querySelector('#map').dataset.team).find(agent=>agent.id==='careless').trap);
   if(id==='waiting'){await page.mouse.click(shown.x,shown.y-20);assert.equal(await page.locator('#said').textContent(),'Eevee is happy to see you.','Pokémon on the map can be clicked');}

@@ -11,7 +11,7 @@ const CAST=[1,4,7,25,39,52,54,104,133,143,152,155,158,175,216,252,255,258,300,30
 const GREETINGS=['Hop','Pose','Rotate','Charge'];
 const MENU=['menu.ttf','window-blue.png','choice-blue.png','cursor.png'];
 const DUNGEON='tinywoods',SEED=5,WILD=18,TEAM=['charmander','squirtle','eevee','riolu','bulbasaur','ceruledge','blastoise','charizard'];
-const TEAM_ACTIONS=['Idle','Walk','Attack','Sleep','Hurt','Charge'],WILD_ACTIONS=['Idle','Walk','Hurt','Faint'];
+const TEAM_ACTIONS=['Idle','Walk','Attack','Sleep','Hurt','Charge'],WILD_ACTIONS=['Idle','Walk','Attack','Hurt','Faint'];
 interface Move {file:string;w:number;h:number;rows:number;durations:number[];anchors:number[][][]}
 interface Resident {dex:number;name:string;artists:string[];moves:Record<string,Move>}
 const dexOf=(dex:number)=>String(dex).padStart(4,'0');
@@ -57,11 +57,12 @@ async function exportWorld(){
  const team=TEAM.map(id=>pack.sprites.find(species=>species.id===id)!),wild=(await loadCast(root,dungeon.wild,SEED)).slice(0,WILD);
  const learnsets:Record<string,string[]>={},used=new Set<string>(),idOf=new Map(Object.entries(moves.moves).map(([id,move])=>[move,id]));
  const only=(species:Species,actions:string[])=>({...species,animations:Object.fromEntries(Object.entries(species.animations).filter(([action])=>actions.includes(action)))});
- const sprites=team.map(species=>{
+ const fighter=(species:Species,actions:string[])=>{
   const set=movesFor(species,moves,pack.types)!,known=[...new Set([...set.ordinary,...set.strong,...set.ranged])],ids=known.map(move=>idOf.get(move)!);
   learnsets[dexOf(species.dex!)]=ids;for(const id of ids)used.add(id);
-  return only(species,[...TEAM_ACTIONS,...known.map(({body})=>body)]);
- }),cast=wild.map(species=>only(species,WILD_ACTIONS));
+  return only(species,[...actions,...known.map(({body})=>body)]);
+ };
+ const sprites=team.map(species=>fighter(species,TEAM_ACTIONS)),cast=wild.map(species=>fighter(species,WILD_ACTIONS));
  const keep=<T>(table:Record<string,T>,ids:Iterable<string>)=>Object.fromEntries([...ids].filter(id=>table[id]).map(id=>[id,table[id]]));
  const chosen=keep(moves.moves,used),effects=keep(moves.effects,new Set(Object.values(chosen).flatMap(({cast,attack,projectile,hit})=>[cast,attack,projectile,hit].filter(id=>id!==undefined))));
  const world={seed:SEED,sprites,wild:cast,types:keep(pack.types??{},[...sprites,...cast].map(({dex})=>dexOf(dex!))),moves:{...moves,moves:chosen,effects,learnsets,byType:{}},dungeons:{...dungeons,dungeons:[dungeon],tilesets:{[dungeon.tileset]:tileset}}};

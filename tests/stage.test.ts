@@ -18,21 +18,22 @@ const company=(agents:Agent[],expedition?:ExpeditionState,changes:Partial<Compan
 const start=async()=>{let clock=1_000_000,changes=0;const stage=new Stage(pack(),async()=>WILD,()=>changes++,()=>clock);return {stage,changes:()=>changes,pass:(ms:number)=>{clock+=ms;},arrive:()=>new Promise(resolve=>setImmediate(resolve))};};
 const cast=(id:string)=>[...SPRITES,...WILD].find(one=>one.id===id);
 const viewer=()=>new Playback(pack(),cast,()=>5_000_000);
-const looks=(view:Playback)=>({members:[...view.members.values()].map(m=>({id:m.id,species:m.species.id,tile:m.tile,action:m.action,act:m.scene.act,move:m.play?.move.name,foe:m.foe?.id})),foes:view.foes.map(f=>({id:f.id,species:f.species?.id,tile:f.tile,state:f.state})),residents:[...view.residents].map(([id,{slot,mode,walking}])=>({id,slot,mode,walking})),auto:view.auto});
+const looks=(view:Playback)=>({members:[...view.members.values()].map(m=>({id:m.id,species:m.species.id,tile:m.tile,action:m.action,act:m.scene.act,move:m.play?.move.name,foe:m.foe?.id})),foes:view.foes.map(f=>({id:f.id,species:f.species?.id,tile:f.tile,state:f.state,action:f.action,move:f.play?.move.name})),residents:[...view.residents].map(([id,{slot,mode,walking}])=>({id,slot,mode,walking})),auto:view.auto});
 const near=(one:number,other:number)=>assert.ok(Math.abs(one-other)<1.5,one+' is not close to '+other);
 const wire=(frame:StageFrame)=>JSON.parse(JSON.stringify(frame)) as StageFrame;
 const together=[agent('a','running'),agent('b','working'),agent('c','idle',{lastSeen:1_000_000})];
 test('two views fed the same frames show the same fight at the same moment',async()=>{
  const {stage,arrive,pass}=await start();stage.update(company(together,floor(5)));await arrive();
- const views=[viewer(),viewer()],fought=new Set<string>();for(const view of views)view.receive(wire(stage.frame()),true);
+ const views=[viewer(),viewer()],fought=new Set<string>();let walked=0,answered=0;for(const view of views)view.receive(wire(stage.frame()),true);
  for(let n=0;n<400;n++){
   stage.step(INTERVAL);pass(INTERVAL);const sent=wire(stage.frame(true));for(const view of views)view.receive(sent);
   for(const delta of [16,17,17])views[0].step(delta);for(const delta of [10,24,16])views[1].step(delta);
   const [one,other]=views;assert.deepEqual(looks(one),looks(other));
   for(const [id,member] of one.members){near(member.p.x,other.members.get(id)!.p.x);near(member.p.y,other.members.get(id)!.p.y);}
   for(const {play,foe} of one.members.values())if(play&&foe?.species)fought.add(play.move.name+':'+foe.species.id);
+  for(const [n,foe] of one.foes.entries()){near(foe.p.x,other.foes[n].p.x);near(foe.p.y,other.foes[n].p.y);if(foe.action==='Walk')walked++;if(foe.play)answered++;}
  }
- assert.ok(fought.size>1,'fights were played: '+[...fought]);
+ assert.ok(fought.size>1,'fights were played: '+[...fought]);assert.ok(walked>100&&answered>10,'wild Pokémon walk and answer: '+walked+' '+answered);
  assert.deepEqual([...views[0].members.keys()],['a','b']);assert.deepEqual([...views[0].residents.keys()],['c']);
 });
 test('a view that opens late starts where the others are',async()=>{

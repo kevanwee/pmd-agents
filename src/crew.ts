@@ -1,4 +1,4 @@
-import {nextMove,playMove,HURT,type EffectPlay,type Stance} from './battle';
+import {nextMove,playMove,HURT,type EffectPlay,type Play,type Stance} from './battle';
 import {MOST_HELPERS,type Agent} from './core';
 import {crosses,crossingOf,type Pools} from './dungeons';
 import {POOL,TILE,reach,seeded,tileAt,GROUND,type Floor,type Reach,type Room,type Tile} from './floor';
@@ -8,17 +8,21 @@ import type {Cue} from './sounds';
 import {facing,type Pack,type Point,type Species} from './world';
 export type Act='rest'|'explore'|'scout'|'battle'|'browse'|'plan'|'wait';
 export interface Scene {place:'base'|'dungeon';act:Act;stance:Stance;faded:boolean}
-export interface Foe {id:number;species?:Species;tile:Tile;p:Point;direction:number;opacity:number;hits:number;state:'idle'|'hurt'|'fainting';elapsed:number}
+export interface Performed {move:Move;effects:EffectPlay[]}
+export interface Foe {id:number;species?:Species;tile:Tile;p:Point;direction:number;opacity:number;hits:number;state:'idle'|'hurt'|'fainting';elapsed:number;action:string;actionTime:number;play?:Performed}
 export interface Seen {started:number;errors:number;turns:Record<Stance,number>}
-export interface Member {id:string;species:Species;partnerOf?:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;trap:boolean;opacity:number;lift:number;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:{move:Move;effects:EffectPlay[]};foe?:Foe}
+export interface Member {id:string;species:Species;partnerOf?:string;p:Point;tile:Tile;direction:number;walking:boolean;overPool:boolean;trap:boolean;opacity:number;lift:number;scene:Scene;leaving:boolean;arrived:boolean;action:string;actionTime:number;play?:Performed;foe?:Foe}
 export interface Noise {by:string;cue?:Cue;move?:string;effect?:string}
 export interface Teammate {agent:Agent;species:Species;uncertain:boolean;helpers:number}
 type Exit='stairs'|'faint'|'warp';
 interface Lingering {act:Act;stance:Stance;left:number}
 type Doing=Act|'follow'|'leave';
-interface Body extends Member {sounded:Set<string>;parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;landed:boolean;target?:Foe;gone:number;present:number}
+interface Body extends Member {sounded:Set<string>;parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;landed:boolean;target?:Wild;gone:number;present:number}
+interface Wild extends Foe {route:Tile[];left?:Tile;rest:number;turn:boolean;striking?:number;sounded:Set<string>}
 export const OUT_OF_SIGHT=9,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,NEXT_FOE=600,FOE_READY=300,FOE_RETURNS=2500,FOES_PER_ROOM=2,CLEAR_OF_FOES=3,FOE_OFFSET=5,BESIDE=1,FAR=3,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
+const STROLL_SPEED=40,STROLL=6,VISITS=.25,SHORTEST_REST=500,LONGEST_REST=2500,CLEAR_OF_STAIRS=2;
+const CALM={state:'idle',action:'Idle',actionTime:0,play:undefined,striking:undefined,turn:false} as const;
 const FADE=300,RISE=40,FOLLOW_COST=3,UNSEEN=.75,FALLEN_BEHIND=3;
 const EXITS:Partial<Record<Agent['outcome'],Exit>>={failed:'faint',interrupted:'warp'};
 const TOWARDS_VIEWER=0,TOWARDS_FOE=2,TOWARDS_AGENT=6,DIRECTIONS=8;
@@ -28,6 +32,8 @@ const AROUND=[-1,0,1].flatMap(dx=>[-1,0,1].map(dy=>[dx,dy]));
 const NEARBY=[-2,-1,0,1,2].flatMap(dx=>[-2,-1,0,1,2].map(dy=>[dx,dy]));
 const key=(tile:Tile)=>tile.x+':'+tile.y;
 const center=(tile:Tile):Point=>({x:tile.x*TILE+TILE/2,y:tile.y*TILE+TILE/2});
+const standing=(tile:Tile):Point=>{const {x,y}=center(tile);return {x:x+FOE_OFFSET,y};};
+const occupied=({tile,left}:Wild)=>left?[tile,left]:[tile];
 const alongside=(tile:Tile,span:number)=>Array.from({length:span+1},(_,n)=>({x:tile.x+n,y:tile.y}));
 const apart=(one:Tile,other:Tile)=>Math.max(Math.abs(one.x-other.x),Math.abs(one.y-other.y));
 const interior=(room:Room)=>Array.from({length:(room.w-2)*(room.h-2)},(_,n)=>({x:room.x+1+n%(room.w-2),y:room.y+1+Math.floor(n/(room.w-2))}));
@@ -44,7 +50,7 @@ export class Crew {
  readonly members=new Map<string,Member>();
  private readonly bodies=this.members as Map<string,Body>;
  private readonly ground:Tile[];private readonly lairs:Set<string>;private readonly random:()=>number;private readonly population:number;private away=0;private arrivals=0;
- foes:Foe[]=[];
+ foes:Foe[]=[];private get wilds(){return this.foes as Wild[];}
  private taken=new Set<number|undefined>();private met:number[]=[];private noises:Noise[]=[];
  constructor(private readonly floor:Floor,private readonly pools:Pools,private readonly pack:Pack,private wild:Species[],private readonly seen:Map<string,Seen>=new Map()){
   this.ground=floor.rooms.flatMap(room=>Array.from({length:room.w*room.h},(_,n)=>({x:room.x+n%room.w,y:room.y+Math.floor(n/room.w)})));
@@ -74,7 +80,7 @@ export class Crew {
    body.errors=agent.errors;
   }
   this.accompany(team);
-  for(const foe of this.foes)if(foe.species&&this.taken.has(foe.species.dex)){foe.species=this.newcomer();foe.state='idle';foe.elapsed=0;foe.hits=0;}
+  for(const foe of this.foes)if(foe.species&&this.taken.has(foe.species.dex))Object.assign(foe,CALM,{species:this.newcomer(),elapsed:0,hits:0});
  }
  private accompany(team:Teammate[]){
   const own=new Set(team.map(({species})=>species.dex)),partners=[...this.bodies.values()].filter(body=>body.partnerOf);
@@ -104,9 +110,13 @@ export class Crew {
  }
  heard(){const {noises}=this;this.noises=[];return noises;}
  private sound(body:Body,noise:Omit<Noise,'by'>){this.noises.push({by:body.id,...noise});}
- step(delta:number){this.ageFoes(delta);for(const body of [...this.bodies.values()])this.advance(body,delta);}
+ step(delta:number){
+  this.ageFoes(delta);for(const body of [...this.bodies.values()])this.advance(body,delta);
+  const sought=new Set([...this.bodies.values()].map(({target})=>target));
+  for(const foe of this.wilds)if(foe.turn&&!sought.has(foe))Object.assign(foe,CALM);
+ }
  settle(still=false){
-  this.noises=[];for(const foe of this.foes)Object.assign(foe,{state:'idle',elapsed:0,opacity:1});
+  this.noises=[];for(const foe of this.wilds)Object.assign(foe,CALM,{elapsed:0,opacity:1,p:standing(foe.tile),left:undefined,route:[]});
   const bodies=[...this.bodies.values()],led=bodies.filter(body=>this.leaderOf(body));
   for(const body of [...bodies.filter(body=>!led.includes(body)),...led]){
    if(body.leaving){this.bodies.delete(body.id);continue;}
@@ -183,7 +193,7 @@ export class Crew {
  }
  private opponent(body:Body,span:number){
   const paths=this.reachOf(body),busy=new Set([...this.bodies.values()].flatMap(other=>other===body?[]:other.target??[]));
-  const options=this.foes.filter(foe=>foe.state!=='fainting'&&!busy.has(foe)).flatMap(foe=>{
+  const options=this.wilds.filter(foe=>foe.state!=='fainting'&&!busy.has(foe)&&this.lairs.has(key(foe.tile))).flatMap(foe=>{
    const claimed=this.claimed(body,foe),spot={x:foe.tile.x-span,y:foe.tile.y};
    return this.fits(spot,span,claimed)&&this.roomy(spot,span,claimed)&&Number.isFinite(paths.cost(spot))?[{foe,cost:paths.cost(spot)}]:[];
   });
@@ -194,9 +204,8 @@ export class Crew {
   const free=interior(room).filter(tile=>!routes.has(key(tile))&&apart(tile,this.floor.stairs)>=CLEAR_OF_FOES&&this.foes.every(foe=>apart(tile,foe.tile)>=CLEAR_OF_FOES)&&bodies.every(body=>apart(tile,body.tile)>=OUT_OF_SIGHT));
   return free[Math.floor(this.random()*free.length)];
  }
- private foeAt(tile:Tile,opacity:number):Foe{
-  const p=center(tile);
-  return {id:this.arrivals++,species:this.newcomer(),tile,p:{x:p.x+FOE_OFFSET,y:p.y},direction:Math.floor(this.random()*DIRECTIONS),opacity,hits:0,state:'idle',elapsed:0};
+ private foeAt(tile:Tile,opacity:number):Wild{
+  return {...CALM,id:this.arrivals++,species:this.newcomer(),tile,p:standing(tile),direction:Math.floor(this.random()*DIRECTIONS),opacity,hits:0,elapsed:0,route:[],rest:this.random()*LONGEST_REST,sounded:new Set()};
  }
  private engage(body:Body,foe:Foe){body.direction=TOWARDS_FOE;body.foe=foe;foe.direction=TOWARDS_AGENT;foe.elapsed=0;}
  private travel(body:Body,options:(free:Tile[])=>Tile[]){
@@ -206,14 +215,14 @@ export class Crew {
  }
  private reachOf(body:Body):Reach{
   const from=body.next??body.tile;
-  return reach(this.floor,from,body.overPools||tileAt(this.floor,from.x,from.y)===POOL,this.foes.map(foe=>foe.tile).filter(tile=>this.lairs.has(key(tile))));
+  return reach(this.floor,from,body.overPools||tileAt(this.floor,from.x,from.y)===POOL,this.wilds.flatMap(occupied).filter(tile=>this.lairs.has(key(tile))));
  }
  private spotsOf(body:Body){
   const spots=body.goal?[body.goal]:body.next?[body.tile,body.next]:[body.tile];
   return spots.flatMap(tile=>alongside(tile,body.span)).map(key);
  }
  private claimed(body:Body,except=body.target){
-  return new Set([key(this.floor.stairs),...this.foes.flatMap(foe=>foe===except?[]:key(foe.tile)),...[...this.bodies.values()].flatMap(other=>other===body?[]:this.spotsOf(other))]);
+  return new Set([key(this.floor.stairs),...this.wilds.flatMap(foe=>foe===except?[]:occupied(foe).map(key)),...[...this.bodies.values()].flatMap(other=>other===body?[]:this.spotsOf(other))]);
  }
  private makeRoom(body:Body){
   const taken=this.spotsOf(body);
@@ -266,7 +275,7 @@ export class Crew {
  private sprung(body:Body,act:Doing,delta:number){
   if(act==='wait'){body.trapped=undefined;body.trap=false;return false;}
   if(body.trapped===undefined){
-   if(body.errors<=(this.seen.get(body.id)?.errors??body.errors)||body.striking!==undefined)return false;
+   if(body.errors<=(this.seen.get(body.id)?.errors??body.errors)||body.striking!==undefined||body.target?.striking!==undefined)return false;
    body.opacity=1;body.lift=0;
    if(body.next){const {route}=body;body.route=[];this.walk(body,delta);body.route=route;this.place(body);return true;}
    this.acknowledge(body);this.sound(body,{cue:'trap'});body.trapped=0;body.play=undefined;body.walking=false;body.trap=!body.overPool;
@@ -285,7 +294,7 @@ export class Crew {
   body.walking=true;this.show(body,'Walk',delta);
  }
  private place(body:Body){body.overPool=tileAt(this.floor,Math.floor(body.p.x/TILE),Math.floor(body.p.y/TILE))===POOL;}
- private show(body:Body,action:string,delta:number){body.actionTime=body.action===action?body.actionTime+delta:0;body.action=action;}
+ private show(body:Pick<Member,'action'|'actionTime'>,action:string,delta:number){body.actionTime=body.action===action?body.actionTime+delta:0;body.action=action;}
  private newcomer():Species|undefined{
   const allowed=(list:Species[]|undefined)=>(list??[]).filter(species=>!this.taken.has(species.dex));
   const own=allowed(this.wild),cast=own.length?own:allowed(this.pack.wild);
@@ -296,14 +305,16 @@ export class Crew {
   return species;
  }
  private fight(body:Body,delta:number){
+  if(body.target?.left&&!body.foe){this.show(body,'Idle',delta);return;}
   if(body.target&&!body.foe)this.engage(body,body.target);
   if(body.striking!==undefined)body.striking+=delta;
+  else if(body.target?.turn&&body.target.state==='idle'&&body.target.elapsed>=FOE_READY){this.answer(body,body.target,delta);return;}
   else if(!body.foe&&(body.gone+=delta)>=NEXT_FOE){body.gone=0;this.choose(body);return;}
   else if(body.foe?.state==='idle'&&body.foe.elapsed>=FOE_READY){body.striking=0;body.sounded=new Set();body.landed=false;body.stance=!body.toolOpen&&body.lingering?body.lingering.stance:body.scene.stance;}
   if(body.striking===undefined){body.play=undefined;this.show(body,'Idle',delta);return;}
   const {hurt,length}=this.strike(body,body.striking,delta);
   if(hurt&&!body.landed&&body.foe){body.landed=true;body.foe.hits++;this.sound(body,{cue:'hit'});body.foe.state='hurt';body.foe.elapsed=0;}
-  if(body.striking>=length){body.striking=undefined;body.play=undefined;this.turnsOf(body)[body.stance]++;}
+  if(body.striking>=length){body.striking=undefined;body.play=undefined;this.turnsOf(body)[body.stance]++;if(body.target)body.target.turn=true;}
  }
  private turnsOf(body:Body){return this.seen.get(body.id)!.turns;}
  private strike(body:Body,elapsed:number,delta:number){
@@ -314,16 +325,31 @@ export class Crew {
    return {hurt:attack.hit,length:period};
   }
   const move=nextMove(body.moves,body.doing==='browse'?'ranged':body.stance,turn),play=playMove(body.species,move,this.pack.moves!,body.stance,elapsed);
-  body.play={move,effects:play.effects};
-  const {sounded}=body;
+  this.perform(body,body,move,play,delta);
+  return play;
+ }
+ private perform(actor:Body|Wild,body:Body,move:Move,play:Play,delta:number){
+  actor.play={move,effects:play.effects};
+  const {sounded}=actor;
   if(!sounded.size)this.sound(body,{move:move.name.toUpperCase().replaceAll(' ','_')});
   sounded.add('move');
   for(const {id,at} of play.effects)if(!sounded.has(at)){sounded.add(at);this.sound(body,{effect:id});}
-  if(play.acting){body.action=play.body;body.actionTime=play.bodyElapsed;}else this.show(body,'Idle',delta);
-  return play;
+  if(play.acting){actor.action=play.body;actor.actionTime=play.bodyElapsed;}else this.show(actor,'Idle',delta);
+ }
+ private answer(body:Body,foe:Wild,delta:number){
+  const {species}=foe,known=species&&this.pack.moves&&movesFor(species,this.pack.moves,this.pack.types)?.[body.span>BESIDE?'ranged':'ordinary'];
+  if(!known?.length){foe.turn=false;return;}
+  if(foe.striking===undefined)foe.sounded=new Set();
+  foe.striking=foe.striking===undefined?0:foe.striking+delta;
+  const move=known[(foe.id+foe.hits)%known.length],play=playMove(species!,move,this.pack.moves!,'ordinary',foe.striking);
+  this.perform(foe,body,move,play,delta);
+  if(play.hurt&&!foe.sounded.has('hit')){foe.sounded.add('hit');this.sound(body,{cue:'hit'});}
+  this.show(body,play.hurt&&body.species.animations.Hurt?'Hurt':'Idle',delta);
+  if(foe.striking>=play.length)Object.assign(foe,CALM,{elapsed:0});
  }
  private ageFoes(delta:number){
-  for(const foe of this.foes){
+  const shunned=this.shunned();
+  for(const foe of this.wilds){
    foe.elapsed+=delta;foe.opacity=Math.min(1,foe.opacity+delta/FADE);
    const attacker=[...this.bodies.values()].find(body=>body.target===foe);
    if(foe.state==='hurt'&&foe.elapsed>=HURT){
@@ -331,12 +357,46 @@ export class Crew {
     if(foe.state==='fainting'&&attacker)this.sound(attacker,{cue:'foeFaint'});
    }else if(foe.state==='fainting'&&foe.elapsed>=faintLength(foe.species)){
     this.foes=this.foes.filter(other=>other!==foe);if(attacker)attacker.target=attacker.foe=undefined;
-   }
+   }else if(foe.state==='idle'&&foe.striking===undefined)this.roam(foe,delta,!!attacker,shunned);
   }
   this.away=this.foes.length<this.population?this.away+delta:0;
   if(this.away<FOE_RETURNS)return;
   this.away=0;
   const lairs=this.floor.rooms.flatMap(room=>this.lair(room)??[]);
   if(lairs.length)this.foes.push(this.foeAt(lairs[Math.floor(this.random()*lairs.length)],0));
+ }
+ private shunned():Map<string,Tile>{
+  const near=(tile:Tile,by:number[][])=>by.map(([dx,dy])=>({x:tile.x+dx,y:tile.y+dy}));
+  const bodies=[...this.bodies.values()].flatMap(({tile,next,goal,span,route})=>[...[tile,next??tile,...alongside(goal??tile,span)].flatMap(at=>near(at,AROUND)),...route]);
+  return new Map([...near(this.floor.stairs,NEARBY),...bodies].map(tile=>[key(tile),tile]));
+ }
+ private roam(foe:Wild,delta:number,sought:boolean,shunned:Map<string,Tile>){
+  const others=this.wilds.filter(other=>other!==foe),taken=new Set([...others.flatMap(occupied).map(key),...[...this.bodies.values()].flatMap(body=>[key(body.tile),...this.spotsOf(body)])]);
+  let left=STROLL_SPEED*delta/1000,walked=false;
+  if(sought)foe.route=[];
+  while(left>0){
+   if(!foe.left){
+    const next=foe.route.shift();
+    if(!next||taken.has(key(next))||this.lairs.has(key(next))&&shunned.has(key(next))){foe.route=[];break;}
+    foe.left=foe.tile;foe.tile=next;
+   }
+   const to=standing(foe.tile),distance=Math.hypot(to.x-foe.p.x,to.y-foe.p.y);
+   foe.direction=facing(foe.p,to);walked=true;
+   if(distance<=left){foe.p=to;foe.left=undefined;left-=distance;}
+   else{foe.p={x:foe.p.x+(to.x-foe.p.x)*left/distance,y:foe.p.y+(to.y-foe.p.y)*left/distance};left=0;}
+  }
+  this.show(foe,walked?'Walk':'Idle',delta);
+  if(!walked&&!sought&&(foe.rest-=delta)<=0)this.stroll(foe,others,shunned);
+ }
+ private stroll(foe:Wild,others:Wild[],shunned:Map<string,Tile>){
+  const pick=<T>(list:T[])=>list[Math.floor(this.random()*list.length)],bound=(other:Wild)=>other.route.at(-1)??other.tile;
+  const here=this.floor.rooms.find(room=>inside(foe.tile,room)),crowd=(room:Room)=>others.filter(other=>inside(bound(other),room)).length;
+  const elsewhere=this.floor.rooms.filter(room=>room!==here&&(!here||crowd(room)<=crowd(here)+1));
+  const room=(!here||this.random()<VISITS)&&pick(elsewhere)||here;
+  foe.rest=SHORTEST_REST+this.random()*(LONGEST_REST-SHORTEST_REST);
+  if(!room)return;
+  const paths=reach(this.floor,foe.tile,false,[...shunned.values(),...others.flatMap(occupied)]);
+  const spots=interior(room).filter(tile=>paths.cost(tile)>0&&paths.cost(tile)<=(room===here?STROLL:Number.MAX_VALUE)&&others.every(other=>apart(tile,bound(other))>=CLEAR_OF_FOES));
+  if(spots.length)foe.route=paths.path(pick(spots));
  }
 }
