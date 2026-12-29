@@ -10,7 +10,7 @@ House rules for this repository. They favour care over speed; scale them down fo
 - `src/` is the VS Code extension host; `src/webview/` draws the guild; `src/native/` is the Windows desktop companion.
 - `tests/*.test.ts` run in Node. The other files in `tests/` drive a browser, a real VS Code window or the native widget, and need Windows or a local artwork pack.
 - `scripts/` holds build, packaging and artwork import tools.
-- `assets/local/`, `media/`, `dist/`, `native/` and `artifacts/` are generated and stay out of Git. Artwork is never committed.
+- `assets/local/`, `media/`, `dist/`, `native/` and `artifacts/` are generated and stay out of Git. Artwork is never committed, except demo captures and the site's own set in `docs/site/pmd/`, which the owner allowed.
 - No services or environment variables are required.
 
 ## 1. Settle the problem first

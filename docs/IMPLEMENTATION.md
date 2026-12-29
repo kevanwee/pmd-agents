@@ -670,6 +670,18 @@ All 380 songs and effects render without an error.
   and the Red Rescue Team menus.
 - `npm run record` films the site's scenes at a closer zoom than the views open at, so the Pokémon stay
   readable behind the text.
-- The site uses the menu colours with plain frames and Pixelify Sans. The game's font and frames appear only
-  inside recordings, because the repository does not carry artwork files.
 - `docs/ROADMAP.md` is a proposal, not a commitment.
+
+## A live map on the site (29 December 2026)
+
+- The owner allowed game artwork on the site and chose a live map over a recorded clip for each section.
+- `src/site/map.ts` runs the extension's own dungeon with eight simulated agents on one large floor and draws
+  it with `src/webview/painter.ts`, which the guild now uses too. `npm run build` writes `docs/site/map.js`.
+- Scrolling moves the camera (`src/site/journey.ts`): the whole floor first, then the agent that each section
+  is about, then the whole floor again. The trap goes off when the reader arrives at Errors. Pokémon on the
+  map and on the text boxes can be clicked. Reduced motion stops everyone.
+- `npm run import:site` copies the menu frames, cursor, font, one dungeon, 8 agents, 18 wild Pokémon and the
+  moves they use from the local pack, and 26 Pokémon for the text boxes from the pinned SpriteCollab revision.
+- [INSTALL.md](INSTALL.md) is written for a person or a coding agent; the site and README offer a prompt that
+  points to it. Its download and checksum steps were run against the published 0.7.2 release.
+- The tour is cut to the game's "Rescue Team Base" at 130 beats a minute, rendered from the pack by `src/m4a.ts`.

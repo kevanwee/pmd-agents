@@ -48,3 +48,4 @@
 - Refactor constraint (16 October 2026): preserve the existing user-facing appearance and interactions during code-quality cleanup; verify affected behaviour against the pre-refactor implementation and browser checks.
 
 - 28 December 2026: Automatic attachment must survive crashes and client updates. One damaged state file must not disable every window, and an exact patch-version list breaks with each release. Avoid two teammates with the same Pokémon wherever the pack allows it, counting forms of a species as the same. An agent keeps its Pokémon for good, including when it returns; it is the new agent that takes another one. Coding conventions are in `CLAUDE.md`.
+- 29 December 2026: Site and video text stays plain and factual: name the product and say what it does, no slogans. The owner allows game artwork and game music on the site and in its tour, and wants the site to be a live map that the camera moves through while scrolling.

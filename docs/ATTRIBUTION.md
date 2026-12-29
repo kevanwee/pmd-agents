@@ -123,11 +123,14 @@ and the effect and move numbers from its move and effect tables. The game credit
 and Atsuhiro Ishizuna for music, Misaki Okibe for sound effects and Kojiro Nakashima as sound director.
 The music belongs to its owners. The importer writes them to the pack's `sound` folder with source URLs and SHA-256 values.
 `src/m4a.ts` is an original synthesiser that plays those sequences; no recording is
-made or shipped. All of it is `local-reference-only` and stays out of Git and the VSIX. The
-repository holds only which song belongs to which dungeon and the numbers of eight cues. Public
-videos and pages of this project do not use the game's music. `docs/site/tour.mp4` uses an excerpt of
-[Happy Beats & Business Moves Vol. 10](https://ende.app/en) by Sascha Ende, licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+shipped with the extension. All of it is `local-reference-only` and stays out of Git and the VSIX. The
+repository holds only which song belongs to which dungeon and the numbers of eight cues.
+
+By the owner's decision of 29 December 2026, two things are published outside the extension:
+
+- `docs/site/pmd/` holds a small set of game artwork and SpriteCollab Pokémon for the site. Its
+  [credits](site/pmd/CREDITS.md) name the source and artists of each.
+- `docs/site/tour.mp4` has ten seconds of "Rescue Team Base" from Red Rescue Team, by the composers above.
 
 ## Windows companion dependency
 
