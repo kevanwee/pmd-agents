@@ -177,6 +177,7 @@
     "package": "node scripts/package.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "record": "node scripts/record.mjs",
+    "readme": "node scripts/readme-menus.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:native": "node scripts/build-native.mjs --test && node tests/run-native.mjs",
     "test:dungeon": "node tests/dungeon-browser.mjs",

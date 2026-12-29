@@ -298,7 +298,7 @@ npm run package
 - Browser checks require that pack and start a temporary preview server automatically. They verify motion, attention idle loops, clearings, journal contents, the storage system (boxes, forms menu, keyboard navigation, a chosen import) and narrow layouts.
 - VS Code tests launch an isolated profile and exercise real shell integration. Set `PMD_VSCODE_EXECUTABLE` for another installation.
 - `npm run preview` opens a browser demo at `http://127.0.0.1:5188`; it is not a live browser monitor.
-- `npm run screenshots` regenerates the committed, labelled demo screenshots. `npm run record` stages simulated sessions and records the README animations and site clips into `artifacts/takes`; set `PMD_FFMPEG` if ffmpeg is not on the path. Real session screenshots, logs and probe exports stay in ignored `artifacts`.
+- `npm run screenshots` regenerates the committed, labelled demo screenshots, and `npm run readme` draws the README's menus and buttons. `npm run record` stages simulated sessions and records the README animations and site clips into `artifacts/takes`; set `PMD_FFMPEG` if ffmpeg is not on the path. Real session screenshots, logs and probe exports stay in ignored `artifacts`.
 
 The repository is public. Earlier private-repository Actions jobs were blocked by an account billing/spending restriction; current workflow status is shown by the Checks badge. No billing settings were changed.
 

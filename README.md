@@ -7,9 +7,14 @@ PMD Agents is a VS Code extension that shows your Codex and Claude Code sessions
 [![Release](https://img.shields.io/github/v/release/kevanwee/pmd-agents?color=529b72)](https://github.com/kevanwee/pmd-agents/releases/latest)
 [![Checks](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml)
 
-[Install](#install) · [What you see](#what-you-see) · [Technical guide](docs/TECHNICAL.md) · [Roadmap](docs/ROADMAP.md) · [Troubleshooting](docs/SETUP.md)
+<a href="#install"><img src="docs/screenshots/menus/button-install.png" height="40" alt="Install" /></a> <a href="#what-you-see"><img src="docs/screenshots/menus/button-see.png" height="40" alt="What you see" /></a> <a href="docs/TECHNICAL.md"><img src="docs/screenshots/menus/button-guide.png" height="40" alt="Technical guide" /></a> <a href="docs/ROADMAP.md"><img src="docs/screenshots/menus/button-roadmap.png" height="40" alt="Roadmap" /></a> <a href="docs/SETUP.md"><img src="docs/screenshots/menus/button-help.png" height="40" alt="Troubleshooting" /></a>
 
 ## What you see
+
+<img src="docs/screenshots/menus/activity.png" width="800" alt="A menu in the game's style with a Pokémon for each thing an agent does. The row for an agent that needs approval or an answer is red. The same list follows as text" />
+
+<details>
+<summary>The same list as text</summary>
 
 | Your agent | Its Pokémon |
 | --- | --- |
@@ -21,6 +26,8 @@ PMD Agents is a VS Code extension that shows your Codex and Claude Code sessions
 | gets an error from a tool | steps on a trap |
 | **needs approval or an answer** | **stops where it is with `!` or `?`** |
 | finishes its turn | takes the stairs back to base |
+
+</details>
 
 Battles are decoration. Winning one never means that the code works, and "Turn finished" never means that the task is done.
 
@@ -35,11 +42,14 @@ Battles are decoration. Winning one never means that the code works, and "Turn f
 
 ## Make the team yours
 
-- Pick any drawn Pokémon or form from the storage system, and list favorites for new agents to spawn as.
-- Explore ten dungeons with more than 800 wild Pokémon. Swimmers cross water, Fire types cross lava, and the rest walk around.
-- Rest in any of 57 Friend Areas from Red Rescue Team.
-- Look at the game's own menu frames, arrow cursor and font, read from your artwork.
-- Hear the game's own music and effects. **Sound** has a switch and a volume for each.
+<table>
+<tr><td><img src="docs/screenshots/menus/icon-storage.png" width="88" alt="Charizard" /></td><td><b>Pokémon storage</b><br />Pick any drawn Pokémon or form, and list favorites for new agents to spawn as.</td></tr>
+<tr><td><img src="docs/screenshots/menus/icon-dungeons.png" width="88" alt="Dungeon stairs" /></td><td><b>Ten dungeons</b><br />Explore them with more than 800 wild Pokémon. Swimmers cross water, Fire types cross lava, and the rest walk around.</td></tr>
+<tr><td><img src="docs/screenshots/menus/icon-areas.png" width="88" alt="Bulbasaur asleep" /></td><td><b>57 Friend Areas</b><br />Rest in any of them from Red Rescue Team.</td></tr>
+<tr><td><img src="docs/screenshots/menus/icon-sound.png" width="88" alt="Jigglypuff" /></td><td><b>Music and sound</b><br />Hear the game's own music and effects. <b>Sound</b> has a switch and a volume for each.</td></tr>
+</table>
+
+The menus use the game's own frames, arrow cursor and font, read from your artwork.
 
 ![The storage system open on Box 1, with Charmander's forms listed](docs/screenshots/storage.png)
 

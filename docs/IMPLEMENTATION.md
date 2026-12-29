@@ -787,3 +787,9 @@ All 380 songs and effects render without an error.
 - Live result: start, reading, running a command, end and resume, both with hooks and from the files alone. From the
   files, a new subagent appeared about two seconds after it started.
 - Not checked: approvals in either client, and subagents in Codex.
+
+## README menus (29 December 2026)
+
+- The activity table, the links at the top and the feature list use the game's menu frames, cursor, font and sprites.
+  `npm run readme` draws them from the local artwork pack into `docs/screenshots/menus`.
+- The activity table is also there as text, so search and screen readers can use it.
