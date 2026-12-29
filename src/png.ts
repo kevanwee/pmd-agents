@@ -1,9 +1,10 @@
-import {inflateSync} from 'node:zlib';
+import {promisify} from 'node:util';
+import {crc32,deflate,inflateSync} from 'node:zlib';
+const compress=promisify(deflate);
 /** A decoded PNG as 8-bit RGBA rows. Only the non-interlaced sheets SpriteCollab publishes are supported. */
 export interface Png {width:number;height:number;data:Uint8Array}
 const SIGNATURE='89504e470d0a1a0a';
-/** Decode a PNG (colour types 0, 2, 3, 4 and 6; bit depths 1–16; no interlace) without native dependencies. */
-export function decodePng(bytes:Uint8Array):Png {
+function unpack(bytes:Uint8Array){
  const buffer=Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  if(buffer.length<33||buffer.toString('hex',0,8)!==SIGNATURE)throw Error('Not a PNG');
  let width=0,height=0,depth=0,type=0,palette:Buffer|undefined,alpha:Buffer|undefined;const idat:Buffer[]=[];
@@ -29,15 +30,26 @@ export function decodePng(bytes:Uint8Array):Png {
    out[i]=v&255;
   }
  }
- const data=new Uint8Array(width*height*4),max=(1<<depth)-1;
+ const max=(1<<depth)-1;
  const sample=(row:Buffer,index:number)=>{
   if(depth===8)return row[index];
   if(depth===16)return row.readUInt16BE(index*2);
   const bit=index*depth,byte=row[bit>>3];return (byte>>(8-depth-(bit&7)))&max;
  };
+ return {width,height,type,palette,alpha,max,sample,rowOf:(y:number)=>rows.subarray(y*stride,(y+1)*stride)};
+}
+export function indexPng(bytes:Uint8Array):Png {
+ const {width,height,type,sample,rowOf}=unpack(bytes),data=new Uint8Array(width*height);
+ if(type!==0&&type!==3)throw Error('This PNG has no palette numbers');
+ for(let y=0;y<height;y++){const row=rowOf(y);for(let x=0;x<width;x++)data[y*width+x]=sample(row,x);}
+ return {width,height,data};
+}
+/** Decode a PNG (colour types 0, 2, 3, 4 and 6; bit depths 1–16; no interlace) without native dependencies. */
+export function decodePng(bytes:Uint8Array):Png {
+ const {width,height,type,palette,alpha,max,sample,rowOf}=unpack(bytes),data=new Uint8Array(width*height*4);
  const u8=(row:Buffer,index:number)=>Math.round(sample(row,index)*255/max);
  for(let y=0;y<height;y++){
-  const row=rows.subarray(y*stride,(y+1)*stride);
+  const row=rowOf(y);
   for(let x=0;x<width;x++){
    const o=(y*width+x)*4;
    if(type===3){const i=sample(row,x);if(!palette||i*3+2>=palette.length)throw Error('Palette index out of range');data[o]=palette[i*3];data[o+1]=palette[i*3+1];data[o+2]=palette[i*3+2];data[o+3]=alpha&&i<alpha.length?alpha[i]:255;}
@@ -53,4 +65,27 @@ export function decodePng(bytes:Uint8Array):Png {
 export function pngSize(header:Buffer){
  if(header.length<24||header.toString('hex',0,8)!==SIGNATURE)return undefined;
  return {width:header.readUInt32BE(16),height:header.readUInt32BE(20)};
+}
+const PALETTE_LIMIT=256;
+function chunkOf(name:string,data:Uint8Array){
+ const chunk=Buffer.alloc(data.length+12);
+ chunk.writeUInt32BE(data.length,0);chunk.write(name,4,'latin1');chunk.set(data,8);chunk.writeUInt32BE(crc32(chunk.subarray(4,data.length+8)),data.length+8);
+ return chunk;
+}
+function paletteIn(pixels:Uint32Array){
+ const numbers=new Map<number,number>(),indices=new Uint8Array(pixels.length);
+ for(let n=0;n<pixels.length;n++){
+  let number=numbers.get(pixels[n]);
+  if(number===undefined){if(numbers.size===PALETTE_LIMIT)return;numbers.set(pixels[n],number=numbers.size);}
+  indices[n]=number;
+ }
+ return {indices,colors:Buffer.from(Uint32Array.from(numbers.keys()).buffer)};
+}
+export async function encodePng({width,height,data}:Png){
+ const pixels=new Uint32Array(Uint8Array.from(data).buffer),few=paletteIn(pixels),source=few?.indices??data,stride=width*(few?1:4);
+ const header=Buffer.alloc(13);header.writeUInt32BE(width,0);header.writeUInt32BE(height,4);header[8]=8;header[9]=few?3:6;
+ const lines=Buffer.alloc((stride+1)*height);
+ for(let y=0;y<height;y++)lines.set(source.subarray(y*stride,(y+1)*stride),y*(stride+1)+1);
+ const colors=few?[chunkOf('PLTE',few.colors.filter((_,n)=>n%4!==3)),chunkOf('tRNS',few.colors.filter((_,n)=>n%4===3))]:[];
+ return Buffer.concat([Buffer.from(SIGNATURE,'hex'),chunkOf('IHDR',header),...colors,chunkOf('IDAT',await compress(lines,{level:9})),chunkOf('IEND',new Uint8Array())]);
 }

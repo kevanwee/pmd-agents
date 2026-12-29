@@ -5,6 +5,7 @@
 !NOTICE.md
 !dist/extension.cjs
 !dist/hook.cjs
+!dist/artwork.cjs
 !media/**
 !native/PmdWidget.exe
 !native/Microsoft.Web.WebView2.Core.dll

@@ -54,31 +54,21 @@ You need **Windows x64** and **VS Code 1.109** or newer.
 Paste this into Claude Code or Codex. It follows the [install guide](docs/INSTALL.md).
 
 ```text
-Install PMD Agents for me. Follow the steps in https://raw.githubusercontent.com/kevanwee/pmd-agents/main/docs/INSTALL.md in order. Stop and tell me if one fails. When you are done, tell me to reload VS Code.
+Install PMD Agents for me. Follow the steps in https://raw.githubusercontent.com/kevanwee/pmd-agents/main/docs/INSTALL.md in order. Stop and tell me if one fails. When you are done, tell me what to do in VS Code.
 ```
 
 ### Or install it yourself
 
 1. Download the `.vsix` file from the [latest release](https://github.com/kevanwee/pmd-agents/releases/latest).
 2. In VS Code, run **Extensions: Install from VSIX**, choose the file, then run **Developer: Reload Window**.
-3. Add the artwork, as below. The extension does not include any.
+3. Open **PMD Agents** in Explorer and press **Set up the artwork**. The first scenes appear after a minute or two; the rest follows in 10 to 15.
 4. Open your project and start a Codex or Claude Code chat. Its Pokémon appears in **PMD Agents** in Explorer.
 
-### Add the artwork
+### About the artwork
 
-The artwork is fetched from public fan archives to your own computer. This needs [Git](https://git-scm.com), [Node.js 22+](https://nodejs.org) and [Python 3](https://www.python.org). Allow about half an hour, most of it for the wild Pokémon.
+The extension does not include any. The button fetches it from public fan archives to your own computer, and needs no other tools. You can stop it and continue later. After an update, the **Team** tab names anything your artwork lacks and adds it with one click.
 
-```powershell
-git clone https://github.com/kevanwee/pmd-agents.git
-cd pmd-agents
-npm ci
-python -m pip install Pillow
-python scripts/import-assets.py --output "$HOME/.pmd-agents/assets"
-npm run import:wild -- --output "$HOME/.pmd-agents/assets"
-npm run import:sound -- --output "$HOME/.pmd-agents/assets"
-```
-
-Reload VS Code when it is done. The artwork belongs to its owners; the importer keeps every credit, but that is not a licence to use it.
+The artwork belongs to its owners. The setup keeps every credit, but that is not a licence to use it.
 
 ## Is it private?
 

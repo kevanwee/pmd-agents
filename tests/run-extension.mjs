@@ -43,12 +43,12 @@ await writeFile(crashedLease,Buffer.alloc(576));await utimes(crashedLease,yester
 const emptyPack=join(base,'empty-pack');if(packaged)await mkdir(emptyPack);
 const settings={'security.workspace.trust.enabled':false,'terminal.integrated.shellIntegration.enabled':true,'terminal.integrated.defaultProfile.windows':'PowerShell','workbench.startupEditor':'none',...(packaged?{'pmdAgents.assetPath':emptyPack}:{'pmdAgents.favorites':['squirtle','missingno','charmander']})};
 await writeFile(profile+'/User/settings.json',JSON.stringify(settings));
-const run=profile=>runTests({
+const run=(profile,env={})=>runTests({
  vscodeExecutablePath:executable,
  extensionDevelopmentPath:extensionPath,
  extensionTestsPath:resolve('dist/extension-test.cjs'),
  launchArgs:[resolve('artifacts/test-workspace'),'--user-data-dir',profile,'--extensions-dir',extensions,'--disable-extensions','--mute-audio','--skip-welcome','--skip-release-notes','--disable-workspace-trust'],
- extensionTestsEnv:{PMD_AGENTS_REGISTRY:registry,CODEX_HOME:codexHome,CLAUDE_CONFIG_DIR:claudeHome}
+ extensionTestsEnv:{PMD_AGENTS_REGISTRY:registry,CODEX_HOME:codexHome,CLAUDE_CONFIG_DIR:claudeHome,...env}
 });
 const manifest='assets/local/manifest.json',packBefore=existsSync(manifest)&&await readFile(manifest,'utf8');
 await run(profile);
@@ -57,6 +57,11 @@ if(!packaged&&process.platform==='win32'&&existsSync('assets/local/dungeons')){
  await writeFile(closed+'/User/settings.json',JSON.stringify({...settings,'pmdAgents.autoShowWidget':false}));
  await writeFile(claudeLogs+'/fixture.jsonl',claudeTurn());
  await run(closed);
+}
+if(!packaged){
+ const bare=await mkdtemp(resolve('artifacts/no-artwork-'));await mkdir(bare+'/User',{recursive:true});
+ await writeFile(bare+'/User/settings.json',JSON.stringify({...settings,'pmdAgents.assetPath':join(bare,'assets'),'pmdAgents.desktopWidget':false}));
+ await run(bare,{PMD_TEST_SETUP:join(bare,'assets')});
 }
 if(packBefore)assert.ok(await readFile(manifest,'utf8')===packBefore,'The run changed the local artwork pack that the other suites share');
 if(packaged)console.log('Installed VSIX passed in a fresh profile with an explicitly empty asset pack: '+base);

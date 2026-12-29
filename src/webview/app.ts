@@ -22,7 +22,7 @@ import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
 import {MENU_FONT,applyTheme} from './theme';
-declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';zoom?:Levels;quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;likelyLinks?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
+declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';zoom?:Levels;quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;likelyLinks?:Record<string,string>;setup?:boolean;lacks?:string;addingArtwork?:boolean;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
 const pack=boot.pack;
@@ -38,7 +38,7 @@ let worldTime=0,showPaths=false,pan={x:0,y:0},view={x:0,y:0,scale:1};
 let agents=boot.agents||[],assignments=boot.assignments||{},terminalNames=boot.terminalNames||{},favorites=boot.favorites||[];
 let evidence=boot.evidence||{};
 let journal=boot.journal||{};
-let links=boot.links||{},likelyLinks=boot.likelyLinks||{},diagnostics=boot.diagnostics,observationEnabled=boot.observationEnabled;
+let links=boot.links||{},likelyLinks=boot.likelyLinks||{},addingArtwork=!!boot.addingArtwork,diagnostics=boot.diagnostics,observationEnabled=boot.observationEnabled;
 const observed=()=>demo?{}:evidence;
 const displayStatus=(a:Agent)=>statusOf(a,observed());
 const uncertain=(a:Agent)=>isUncertain(a,observed());
@@ -82,6 +82,11 @@ const img=(file:string,required=true)=>{
 const button=(text:string,action:()=>void,className='')=>{const b=document.createElement('button');b.textContent=text;b.className=className;b.dataset.focusKey=className+':'+text;b.onclick=action;return b;};
 const node=(tag:string,text:string,className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
 const species=(a:Agent):Species|undefined=>pack&&characterOf(a.id,pack,assignments);
+const SETUP_NOTE='The extension comes without artwork. This button downloads it from public fan archives to your computer. The first scenes appear after a minute or two, and the rest follows while you work. The artwork belongs to its owners.';
+function artworkButton(text:string){
+ const add=button(addingArtwork?'Adding artwork…':text,()=>send({type:'artwork'}),'primary');
+ add.disabled=addingArtwork;add.dataset.focusKey='artwork';return add;
+}
 const terminalName=(id:string)=>terminalNames[id]||'Terminal';
 const label=(a:Agent)=>a.provider==='terminal'?(terminalNames[a.id]||'Terminal'):a.provider==='codex'?'Codex':'Claude Code';
 /** The storage system chooses a Pokémon (or form) for the selected session; imports arrive from the host and join the pack. */
@@ -143,7 +148,7 @@ function follow(){
  showPlace();
 }
 function chooseForMe(){director.auto();render();}
-function cardStatus(a:Agent){return a.activity==='idle'&&a.attention==='none'&&!uncertain(a)&&!delve?.crew.members.has(a.id)?'At base':displayStatus(a);}
+function cardStatus(a:Agent){return a.provider!=='terminal'&&a.activity==='idle'&&a.attention==='none'&&!uncertain(a)&&!delve?.crew.members.has(a.id)?'At base':displayStatus(a);}
 function showCards(){
  const root=app.querySelector<HTMLElement>('#second-screen')!,team=shown();root.hidden=!compact||!pack?.dungeons||!team.length;
  const auto=app.querySelector<HTMLButtonElement>('#auto')!;auto.hidden=compact||!pack?.dungeons;auto.setAttribute('aria-pressed',String(!director.picked));
@@ -216,10 +221,11 @@ function render() {
  app.querySelector('#population')!.textContent=team.length+' '+(team.length===1?'session':'sessions')+(pages>1?' · clearing '+(placement.pages().indexOf(area)+1)+' / '+pages:'');
  showPlace();
  empty.replaceChildren();empty.hidden=!!pack&&team.length>0&&!failedImages.size;
- if(!empty.hidden){empty.append(node('h3',failedImages.size?'An artwork file could not load':!pack?'Your guild is ready':'A quiet moment'));
-  empty.append(node('p',failedImages.size?'Choose the complete asset pack again.':!pack?boot.assetError||'Choose your local PMD asset pack.':connectionStatus({workspaces,autoConnect,autoAttach,autoState,observationEnabled,diagnostics})));
-  if(compact)empty.append(button('Open guild',()=>send({type:'openGuild'}),'primary'));
-  else if(!pack||failedImages.size)empty.append(button('Choose asset pack',()=>send({type:'assets'}),'primary'));
+ if(!empty.hidden){empty.append(node('h3',failedImages.size?'An artwork file could not load':!pack?boot.setup?'No artwork yet':'The artwork could not be used':'A quiet moment'));
+  empty.append(node('p',failedImages.size?'Choose the complete asset pack again.':!pack?boot.setup?SETUP_NOTE:boot.assetError||'Choose your local PMD asset pack.':connectionStatus({workspaces,autoConnect,autoAttach,autoState,observationEnabled,diagnostics})));
+  if(!pack&&boot.setup)empty.append(artworkButton('Set up the artwork'));
+  if(compact)empty.append(button('Open guild',()=>send({type:'openGuild'}),!pack&&boot.setup?'':'primary'));
+  else if(!pack||failedImages.size)empty.append(button('Choose asset pack',()=>send({type:'assets'}),!pack&&boot.setup?'':'primary'));
   else {empty.append(button('Connection details',()=>{tab='connections';render();},'primary'));if(!workspaces?.length||diagnostics?.outsideWorkspace)empty.append(button('Add project folder',()=>send({type:'addWorkspaceFolder'})));}
  }
  details.replaceChildren();
@@ -240,6 +246,10 @@ function render() {
  sidebar.replaceChildren();
  app.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.getAttribute('data-tab')===tab)));
  if(tab==='team'){
+  if(pack&&boot.lacks&&!demo){
+   const card=node('div','','candidate');
+   card.append(node('p',addingArtwork?'Adding artwork. A VS Code notification shows the progress.':'This artwork pack has no '+boot.lacks+' yet, or not all of them.'),artworkButton('Add what is missing'));sidebar.append(card);
+  }
   sidebar.append(node('div','EXPLORATION TEAM','section-label'));
   if(!team.length)sidebar.append(node('p','Connected sessions will appear here.','muted'));
   for(const member of [...team].sort((a,b)=>rank(a)-rank(b))){
@@ -284,7 +294,7 @@ function render() {
   if(pack?.movesError)sidebar.append(node('p',pack.movesError,'muted'));
   if(pack?.uiError)sidebar.append(node('p',pack.uiError,'muted'));
   if(pack?.dungeonsError)sidebar.append(node('p',pack.dungeonsError,'muted'));
-  else if(pack&&!pack.dungeons)sidebar.append(node('p','This asset pack has no dungeons yet, so agents train at the base. Run npm run import:scenery and then npm run import:wild on it to add them.','muted'));
+  else if(pack&&!pack.dungeons)sidebar.append(node('p','This asset pack has no dungeons yet, so agents train at the base. Add them in the Team tab.','muted'));
   sidebar.append(node('div','PROVIDER CONNECTIONS','section-label'));
   sidebar.append(node('h3','Keep your own chats'),node('p','Supported local chats are discovered continuously. Workspace auto mode brings them into the guild without scanning or adding each one.','muted'));
   const spawn=button(autoAttach?'Auto-attach: on':'Auto-attach: off',()=>send({type:'autoAttach',enabled:!autoAttach}));spawn.setAttribute('aria-pressed',String(autoAttach));sidebar.append(spawn);
@@ -350,7 +360,7 @@ function render() {
   if(pack?.dungeons)sidebar.append(node('h3','Dungeons'),node('p',pack.dungeons.credit,'muted'),node('p','Levitate data for newer Pokémon comes from PokeAPI (BSD-3-Clause). Floor layouts are original.','muted'));
   sidebar.append(node('h3','Music and sound effects'),node('p',sound.credit??'Red Rescue Team music and sound effects play from the original sequences in your local pack.','muted'));
   if(met.size){sidebar.append(node('h3','Wild Pokémon met'),node('p','Every other wild Pokémon in the pack has its credits in the pack’s wild and sources folders.','muted'));for(const s of met.values())sidebar.append(node('p',s.name+': '+[...new Set([...s.artists,...s.portraitCredits])].join(' · '),'credit-text'));}
-  sidebar.append(node('h3','Menus and font'),node('p',pack?.ui?.credit??'The windows are plain CSS until the pack has the Red Rescue Team menu artwork. Run npm run import:scenery on it to add the original frames, cursor and font.','muted'));
+  sidebar.append(node('h3','Menus and font'),node('p',pack?.ui?.credit??'The windows are plain CSS until the pack has the Red Rescue Team menu artwork. Add it in the Team tab.','muted'));
   sidebar.append(node('h3','Storage system'),node('p','Box icons come from the Smogon / Pokémon Showdown sprite repository (pinned): Gen 6/7 menu sprites, with Generation VIII and IX icons drawn by the Smogon community in the same style. Front and shiny sprites come from the PokeAPI sprites repository (pinned), whose later-generation fronts are the Smogon Sprite Project’s Gen 5-style sprites. All artwork depicts Nintendo, Creatures Inc. and GAME FREAK characters and is kept only in your local pack. Types come from PokeAPI data (BSD-3-Clause). The box layout is original.','muted'));
  }
  const live=team.filter(a=>a.attention!=='none').length;
@@ -542,7 +552,7 @@ window.addEventListener('message',event=>{
  if(m.type==='hookResult'){hookSetup=undefined;hookResult=m;tab='connections';render();}
  if(m.type==='sounds'){sound.receive(m);draw(0);}
  if(m.type==='stage')playback?.receive(m.frame);
- if(m.type==='snapshot'){if(m.stage)playback?.receive(m.stage,true);if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};likelyLinks=m.likelyLinks||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='snapshot'){if(m.stage)playback?.receive(m.stage,true);if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};likelyLinks=m.likelyLinks||{};addingArtwork=!!m.addingArtwork;diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
  if(m.type==='wild'&&delve?.dungeon.id===m.dungeon&&delve?.state.seed===m.seed&&m.species.length){meet(m.species);delve!.crew.populate(m.species);draw(0);}
  if(m.type==='visibility'){visible=m.visible;restart();}
  if(m.type==='dex')pc.setDex(m);

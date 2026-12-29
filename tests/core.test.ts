@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GuildStore,helpersOf,status,validEvent,type Event} from '../src/core';
+import {GuildStore,helpersOf,status,validEvent,type Agent,type Event} from '../src/core';
 import {normalize} from '../src/provider';
 import {slots,clearPath,walkable,frameAt} from '../src/world';
 let seq=0;
 const event=(kind:Event['kind'],extra:Partial<Event>={}):Event=>({v:1,id:'e'+(++seq),session:'codex:one',provider:'codex',kind,at:Date.now(),...extra});
+test('a command that is still open stays confirmed for as long as Claude Code lets one run',()=>{
+ const minutes=60000,open:Agent={id:'a',provider:'claude',attached:true,activity:'running',attention:'none',outcome:'',ended:false,lastSeen:0,tools:{t:'running'},started:1,finished:0,errors:0,erred:false};
+ assert.equal(status(open,9*minutes),'Running command');assert.equal(status(open,11*minutes),'Status unconfirmed');
+ assert.equal(status({...open,tools:{}},3*minutes),'Status unconfirmed');
+});
 test('parallel tools do not end the turn when one completes',()=>{
  const s=new GuildStore();s.apply(event('turn'),true);
  s.apply(event('tool-start',{tool:'a',activity:'editing'}));s.apply(event('tool-start',{tool:'b',activity:'reading'}));

@@ -58,22 +58,15 @@
 
 <section id="start"><div class="box wide">
 <h2>Install</h2>
-<p>You need Windows x64 and VS Code 1.109 or newer. Adding the artwork also needs Git, Node.js 22+ and Python 3.</p>
+<p>You need Windows x64 and VS Code 1.109 or newer.</p>
 <h3>Let your agent do it</h3>
 <p>Paste this into Claude Code or Codex:</p>
-<div class="command"><pre id="prompt">Install PMD Agents for me. Follow the steps in https://raw.githubusercontent.com/kevanwee/pmd-agents/main/docs/INSTALL.md in order. Stop and tell me if one fails. When you are done, tell me to reload VS Code.</pre><button>Copy</button></div>
+<div class="command"><pre id="prompt">Install PMD Agents for me. Follow the steps in https://raw.githubusercontent.com/kevanwee/pmd-agents/main/docs/INSTALL.md in order. Stop and tell me if one fails. When you are done, tell me what to do in VS Code.</pre><button>Copy</button></div>
 <h3>Or install it from GitHub</h3>
 <ol>
 <li><h4>Install the extension</h4><p>Download the <a href="https://github.com/kevanwee/pmd-agents/releases/latest">latest release</a>. In VS Code, run <b>Extensions: Install from VSIX</b>, choose the file and reload the window.</p></li>
-<li><h4>Add the artwork</h4><p>The extension includes none. These commands fetch it from public fan archives to your computer in about half an hour.</p>
-<div class="command"><pre>git clone https://github.com/kevanwee/pmd-agents.git
-cd pmd-agents
-npm ci
-python -m pip install Pillow
-python scripts/import-assets.py --output "$HOME/.pmd-agents/assets"
-npm run import:wild -- --output "$HOME/.pmd-agents/assets"
-npm run import:sound -- --output "$HOME/.pmd-agents/assets"</pre><button>Copy</button></div></li>
-<li><h4>Start a chat</h4><p>Reload VS Code, open your project and start a Codex or Claude Code chat. Its Pokémon appears under <b>PMD Agents</b> in Explorer.</p></li>
+<li><h4>Set up the artwork</h4><p>The extension includes none. Open <b>PMD Agents</b> in Explorer and press <b>Set up the artwork</b> to fetch it from public fan archives to your computer. The first scenes appear after a minute or two; the rest follows in 10 to 15.</p></li>
+<li><h4>Start a chat</h4><p>Open your project and start a Codex or Claude Code chat. Its Pokémon appears under <b>PMD Agents</b> in Explorer.</p></li>
 </ol>
 <div class="row"><a class="button gold" href="https://github.com/kevanwee/pmd-agents">View on GitHub</a><a class="button" href="https://github.com/kevanwee/pmd-agents/blob/main/docs/TECHNICAL.md">Technical guide</a><a class="button" href="https://github.com/kevanwee/pmd-agents/blob/main/docs/SETUP.md">Troubleshooting</a><a class="button" href="https://github.com/kevanwee/pmd-agents/blob/main/docs/ROADMAP.md">Roadmap</a></div>
 </div></section>

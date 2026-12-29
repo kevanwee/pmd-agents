@@ -1,6 +1,8 @@
 import {DesktopWidget,desktopExecutable} from './desktop';
 import {removeLeftoverProfiles} from './profiles';
 import {matchLinks,type Shell} from './choices';
+import {missingParts,PART_NAMES,type Part} from './artwork';
+import {listed,runArtwork} from './artworkSetup';
 import {assignSpawns,sanitizeFavorites} from './favorites';
 import {ensureWidgetIcon,WIDGET_ICON} from './widgetIcon';
 import * as vscode from 'vscode';
@@ -29,7 +31,7 @@ import {cachedFetch,ensurePortraits,importSpecies,writeImport} from './importer'
 import {allGameAssets,ensureFiles,fetchUrl,gameAssets,loadTypes,LAST_DEX,type GameTypes} from './gamedata';
 import type {Pack,Species} from './world';
 import {startTranscriptWatcher,type Evidence} from './transcripts';
-const CLAIM_TIME=500;
+const CLAIM_TIME=500,SHOWN_EARLY:Part[]=['places','menus'];
 export async function activate(context:vscode.ExtensionContext) {
  const sessions=new Sessions(context.workspaceState.get<string[]>('excludedSessions',[]),context.workspaceState.get<string[]>('chosenSessions',[])),store=sessions.store;
  const roots=()=> (vscode.workspace.workspaceFolders||[]).map(f=>f.uri.fsPath);
@@ -121,7 +123,7 @@ export async function activate(context:vscode.ExtensionContext) {
   try{
    const data=JSON.parse(await readFile(join(packRoot,'sound','sounds.json'),'utf8'));parseSounds(data);
    return {type:'sounds',data};
-  }catch(error){return {type:'sounds',error:(error as NodeJS.ErrnoException).code==='ENOENT'?'This asset pack has no sound. Run npm run import:sound, then reload the window.':'The sound data could not be read: '+(error as Error).message};}
+  }catch(error){return {type:'sounds',error:(error as NodeJS.ErrnoException).code==='ENOENT'?'This asset pack has no sound yet. Add it in the Team tab of the guild.':'The sound data could not be read: '+(error as Error).message};}
  };
  const setSound=async({music,effects,musicVolume,effectsVolume}:{music?:unknown;effects?:unknown;musicVolume?:unknown;effectsVolume?:unknown})=>{
   const settings=vscode.workspace.getConfiguration('pmdAgents'),current=soundSettings();
@@ -147,7 +149,7 @@ export async function activate(context:vscode.ExtensionContext) {
    if(desktop&&desktopShown){framesSent.desktop++;desktop.send({type:'message',message});}
   },INTERVAL);
  };
- const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),likelyLinks,diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
+ const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),likelyLinks,addingArtwork:!!stopAdding,diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
  const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());perform();},80);};
  const receive=(e:Event,direct:boolean,source:Evidence={source:e.provider==='terminal'?'terminal':'hook'})=>{
   sessions.receive(e,direct,source);reconcile();
@@ -172,7 +174,7 @@ export async function activate(context:vscode.ExtensionContext) {
   publish();
  };
  observe();
- context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{lease?.eligible.clear();reconcile();observe();void renew();}),vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('pmdAgents.observeLocalChats'))observe();if(e.affectsConfiguration('pmdAgents.autoConnect')||e.affectsConfiguration('pmdAgents.autoAttach')){reconcile();publish();}if(e.affectsConfiguration('pmdAgents.favorites')){importFavorites?.();publish();}}),{dispose(){watcher?.dispose();clearTimeout(publishTimer);clearInterval(performing);}});
+ context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{lease?.eligible.clear();reconcile();observe();void renew();}),vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('pmdAgents.observeLocalChats'))observe();if(e.affectsConfiguration('pmdAgents.autoConnect')||e.affectsConfiguration('pmdAgents.autoAttach')){reconcile();publish();}if(e.affectsConfiguration('pmdAgents.favorites')){importFavorites?.();publish();}}),{dispose(){watcher?.dispose();stopAdding?.();clearTimeout(publishTimer);clearInterval(performing);}});
  const emit=(session:string,kind:Event['kind'],extra:Partial<Event>={})=>receive({v:1,id:randomUUID(),session,provider:'terminal',kind,at:Date.now(),...extra},true);
  function addTerminal(t:vscode.Terminal) {
   if(terminals.has(t))return terminals.get(t)!;
@@ -203,12 +205,36 @@ export async function activate(context:vscode.ExtensionContext) {
   packRoot=directory;residents=new Map(pack.dungeons?.dungeons.map(dungeon=>[dungeon.id,dungeon.wild]));
   return pack;
  }
+ let stopAdding:(()=>void)|undefined;
+ function packDirectory(){
+  const local=join(context.extensionPath,'assets','local');
+  return vscode.workspace.getConfiguration('pmdAgents').get<string>('assetPath')||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets'));
+ }
+ async function showPack(){
+  desktop?.dispose();desktop=undefined;desktopBoot=undefined;
+  if(widget)await mount(widget.webview,'widget');
+  if(panel)await mount(panel.webview,'full');
+  if(!desktopBoot)await bootDesktop();
+ }
+ async function addMissing(){
+  if(stopAdding)return;
+  const stop=new AbortController();stopAdding=()=>stop.abort();publish();
+  try{
+   const root=packDirectory(),parts=await missingParts(root,await loadPack(root).catch(()=>undefined));
+   const outcome=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'PMD Agents artwork',cancellable:true},(progress,token)=>{
+    token.onCancellationRequested(()=>stop.abort());
+    return runArtwork(join(context.extensionPath,'dist','artwork.cjs'),{root,parts},stop.signal,{onProgress:({part,done,total})=>progress.report({message:`${PART_NAMES[part]}, ${done} of ${total}`}),onPart:part=>{if(SHOWN_EARLY.includes(part))void showPack();}});
+   });
+   void vscode.window.showInformationMessage(outcome==='stopped'?'PMD Agents: the artwork setup stopped. What arrived so far is kept, and the same button continues.':'PMD Agents: the artwork is complete.');
+  }catch(error){void vscode.window.showErrorMessage('PMD Agents: the artwork setup stopped: '+(error instanceof Error?error.message:'unknown error')+'. What arrived so far is kept, and the same button continues.');}
+  finally{stopAdding=undefined;if(!disposed)await showPack();}
+ }
  async function mount(webview:vscode.Webview,presentation:'full'|'widget') {
   initializedViews.delete(webview);const generation=Symbol();mounts.set(webview,generation);handlers.get(webview)?.dispose();handlers.delete(webview);
-  const configured=vscode.workspace.getConfiguration('pmdAgents').get<string>('assetPath');
-  const local=join(context.extensionPath,'assets','local');
-  let directory=configured||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets')),pack:Pack|undefined,assetError='';
-  try{pack=await openPack(directory);}catch{assetError='Choose a local PMD asset pack to bring the guild to life.';}
+  const directory=packDirectory();let pack:Pack|undefined,assetError='',lacks:Part[]=[];
+  try{pack=await openPack(directory);}catch(error){assetError='The artwork in '+directory+' could not be used: '+(error instanceof Error?error.message:'unknown error');}
+  try{lacks=await missingParts(directory,pack);}catch{}
+  const setup=!pack&&(lacks.includes('pokemon')||lacks.includes('places'));
   if(disposed||!views.has(webview)||mounts.get(webview)!==generation)return;
   // The living Pokédex: catalog, box portraits and species imports are pinned SpriteCollab fetches into the local pack, one at a time.
   let dex:Dex|undefined,types:GameTypes|undefined,importQueue=Promise.resolve(),gameImport:Promise<unknown>|undefined;
@@ -245,7 +271,7 @@ export async function activate(context:vscode.ExtensionContext) {
   const uri=(...p:string[])=>webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri,...p)).toString();
   const nonce=randomUUID().replaceAll('-','');
   const assetBase=pack?webview.asWebviewUri(vscode.Uri.file(directory)).toString()+'/':'';
-  const boot={pack,assetBase,assetError,presentation,zoom:remembered.zoom(presentation),mode:'live',...snapshot(),clients:['openai.chatgpt','anthropic.claude-code'].map(id=>({id,version:vscode.extensions.getExtension(id)?.packageJSON.version||'Not installed'}))};
+  const boot={pack,assetBase,assetError,setup,lacks:lacks.length?listed(lacks.map(part=>PART_NAMES[part])):'',presentation,zoom:remembered.zoom(presentation),mode:'live',...snapshot(),clients:['openai.chatgpt','anthropic.claude-code'].map(id=>({id,version:vscode.extensions.getExtension(id)?.packageJSON.version||'Not installed'}))};
   desktopBoot={boot:{...boot,presentation:'desktop',assetBase:'https://assets.pmd.local/'},assetDirectory:pack?directory:'',mediaDirectory:join(context.extensionPath,'media')};
   startDesktop();
   webview.html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
@@ -327,9 +353,10 @@ export async function activate(context:vscode.ExtensionContext) {
      catch(error){void panel?.webview.postMessage({type:'hookResult',id,error:error instanceof Error?error.message:'Hook setup failed.'});}
     }
     if(msg.type==='cancelHooks')pendingSetup=undefined;
+    if(msg.type==='artwork')void addMissing();
     if(msg.type==='assets'){
      const pick=await vscode.window.showOpenDialog({canSelectFolders:true,canSelectFiles:false,canSelectMany:false,title:'Select PMD pack folder containing manifest.json'});
-     if(pick?.[0]){await loadPack(pick[0].fsPath);await vscode.workspace.getConfiguration('pmdAgents').update('assetPath',pick[0].fsPath,vscode.ConfigurationTarget.Global);desktop?.dispose();desktop=undefined;panel?.dispose();if(widget)await mount(widget.webview,'widget');await open();}
+     if(pick?.[0]){await loadPack(pick[0].fsPath);await vscode.workspace.getConfiguration('pmdAgents').update('assetPath',pick[0].fsPath,vscode.ConfigurationTarget.Global);await showPack();await open();}
     }
    }catch(error){void vscode.window.showErrorMessage('PMD Agents: '+(error instanceof Error?error.message:'Action failed'));}
   }));
@@ -345,6 +372,12 @@ export async function activate(context:vscode.ExtensionContext) {
   await mount(webview,'full');
  }
  function configuredSize(){const c=vscode.workspace.getConfiguration('pmdAgents');return {width:c.get<number>('desktopWidgetWidth',460),height:c.get<number>('desktopWidgetHeight',440)};}
+ async function bootDesktop(){
+  if(process.platform!=='win32'||vscode.env.remoteName)return;
+  const directory=packDirectory(),pack=await openPack(directory).catch(()=>undefined);
+  if(!pack)return;
+  desktopBoot??={boot:{...snapshot(),pack,assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop'},assetDirectory:directory,mediaDirectory:join(context.extensionPath,'media')};startDesktop();
+ }
  const desktopProfiles=join(context.globalStorageUri.fsPath,'desktop');
  void removeLeftoverProfiles(desktopProfiles);
  function startDesktop(){
@@ -402,18 +435,12 @@ export async function activate(context:vscode.ExtensionContext) {
   vscode.commands.registerCommand('pmdAgents.setup',async()=>{await open();await beginSetup();}),
   vscode.commands.registerCommand('pmdAgents.removeHooks',async()=>{await open();await beginSetup(true);}));
  // Start even if Explorer is closed; each extension host owns its own helper.
- if(process.platform==='win32'&&!vscode.env.remoteName){
-  const local=join(context.extensionPath,'assets','local');
-  const directory=vscode.workspace.getConfiguration('pmdAgents').get<string>('assetPath')||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets'));
-  void openPack(directory).then(pack=>{
-   desktopBoot??={boot:{...snapshot(),pack,assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop'},assetDirectory:directory,mediaDirectory:join(context.extensionPath,'media')};startDesktop();
-  }).catch(()=>{});
- }
+ void bootDesktop();
  // Contribution visibility alone does not reveal Explorer in a fresh window.
  // Do not await the reveal during activation: resolving the view can wait on us.
  if(vscode.workspace.getConfiguration('pmdAgents').get<boolean>('autoShowWidget',true))
   void vscode.commands.executeCommand('pmdAgents.widget.focus',{preserveFocus:true}).then(undefined,()=>{
    if(!disposed)indicator.tooltip='PMD Agents: use Show Sidebar Widget to open the guild.';
   });
- return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:ownerMinimized}),sessions,assignments:()=>({...assignments}),view:snapshot,framesSent:()=>({...framesSent})}: {})};
+ return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:ownerMinimized}),sessions,addMissing,stopAdding:()=>stopAdding?.(),assignments:()=>({...assignments}),view:snapshot,framesSent:()=>({...framesSent})}: {})};
 }
