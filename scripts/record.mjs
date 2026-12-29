@@ -17,7 +17,7 @@ const run=[
  [8,woods,{fern:'editing',moss:'reading',reed:waiting('editing'),sage:helping,dune:'running'}],
  [11,woods,{fern:'running',moss:'editing',reed:'editing',sage:helping,dune:'running'}]
 ];
-const scene={width:960,height:540,fps:30,presentation:'desktop',style:SCENE_ONLY,film:true};
+const scene={width:960,height:540,fps:30,presentation:'desktop',style:SCENE_ONLY,zoom:{base:1,dungeon:2},film:true};
 const takes={
  guild:{width:1160,height:720,fps:12,length:13.5,presentation:'full',steps:run},
  widget:{width:460,height:440,fps:12,length:13.5,presentation:'desktop',steps:run},
@@ -36,11 +36,11 @@ function encoder(name,{fps,film}){
  return {output,child};
 }
 async function record(browser,url,name){
- const take=takes[name],{width,height,scale=1,fps,length,lead=0,presentation,style='body{}',steps,follow}=take;
+ const take=takes[name],{width,height,scale=1,fps,length,lead=0,presentation,style='body{}',zoom,steps,follow}=take;
  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:scale});
  await page.clock.install();
  await page.addInitScript(()=>{let seed=7;Math.random=()=>(seed=seed*16807%2147483647)/2147483647;});
- await page.route(url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>window.PMD_BOOT.presentation='${presentation}'</script><script src="/media/app.js">`)});});
+ await page.route(url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>Object.assign(window.PMD_BOOT,${JSON.stringify({presentation,zoom})})</script><script src="/media/app.js">`)});});
  await page.goto(url);await page.addStyleTag({content:style});
  const send=step=>page.evaluate(([message,agents])=>window.postMessage({...message,agents:agents.map(({ago,...agent})=>({...agent,lastSeen:Date.now()-ago}))},'*'),show(step,take));
  await send(steps[0]);await page.clock.runFor(SETTLE);await page.waitForLoadState('networkidle');

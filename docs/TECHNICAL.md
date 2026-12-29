@@ -311,6 +311,8 @@ See the [0.4.3 code review](REVIEW-2026-10-10.md) for findings and remaining rel
 
 ## Roadmap
 
+The [roadmap](ROADMAP.md) lists proposed improvements. Delivered so far, and still open:
+
 - [x] Archive The Office and establish a separate PMD architecture
 - [x] Real PMD scene, native animation metadata, portraits and credits
 - [x] Terminal observation, Codex transcript observation and explicit attachment
