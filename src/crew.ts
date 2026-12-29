@@ -17,7 +17,7 @@ type Exit='stairs'|'faint'|'warp';
 interface Lingering {act:Act;stance:Stance;left:number}
 type Doing=Act|'follow'|'leave';
 interface Body extends Member {sounded:Set<string>;parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;landed:boolean;target?:Foe;gone:number;present:number}
-export const CLEAR_OF_TEAM=4,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
+export const OUT_OF_SIGHT=9,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
 const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,NEXT_FOE=600,FOE_READY=300,FOE_RETURNS=2500,FOES_PER_ROOM=2,CLEAR_OF_FOES=3,FOE_OFFSET=5,BESIDE=1,FAR=3,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
 const FADE=300,RISE=40,FOLLOW_COST=3,UNSEEN=.75,FALLEN_BEHIND=3;
 const EXITS:Partial<Record<Agent['outcome'],Exit>>={failed:'faint',interrupted:'warp'};
@@ -137,19 +137,20 @@ export class Crew {
   body.picks++;
   if(body.doing==='leave')this.travel(body,()=>[this.floor.stairs]);
   else if(body.doing==='follow')this.follow(body);
-  else if(body.doing==='battle')this.approach(body,BESIDE);
+  else if(body.doing==='battle'){if(!this.approach(body,BESIDE))this.explore(body);}
   else if(body.doing==='browse'||body.doing==='plan'){
-   if(body.doing==='plan'||!body.moves?.ranged.length||!this.approach(body,FAR))this.travel(body,()=>this.placesFor(body,0,false));
-  }else{
-   const paths=this.reachOf(body),free=this.free(body),current=this.floor.rooms.find(room=>inside(body.tile,room));
-   const near=[...this.floor.rooms].sort((a,b)=>paths.cost(a)-paths.cost(b));
-   if(current)body.visited.add(current);
-   if(near.every(room=>body.visited.has(room)))body.visited=new Set(current?[current]:[]);
-   const ahead=near.filter(room=>!body.visited.has(room)),room=body.doing==='scout'?current??near[0]:ahead[body.seed%Math.min(2,ahead.length)];
-   body.visited.add(room);
-   const spots=free.filter(tile=>inside(tile,room)&&key(tile)!==key(body.tile));
-   this.travel(body,tiles=>spots.length?[spots[(body.seed+body.picks*37)%spots.length]]:tiles);
-  }
+   if(body.doing==='plan'||!body.moves?.ranged.length||!this.approach(body,FAR))this.travel(body,()=>this.lookouts(body));
+  }else this.explore(body);
+ }
+ private explore(body:Body){
+  const paths=this.reachOf(body),free=this.free(body),current=this.floor.rooms.find(room=>inside(body.tile,room));
+  const near=[...this.floor.rooms].sort((a,b)=>paths.cost(a)-paths.cost(b));
+  if(current)body.visited.add(current);
+  if(near.every(room=>body.visited.has(room)))body.visited=new Set(current?[current]:[]);
+  const ahead=near.filter(room=>!body.visited.has(room)),room=body.doing==='scout'?current??near[0]:ahead[body.seed%Math.min(2,ahead.length)];
+  body.visited.add(room);
+  const spots=free.filter(tile=>inside(tile,room)&&key(tile)!==key(body.tile));
+  this.travel(body,tiles=>spots.length?[spots[(body.seed+body.picks*37)%spots.length]]:tiles);
  }
  private leaderOf(body:Body){
   const leader=this.bodies.get(body.partnerOf??body.parent??'');
@@ -170,12 +171,12 @@ export class Crew {
  }
  private fits(tile:Tile,span:number,claimed:Set<string>){return alongside(tile,span).every(at=>!claimed.has(key(at))&&tileAt(this.floor,at.x,at.y)===GROUND);}
  private roomy(tile:Tile,span:number,claimed:Set<string>){return alongside(tile,span).every(at=>!AROUND.some(([dx,dy])=>claimed.has(key({x:at.x+dx,y:at.y+dy}))));}
- private placesFor(body:Body,span:number,roomy:boolean){
-  const claimed=this.claimed(body);
-  return this.ground.filter(tile=>this.fits(tile,span,claimed)&&(!roomy||this.roomy(tile,span,claimed)));
+ private lookouts(body:Body){
+  const claimed=this.claimed(body),open=this.ground.filter(tile=>this.fits(tile,0,claimed)),roomy=open.filter(tile=>this.roomy(tile,0,claimed));
+  return roomy.length?roomy:open;
  }
  private approach(body:Body,span:number){
-  const nearest=this.opponent(body,span),target=nearest?.roomy?nearest.foe:this.summon(body,span,true)??nearest?.foe??this.summon(body,span,false);
+  const target=this.opponent(body,span);
   body.target=target;body.span=target?span:0;
   if(target)this.travel(body,()=>[{x:target.tile.x-span,y:target.tile.y}]);
   return target;
@@ -184,18 +185,13 @@ export class Crew {
   const paths=this.reachOf(body),busy=new Set([...this.bodies.values()].flatMap(other=>other===body?[]:other.target??[]));
   const options=this.foes.filter(foe=>foe.state!=='fainting'&&!busy.has(foe)).flatMap(foe=>{
    const claimed=this.claimed(body,foe),spot={x:foe.tile.x-span,y:foe.tile.y};
-   return this.fits(spot,span,claimed)&&Number.isFinite(paths.cost(spot))?[{foe,cost:paths.cost(spot),roomy:this.roomy(spot,span,claimed)}]:[];
+   return this.fits(spot,span,claimed)&&this.roomy(spot,span,claimed)&&Number.isFinite(paths.cost(spot))?[{foe,cost:paths.cost(spot)}]:[];
   });
-  return options.sort((a,b)=>Number(b.roomy)-Number(a.roomy)||a.cost-b.cost)[0];
- }
- private summon(body:Body,span:number,roomy:boolean){
-  const paths=this.reachOf(body),places=this.placesFor(body,span,roomy).filter(tile=>Number.isFinite(paths.cost(tile))).sort((a,b)=>paths.cost(a)-paths.cost(b));
-  const place=places.find(tile=>paths.cost(tile)>=CLEAR_OF_TEAM)??places.at(-1);if(!place)return;
-  const foe=this.foeAt({x:place.x+span,y:place.y},0);this.foes.push(foe);return foe;
+  return options.sort((a,b)=>a.cost-b.cost)[0]?.foe;
  }
  private lair(room:Room){
   const bodies=[...this.bodies.values()],routes=new Set(bodies.flatMap(body=>[...body.route,...alongside(body.goal??body.tile,body.span)]).map(key));
-  const free=interior(room).filter(tile=>!routes.has(key(tile))&&apart(tile,this.floor.stairs)>=CLEAR_OF_FOES&&this.foes.every(foe=>apart(tile,foe.tile)>=CLEAR_OF_FOES)&&bodies.every(body=>apart(tile,body.tile)>=CLEAR_OF_TEAM));
+  const free=interior(room).filter(tile=>!routes.has(key(tile))&&apart(tile,this.floor.stairs)>=CLEAR_OF_FOES&&this.foes.every(foe=>apart(tile,foe.tile)>=CLEAR_OF_FOES)&&bodies.every(body=>apart(tile,body.tile)>=OUT_OF_SIGHT));
   return free[Math.floor(this.random()*free.length)];
  }
  private foeAt(tile:Tile,opacity:number):Foe{

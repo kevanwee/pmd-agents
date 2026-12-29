@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Crew,sceneOf,CLEAR_OF_TEAM,LINGER,TRAP_TIME,WARP_TIME,faintLength,type Member,type Noise,type Seen} from '../src/crew';
+import {Crew,sceneOf,OUT_OF_SIGHT,LINGER,TRAP_TIME,WARP_TIME,faintLength,type Member,type Noise,type Seen} from '../src/crew';
 import {generateFloor,tileAt,TILE,GROUND,POOL,type Floor} from '../src/floor';
 import type {Activity,Agent} from '../src/core';
 import type {Pack,Species} from '../src/world';
@@ -68,10 +68,24 @@ test('a replacement arrives away from everyone, and the next fight is somewhere 
  for(let seed=0;seed<10;seed++){
   const {crew}=start(seed);crew.sync([entry('a','running',charmander),entry('b','working')]);const known=new Set(crew.foes),count=known.size,fights=new Set<string>();let arrived=0;
   run(crew,60000,()=>{
-   for(const foe of crew.foes)if(!known.has(foe)){known.add(foe);arrived++;for(const m of crew.members.values())assert.ok(gap(foe.tile,m.tile)>=CLEAR_OF_TEAM-1,'seed '+seed);}
+   for(const foe of crew.foes)if(!known.has(foe)){known.add(foe);arrived++;for(const m of crew.members.values())assert.ok(gap(foe.tile,m.tile)>=OUT_OF_SIGHT-1,'seed '+seed);}
    const {foe}=crew.members.get('a')!;if(foe)fights.add(key(foe.tile));
   });
   assert.ok(arrived>=2,'seed '+seed+' '+arrived);assert.ok(fights.size>=3);assert.ok(crew.foes.length>=count/2&&crew.foes.length<=count+2,'seed '+seed+' '+crew.foes.length+' of '+count);
+ }
+});
+test('however many agents fight, no wild Pokémon ever appears within sight of one',()=>{
+ for(const [size,count] of [['small',1],['small',2],['medium',5],['large',12]] as const)for(let seed=0;seed<6;seed++){
+  const {crew}=start(seed,{},generateFloor(seed,size));crew.sync(Array.from({length:count},(_,n)=>entry('m'+n,n%3?'editing':'browsing',charmander)));
+  const known=new Set(crew.foes);
+  run(crew,60000,()=>{for(const foe of crew.foes)if(!known.has(foe)){known.add(foe);for(const m of crew.members.values())assert.ok(gap(foe.tile,m.tile)>=OUT_OF_SIGHT-1,count+' agents, seed '+seed+': '+gap(foe.tile,m.tile)+' tiles away');}});
+ }
+});
+test('with nobody left to fight an agent looks through the rooms until it meets the next one',()=>{
+ for(let seed=0;seed<10;seed++){
+  const {floor,crew}=start(seed);crew.foes=[];crew.sync([entry('a','editing',charmander)]);const member=crew.members.get('a')!,rooms=new Set<number>();
+  run(crew,2000);assert.equal(member.foe,undefined);assert.equal(member.walking,true,'seed '+seed);
+  let fought=false;run(crew,60000,()=>{rooms.add(roomOf(floor,member));fought||=!!member.foe;});assert.ok(rooms.size>1&&fought,'seed '+seed);
  }
 });
 test('nobody walks through a wild Pokémon that is standing in a room',()=>{
@@ -356,12 +370,12 @@ test('a walker that replaces a swimmer in a pool walks out of it',()=>{
  }
  assert.ok(tried);
 });
-test('more agents than the floor was made for still get their own place',()=>{
- for(const count of [12,30]){
-  const {floor,crew}=start(2),team=Array.from({length:count},(_,n)=>entry('agent'+n,'editing',charmander));
-  crew.sync(team);run(crew,15000);const fought=new Set<string>();run(crew,15000,()=>{for(const m of crew.members.values())if(m.foe)fought.add(m.id);});
+test('a crowd shares the wild Pokémon that are there, and everyone fighting has a place of their own',()=>{
+ for(const [size,count] of [['large',12],['small',30]] as const){
+  const {floor,crew}=start(2,{},generateFloor(2,size)),team=Array.from({length:count},(_,n)=>entry('agent'+n,'editing',charmander));
+  crew.sync(team);run(crew,15000);const fought=new Set<string>();run(crew,45000,()=>{for(const m of crew.members.values())if(m.foe)fought.add(m.id);});
   const fighting=[...crew.members.values()].filter(m=>m.foe),taken=fighting.flatMap(m=>[key(m.tile),key({x:m.tile.x+1,y:m.tile.y})]);
-  assert.ok(fighting.length>=count/2,count+' agents');assert.equal(new Set(taken).size,taken.length);assert.equal(fought.size,count);assert.ok(fighting.every(m=>tileAt(floor,m.tile.x+1,m.tile.y)===GROUND));
+  assert.equal(new Set(taken).size,taken.length);if(size==='large')assert.equal(fought.size,count);assert.ok(fighting.every(m=>tileAt(floor,m.tile.x+1,m.tile.y)===GROUND));
  }
 });
 test('agents that need you as soon as they arrive do not hide each other on the stairs',()=>{

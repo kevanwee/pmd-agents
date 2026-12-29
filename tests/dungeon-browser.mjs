@@ -35,6 +35,10 @@ const asked=page=>page.evaluate(()=>window.sent.filter(m=>m.type==='sounds').len
 const deliver=async(page,reply={data:sounds})=>{await until(page,()=>window.sent.some(m=>m.type==='sounds'));await page.evaluate(m=>window.postMessage(m,'*'),{type:'sounds',...reply});};
 const songIs=(page,number)=>until(page,song=>document.querySelector('canvas').dataset.song===song,String(number));
 const scenarios={
+ async 'a terminal is not mistaken for an agent at rest'(){
+  const page=await open({width:460,height:440,presentation:'widget'});await show(page,[agent('a','running'),agent('t','idle',{provider:'terminal'})],floor('tinywoods',5),{assignments:{a:'charmander',t:'eevee'}});
+  await until(page,()=>document.querySelectorAll('.card').length===2);assert.match(await page.locator('.card[data-id=t]').innerText(),/Terminal present/);await page.close();
+ },
  async 'a prompt leads into the dungeon and back'(){
   const page=await open(),woods=floor('tinywoods',5);
   await show(page,[agent('a','idle')],undefined,mons);await until(page,()=>document.querySelector('canvas').dataset.place==='base');

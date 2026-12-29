@@ -103,9 +103,11 @@ export function helpersOf(agent:Agent,team:Agent[]):number {
  if(team.some(other=>other.parent===agent.id))return 0;
  return Math.min(MOST_HELPERS,Object.values(agent.tools).filter(activity=>activity==='delegating').length);
 }
+const UNHEARD=2*60000,LONGEST_COMMAND=10*60000;
 export function status(a:Agent,now=Date.now()) {
  if(a.ended)return 'Session closed';
- if(now-a.lastSeen>120000 && a.activity!=='idle')return 'Status unconfirmed';
+ const patience=a.attention==='none'&&Object.keys(a.tools).length?LONGEST_COMMAND:UNHEARD;
+ if(now-a.lastSeen>patience && a.activity!=='idle')return 'Status unconfirmed';
  if(a.attention==='approval')return 'Approval needed';
  if(a.attention==='input')return 'Needs input';
  if(a.attention==='error')return 'Failed';
