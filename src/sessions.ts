@@ -11,8 +11,10 @@ export class Sessions {
  readonly membership=new Map<string,'window'|'manual'|'workspace'|'auto'>();
  private excluded=new Set<string>();
  private hookAt=new Map<string,number>();
- constructor(excluded:string[]=[]){this.excluded=new Set(excluded.slice(-128));}
+ private byHand:Set<string>;
+ constructor(excluded:string[]=[],chosen:string[]=[]){this.excluded=new Set(excluded.slice(-128));this.byHand=new Set(chosen);}
  exclusions(){return [...this.excluded].slice(-128);}
+ chosen(){return [...this.byHand].slice(-128);}
  autoConnect(eligible:Set<string>){
   for(const a of this.store.agents.values()){
    const source=this.evidence.get(a.id),allowed=!!source?.workspace&&eligible.has(source.workspace)&&!a.ended&&!this.excluded.has(a.id);
@@ -59,6 +61,7 @@ export class Sessions {
    this.evidence.set(event.session,{...source,workspace:source.workspace||previous?.workspace||(event.parent?this.evidence.get(event.parent)?.workspace:undefined),connection:'observing'});
    if(direct&&!this.excluded.has(event.session))this.membership.set(event.session,'window');
    else if(parentAttached&&!this.membership.has(event.session))this.membership.set(event.session,this.membership.get(event.parent!)||'window');
+   if(this.byHand.has(event.session)&&!this.membership.has(event.session))this.attach(event.session);
    this.journal.record(event,source.source);
   }
   this.prune();
@@ -71,12 +74,12 @@ export class Sessions {
  attach(id:string,membership:'manual'|'window'='manual'){
   const a=this.store.agents.get(id);if(!a||a.ended)return;
   this.excluded.delete(id);this.store.attach(id);
-  this.membership.set(id,membership);
+  this.membership.set(id,membership);if(membership==='manual')this.byHand.add(id);
   for(const child of this.store.agents.values())if(child.parent===id&&!child.ended&&!this.excluded.has(child.id)){this.store.attach(child.id);this.membership.set(child.id,membership);}
  }
  detach(id:string){
   if(!this.store.agents.has(id))return;
-  this.excluded.add(id);this.store.detach(id);this.links.delete(id);
+  this.excluded.add(id);this.byHand.delete(id);this.store.detach(id);this.links.delete(id);
   this.membership.delete(id);
   for(const child of this.store.agents.values())if(child.parent===id){this.excluded.add(child.id);this.store.detach(child.id);this.links.delete(child.id);this.membership.delete(child.id);}
   while(this.excluded.size>128)this.excluded.delete(this.excluded.values().next().value!);

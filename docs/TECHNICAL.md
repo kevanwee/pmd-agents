@@ -181,7 +181,7 @@ at whole multiples.
 
 **Connections → Connect Codex / Connect Claude → Install hooks** shows the destination and writes the observer configuration for you. No copying or saving JSON is required. Unrelated settings are preserved, changed files are backed up, and **PMD Agents: Remove Provider Hooks** removes only this observer. Codex requires its own `/hooks` trust review. PMD Agents never grants provider approvals.
 
-Use **Manage guild** to link a terminal-launched agent to its terminal. Native panel chats should stay separate from unrelated terminals. Workspace auto mode reconnects qualifying chats after reload; exclusions, Pokémon choices and map choice are saved. Manual-only attachments and terminal links still last for the extension activation.
+Use **Manage guild** to link a terminal-launched agent to its terminal. Native panel chats should stay separate from unrelated terminals. Agents you attached yourself and their terminal links come back after a reload; after a restart a terminal with the same name is only suggested. Workspace auto mode reconnects qualifying chats after reload; exclusions, Pokémon choices and map choice are saved.
 
 ### Maps and movement
 

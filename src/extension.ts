@@ -1,4 +1,6 @@
 import {DesktopWidget,desktopExecutable} from './desktop';
+import {removeLeftoverProfiles} from './profiles';
+import {matchLinks,type Shell} from './choices';
 import {assignSpawns,sanitizeFavorites} from './favorites';
 import {ensureWidgetIcon,WIDGET_ICON} from './widgetIcon';
 import * as vscode from 'vscode';
@@ -29,13 +31,13 @@ import type {Pack,Species} from './world';
 import {startTranscriptWatcher,type Evidence} from './transcripts';
 const CLAIM_TIME=500;
 export async function activate(context:vscode.ExtensionContext) {
- const sessions=new Sessions(context.workspaceState.get<string[]>('excludedSessions',[])),store=sessions.store;
+ const sessions=new Sessions(context.workspaceState.get<string[]>('excludedSessions',[]),context.workspaceState.get<string[]>('chosenSessions',[])),store=sessions.store;
  const roots=()=> (vscode.workspace.workspaceFolders||[]).map(f=>f.uri.fsPath);
  const autoEnabled=()=>vscode.workspace.getConfiguration('pmdAgents').get<boolean>('autoConnect',true);
  const autoAttachEnabled=()=>vscode.workspace.getConfiguration('pmdAgents').get<boolean>('autoAttach',true);
  let lease:WorkspaceLease|undefined;
  // Workspace membership first (verified scope), then auto-attach for everything else; both pause while guild windows overlap.
- const reconcile=()=>{sessions.autoConnect(autoEnabled()?lease?.eligible||new Set():new Set());sessions.autoAttach(autoAttachEnabled()&&lease?.state==='single');};
+ const reconcile=()=>{sessions.autoConnect(autoEnabled()?lease?.eligible||new Set():new Set());sessions.autoAttach(autoAttachEnabled()&&lease?.state==='single');relink();};
  let panel:vscode.WebviewPanel|undefined;
  let widget:vscode.WebviewView|undefined,desktop:DesktopWidget|undefined,desktopBoot:Record<string,unknown>|undefined;
  let ownerMinimized=false,desktopBound=false,desktopError='',disposed=false;
@@ -65,6 +67,26 @@ export async function activate(context:vscode.ExtensionContext) {
  const terminals=new Map<vscode.Terminal,string>();
  const executions=new Map<vscode.TerminalShellExecution,{tool:string;session:string}>();
  const terminalNames=new Map<string,string>();
+ const shellIds=new Map<vscode.Terminal,number>(),keptLinks={...context.workspaceState.get<Record<string,Shell>>('terminalLinks',{})};
+ let likelyLinks:Record<string,string>={};
+ const shellOf=(terminal:vscode.Terminal):Shell|undefined=>{const pid=shellIds.get(terminal);return pid===undefined?undefined:{name:terminal.name,pid,editor:process.ppid};};
+ function relink(){
+  const waiting=Object.fromEntries(Object.entries(keptLinks).filter(([agent])=>store.agents.get(agent)?.attached&&!sessions.links.has(agent)));
+  const open=new Map([...terminals].flatMap(([terminal,id])=>{const shell=shellOf(terminal);return shell?[[id,shell] as const]:[];}));
+  const {certain,likely}=matchLinks(waiting,open);likelyLinks=likely;
+  for(const [agent,terminal] of Object.entries(certain))sessions.link(agent,terminal);
+ }
+ const keepLinks=()=>context.workspaceState.update('terminalLinks',Object.fromEntries(Object.entries(keptLinks).slice(-128)));
+ const linkedTo=(terminal:string)=>[...sessions.links].filter(([,id])=>id===terminal).map(([agent])=>agent);
+ async function attachByHand(agent:string){sessions.attach(agent);relink();await keepMembership();}
+ async function linkTerminal(agent:string,terminal:string){
+  if(!sessions.link(agent,terminal))return;
+  const shell=[...terminals].filter(([,id])=>id===terminal).map(([open])=>shellOf(open))[0];
+  delete keptLinks[agent];if(shell)keptLinks[agent]=shell;
+  relink();await keepLinks();
+ }
+ const keepMembership=async()=>{await context.workspaceState.update('excludedSessions',sessions.exclusions());await context.workspaceState.update('chosenSessions',sessions.chosen());};
+ async function forgetLinks(agents:string[]){for(const agent of agents)delete keptLinks[agent];relink();await keepLinks();}
  let terminalSequence=0;
  let stage:Stage|undefined,staged='',performing:ReturnType<typeof setInterval>|undefined,reducedMotion=false,framesSent={views:0,desktop:0};
  const assignments={...context.workspaceState.get<Record<string,string>>('characters',{})};
@@ -125,7 +147,7 @@ export async function activate(context:vscode.ExtensionContext) {
    if(desktop&&desktopShown){framesSent.desktop++;desktop.send({type:'message',message});}
   },INTERVAL);
  };
- const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
+ const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),likelyLinks,diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
  const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());perform();},80);};
  const receive=(e:Event,direct:boolean,source:Evidence={source:e.provider==='terminal'?'terminal':'hook'})=>{
   sessions.receive(e,direct,source);reconcile();
@@ -155,13 +177,14 @@ export async function activate(context:vscode.ExtensionContext) {
  function addTerminal(t:vscode.Terminal) {
   if(terminals.has(t))return terminals.get(t)!;
   const id='terminal:'+randomUUID();terminals.set(t,id);
+  void t.processId.then(pid=>{if(pid===undefined)return;shellIds.set(t,pid);relink();publish();});
   // Terminal titles may contain user paths; display a stable neutral label.
   terminalNames.set(id,'Terminal '+(++terminalSequence));emit(id,'session');return id;
  }
  vscode.window.terminals.forEach(addTerminal);
  context.subscriptions.push(
   vscode.window.onDidOpenTerminal(addTerminal),
-  vscode.window.onDidCloseTerminal(t=>{const id=terminals.get(t);if(id){emit(id,'end');terminals.delete(t);terminalNames.delete(id);for(const [execution,value] of executions)if(value.session===id)executions.delete(execution);} }),
+  vscode.window.onDidCloseTerminal(t=>{const id=terminals.get(t);if(id){if(t.exitStatus?.reason!==vscode.TerminalExitReason.Shutdown)void forgetLinks(linkedTo(id));terminals.delete(t);shellIds.delete(t);emit(id,'end');terminalNames.delete(id);for(const [execution,value] of executions)if(value.session===id)executions.delete(execution);} }),
   vscode.window.onDidStartTerminalShellExecution(e=>{
    const id=addTerminal(e.terminal),tool=randomUUID();executions.set(e.execution,{tool,session:id});
    emit(id,'turn',{turn:tool});emit(id,'tool-start',{tool,turn:tool,activity:'running'});
@@ -238,11 +261,10 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='motion'&&typeof msg.reduced==='boolean'){reducedMotion=msg.reduced;publish();return;}
     if(msg.type==='ready'){initializedViews.add(webview);if(presentation==='full')ready=true;visibility();publish();if(pendingSetup){const {id,plan}=pendingSetup;void webview.postMessage({type:'hookSetup',id,provider:plan.provider,remove:plan.remove,file:plan.file,preview:plan.preview,changed:plan.changed});}}
     if(msg.type==='attach'&&typeof msg.id==='string'&&store.agents.has(msg.id)){
-     sessions.attach(msg.id);await context.workspaceState.update('excludedSessions',sessions.exclusions());
-     publish();
+     await attachByHand(msg.id);publish();
     }
-    if(msg.type==='detach'&&typeof msg.id==='string'){sessions.detach(msg.id);await context.workspaceState.update('excludedSessions',sessions.exclusions());publish();}
-    if(msg.type==='link'&&typeof msg.id==='string'&&typeof msg.terminal==='string'){sessions.link(msg.id,msg.terminal);publish();}
+    if(msg.type==='detach'&&typeof msg.id==='string'){const unlinked=[msg.id,...linkedTo(msg.id)];sessions.detach(msg.id);await keepMembership();await forgetLinks(unlinked);publish();}
+    if(msg.type==='link'&&typeof msg.id==='string'&&typeof msg.terminal==='string'){await linkTerminal(msg.id,msg.terminal);publish();}
     if(msg.type==='scene'&&typeof msg.id==='string'&&pack?.maps.some(m=>m.id===msg.id)){await context.workspaceState.update('scene',msg.id);publish();}
     if(msg.type==='autoConnect'&&typeof msg.enabled==='boolean'){await vscode.workspace.getConfiguration('pmdAgents').update('autoConnect',msg.enabled,vscode.ConfigurationTarget.Workspace);reconcile();publish();}
     if(msg.type==='autoAttach'&&typeof msg.enabled==='boolean'){await vscode.workspace.getConfiguration('pmdAgents').update('autoAttach',msg.enabled,vscode.ConfigurationTarget.Workspace);reconcile();publish();}
@@ -323,6 +345,8 @@ export async function activate(context:vscode.ExtensionContext) {
   await mount(webview,'full');
  }
  function configuredSize(){const c=vscode.workspace.getConfiguration('pmdAgents');return {width:c.get<number>('desktopWidgetWidth',460),height:c.get<number>('desktopWidgetHeight',440)};}
+ const desktopProfiles=join(context.globalStorageUri.fsPath,'desktop');
+ void removeLeftoverProfiles(desktopProfiles);
  function startDesktop(){
   if(disposed||desktop||!desktopBoot||process.platform!=='win32'||process.arch!=='x64'||vscode.env.remoteName||!vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))return;
   indicator.accessibilityInformation={label:marker};desktopBound=false;desktopShown=false;
@@ -349,7 +373,7 @@ export async function activate(context:vscode.ExtensionContext) {
    }
    if(message.type==='quiet'&&typeof message.quiet==='boolean'){await context.workspaceState.update('quiet',message.quiet);publish();}
   });
-  desktop.start({...desktopBoot,boot:{...desktopBoot.boot as object,zoom:remembered.zoom('desktop')},marker,applicationPath:process.execPath,bounds:context.workspaceState.get('desktopBounds'),size:remembered.size(configuredSize()),title:'PMD Agents - '+(vscode.workspace.name||'VS Code'),profileDirectory:join(context.globalStorageUri.fsPath,'desktop',randomUUID())});
+  desktop.start({...desktopBoot,boot:{...desktopBoot.boot as object,zoom:remembered.zoom('desktop')},marker,applicationPath:process.execPath,bounds:context.workspaceState.get('desktopBounds'),size:remembered.size(configuredSize()),title:'PMD Agents - '+(vscode.workspace.name||'VS Code'),profileDirectory:join(desktopProfiles,randomUUID())});
   const iconRoot=typeof desktopBoot.assetDirectory==='string'?desktopBoot.assetDirectory:'';
   if(iconRoot)void ensureWidgetIcon(iconRoot).then(path=>{if(path&&desktop===current)current.send({type:'icon',path,frameWidth:WIDGET_ICON.frameWidth,frameHeight:WIDGET_ICON.frameHeight});}).catch(()=>{/* The generic icon stays. */});
  }
