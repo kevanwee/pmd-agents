@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GuildStore,type Agent,type Event} from '../src/core';
-import {noticeFor,WaitingNotices} from '../src/waiting';
+import {GuildStore,type Agent,type Event,noticeFor,WaitingNotices} from 'dungeon-engine/agents';
 const MINUTE=60000,start=Date.now()-60*MINUTE;
 let sequence=0;
 const guild=()=>{

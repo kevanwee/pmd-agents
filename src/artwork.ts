@@ -2,7 +2,7 @@ import {cp,readFile,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {mergeFiles,atomicWrite,locked} from './storage';
 import {validDex,type Dex} from './dex';
-import type {DungeonData} from './dungeons';
+import type {DungeonData} from 'dungeon-engine/dungeon';
 import {addDungeons,addMenus,addMoves,addPlaces,RESCUE_PLACES} from './rescue/parts';
 import {Workshop,type Download} from './rescue/workshop';
 import type {Receipt} from './importer';

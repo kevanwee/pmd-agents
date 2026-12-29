@@ -1,4 +1,4 @@
-import type {Effect,Move} from '../moves';
+import type {Effect,Move} from 'dungeon-engine/dungeon';
 import {Canvas,type Box} from './canvas';
 import {dexKey} from './table';
 import type {Monster} from './tiles';

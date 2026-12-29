@@ -1,23 +1,17 @@
 import {connectionStatus,attachmentReason} from '../connectionStatus';
-import type {Evidence} from '../transcripts';
-import {GuildStore,helpersOf,type Agent,type Event} from '../core';
-import {ActivityJournal,journalText,type JournalEntry} from '../journal';
-import {trainingAt} from '../training';
-import {nextMove,playMove,type Stance} from '../battle';
+import {GuildStore,helpersOf,type Agent,type Event,ActivityJournal,journalText,type JournalEntry} from 'dungeon-engine/agents/state';
+import type {Evidence} from 'dungeon-engine/agents';
+import {trainingAt,nextMove,playMove,type Stance,movesFor,type Move,type MoveSet,frameAt,type Point,TILE,Crew,type Member,type Seen,drawLive,paintFloor,type Painted,Painter,REQUIRED_SHEETS,colorsOf} from 'dungeon-engine/dungeon';
 import {ASLEEP_AFTER,restAction} from '../rest';
-import {movesFor,type Move,type MoveSet} from '../moves';
 import {Placement} from '../placement';
-import {frameAt,type Pack,type Species,type Point} from '../world';
-import {TILE} from '../floor';
+import type {Pack,Species} from '../world';
 import {Expedition,type ExpeditionState} from '../expedition';
-import {Crew,type Seen} from '../crew';
 import {Clearing,terrainOf,trainsAtBase,type Resident} from '../clearing';
 import {characterOf,displayStatus as statusOf,guildOf,isUncertain} from '../guild';
 import {Playback} from '../playback';
 import {TITLE_FADE,TITLE_LENGTH,teamOf,venture,type Delve,type StageFrame} from '../stage';
 import {Director,Zoom,type Levels,candidateOf,edgeMarker,glide,origin} from '../camera';
-import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
-import {Painter,REQUIRED_SHEETS,colorsOf} from './painter';
+import {plainFloor,spreadMarkers,type Marker} from './dungeon';
 import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
@@ -137,7 +131,7 @@ function explore(){
  if(team.length)firstDisplay=false;
  for(const {species:sp} of team)loadEffects(sp);
 }
-function loadEffects(sp:Species){
+function loadEffects(sp:Member['species']){
  const set=movesOf(sp);if(set)for(const move of [...set.ordinary,...set.strong,...set.ranged])for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(pack!.moves!.effects[id].file,false);
 }
 function follow(){
@@ -373,7 +367,7 @@ function render() {
  draw(0);
 }
 const moveSets=new Map<string,MoveSet|undefined>();
-function movesOf(sp:Species){
+function movesOf(sp:Member['species']){
  if(!moveSets.has(sp.id))moveSets.set(sp.id,pack?.moves&&movesFor(sp,pack.moves,pack.types));
  return moveSets.get(sp.id);
 }
@@ -407,7 +401,7 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
  markers=spreadMarkers(team.flatMap(({member,agent})=>{const edge=agent&&edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
  ctx.setTransform(1,0,0,1,0,0);
  for(const marker of markers){
-  const {agent,sp}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(sp.portrait,false),alarmed=agent!.attention!=='none';
+  const {agent}=team.find(({member})=>member.id===marker.id)!,size=MARKER*dpr,portrait=img(species(agent!)!.portrait,false),alarmed=agent!.attention!=='none';
   ctx.fillStyle=alarmed?'#e2503f':'#d7bd73';ctx.fillRect(marker.x-size/2,marker.y-size/2,size,size);
   ctx.fillStyle='#14242b';ctx.fillRect(marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);
   if(portrait)ctx.drawImage(portrait,marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trainingAt,combatActions} from '../src/training';
-import type {Species,Animation} from '../src/world';
+import {trainingAt,combatActions,type Animation} from 'dungeon-engine/dungeon';
+import type {Species} from '../src/world';
 const animation={durations:[6,6,6],hit:1} as Animation;
 test('training impacts follow native hit timing and projectiles arrive before hurt',()=>{
  const species={animations:{Attack:animation,Shoot:animation}};

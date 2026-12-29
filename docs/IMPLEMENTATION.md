@@ -814,3 +814,15 @@ All 380 songs and effects render without an error.
 - The guild still knows agents by a hash. The observer looks up the chat's id when you click, and the guild's page
   only learns whether **Open chat** is possible.
 - Without local observation the button opens the Claude Code panel, as before.
+
+## The dungeon and the agent readers as a package (29 December 2026)
+
+- Floors, battles, movement, drawing and the local agent readers moved to `dungeon-engine`, kept as the exact packed file
+  `vendor/dungeon-engine-1.0.0.tgz`. The rest of the extension imports them from there. File names earlier in this
+  document that are no longer in `src/` are in that package.
+- New: Pokémon no longer walk through each other or through wild Pokémon. A Pokémon holds the tile it stands on and the
+  one it is walking to. Partners and subagents may walk close to their agent and make way for it in a corridor.
+- An agent that needs you does not move. Others walk past it after a short wait when there is no other way.
+- A quick read is now one look around, without a second short walk.
+- Validation: type check, build and the Node tests. The browser, VS Code and Windows companion tests were not run,
+  because they need Windows or the local artwork pack.

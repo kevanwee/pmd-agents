@@ -2,7 +2,7 @@
 import {spawn} from 'node:child_process';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
-import {startReceiver} from '../src/receiver';
+import {startReceiver} from 'dungeon-engine/agents';
 const root=resolve('artifacts/client-probe');await mkdir(root,{recursive:true});
 const events:{provider:string;kind:string}[]=[];
 const receiver=await startReceiver(join(root,'instances'),e=>events.push({provider:e.provider,kind:e.kind}));

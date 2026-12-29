@@ -43,6 +43,19 @@ flowchart LR
     pack --> panel & widget & desktop
 ```
 
+## The engine package
+
+Floors, battles, movement and drawing, and the reading of local agent records, come from `dungeon-engine`.
+The repository keeps the exact packed file in `vendor/`, so an install needs nothing else and an update is deliberate.
+
+| Entry | Modules inside |
+| --- | --- |
+| `dungeon-engine/dungeon` | `battle`, `crew`, `dungeons`, `floor`, `ground`, `moves`, `painter`, `training`, `world` |
+| `dungeon-engine/agents` | `core`, `provider`, `receiver`, `sender`, `sessions`, `transcripts`, `transcript-decoder`, `discovery`, `waiting`, `journal`, `abandoned`, `folder` |
+| `dungeon-engine/agents/state` | `core` and `journal`, for the guild's page |
+
+The tables below name these modules by file, as before. A module that is not in `src/` is in the package.
+
 ## Extension host (`src/`)
 
 | Module | Responsibility |

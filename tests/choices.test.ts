@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {matchLinks,type Shell} from '../src/choices';
-import {Sessions} from '../src/sessions';
-import type {Event} from '../src/core';
+import {Sessions,type Event} from 'dungeon-engine/agents';
 let seq=0;
 const e=(session:string,kind:Event['kind'],extra:Partial<Event>={}):Event=>({v:1,id:'choice-'+(++seq),session,provider:session.startsWith('terminal')?'terminal':'codex',kind,at:Date.now(),...extra});
 const shell=(name:string,pid:number,editor=1):Shell=>({name,pid,editor});

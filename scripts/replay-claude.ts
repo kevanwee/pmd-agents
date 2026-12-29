@@ -2,7 +2,7 @@
 import {open,readdir,stat,mkdir,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {metadata,inWorkspace,TranscriptParser,JsonlTail} from '../src/transcripts';
+import {metadata,inWorkspace,TranscriptParser,JsonlTail} from 'dungeon-engine/agents';
 const roots=process.argv.slice(2).map(p=>resolve(p));
 if(!roots.length)throw Error('Pass a workspace directory.');
 const results=[];

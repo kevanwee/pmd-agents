@@ -1,11 +1,10 @@
 import {open,readFile,realpath,stat} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
-import type {Pack,Animation,Species} from './world';
+import {type Animation,parseMoves,type MoveData,parseDungeons,type DungeonData} from 'dungeon-engine/dungeon';
+import type {Pack,Species} from './world';
 import {terrainSizes} from './navigation';
 import {pngSize} from './png';
 import {cachedTypes} from './gamedata';
-import {parseMoves,type MoveData} from './moves';
-import {parseDungeons,type DungeonData} from './dungeons';
 import {parseMenu,type MenuArt} from './menu';
 const PATH=/^[-a-zA-Z0-9_./]+$/;
 const CHECKED_TOGETHER=16,TILE=24,MAX_WILD=128,TRUETYPE=0x10000;

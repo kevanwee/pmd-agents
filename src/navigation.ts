@@ -1,5 +1,5 @@
 import areas from '../assets/friend-areas.json';
-import type {Point} from './world';
+import type {Point} from 'dungeon-engine/dungeon';
 export interface Terrain {width:number;height:number;ground:Point[];zones?:Point[][];obstacles:Point[][];stations:Point[]}
 const points=(values:number[][])=>values.map(([x,y])=>({x,y}));
 export const terrains:Record<string,Terrain>={

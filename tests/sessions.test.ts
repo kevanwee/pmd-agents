@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Sessions} from '../src/sessions';
-import type {Event} from '../src/core';
-import {normalize} from '../src/provider';
-import {TranscriptParser} from '../src/transcripts';
+import {Sessions,type Event,normalize,TranscriptParser} from 'dungeon-engine/agents';
 let seq=0;
 const e=(session:string,kind:Event['kind'],extra:Partial<Event>={}):Event=>({v:1,id:'event-'+(++seq),session,provider:session.startsWith('terminal')?'terminal':'codex',kind,at:Date.now(),...extra});
 test('explicit detach survives direct hook events and requires deliberate reattach',()=>{

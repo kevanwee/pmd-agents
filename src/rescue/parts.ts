@@ -1,10 +1,9 @@
 import areas from '../../assets/friend-areas.json';
 import configured from '../../assets/dungeons.json';
-import type {DungeonData} from '../dungeons';
+import type {DungeonData,Effect,MoveData} from 'dungeon-engine/dungeon';
 import {DATA_RAW} from '../gamedata';
 import {together} from '../importer';
 import type {MenuArt} from '../menu';
-import type {Effect,MoveData} from '../moves';
 import {indexPng} from '../png';
 import type {SceneMap} from '../world';
 import {Archive,at4p} from './archive';

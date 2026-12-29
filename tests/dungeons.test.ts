@@ -4,7 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {loadPack} from '../src/assets';
-import {crosses,crossingOf,parseDungeons,type Crossing,type Pools} from '../src/dungeons';
+import {crosses,crossingOf,parseDungeons,type Crossing,type Pools} from 'dungeon-engine/dungeon';
 import {dungeonData,writePack} from './fixtures';
 const data=dungeonData();
 const species=(dex:number,element='normal')=>({dex,element});

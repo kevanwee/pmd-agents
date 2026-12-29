@@ -3,12 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,appendFile,rm,utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {TranscriptParser,JsonlTail,metadata,inWorkspace,startTranscriptWatcher} from '../src/transcripts';
-import {GuildStore,status,type Event} from '../src/core';
-import {CodexDirectoryScan} from '../src/discovery';
+import {TranscriptParser,JsonlTail,metadata,inWorkspace,startTranscriptWatcher,GuildStore,status,type Event,CodexDirectoryScan,Sessions,normalize} from 'dungeon-engine/agents';
 import {WorkspaceLease} from '../src/autoconnect';
-import {Sessions} from '../src/sessions';
-import {normalize} from '../src/provider';
 const meta={provider:'codex' as const,id:'private-session',cwd:process.cwd(),version:'0.162.0-alpha.2',client:'VS Code'};
 test('arbitrary projects and new instances discover automatically; changing folders replaces eligibility',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'pmd-any-project-')),a=join(dir,'random-a'),b=join(dir,'random-b');

@@ -3,7 +3,7 @@ import {dirname,join,resolve} from 'node:path';
 import {loadPack} from '../src/assets';
 import {loadDex,trackerFetch} from '../src/catalog';
 import {cachedFetch,importSpecies,REV,together} from '../src/importer';
-import {movesFor} from '../src/moves';
+import {movesFor} from 'dungeon-engine/dungeon';
 import {loadCast} from '../src/wild';
 import type {Species} from '../src/world';
 const PACK='assets/local',OUT='docs/site/pmd',TOGETHER=6;

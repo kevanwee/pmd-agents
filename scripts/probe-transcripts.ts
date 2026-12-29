@@ -1,4 +1,4 @@
-import {startTranscriptWatcher} from '../src/transcripts';
+import {startTranscriptWatcher} from 'dungeon-engine/agents';
 import {writeFile,mkdir} from 'node:fs/promises';
 const roots=process.argv.slice(2);
 if(!roots.length)throw Error('Pass workspace directories to inspect.');

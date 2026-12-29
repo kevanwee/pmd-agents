@@ -4,7 +4,7 @@ import {validateSpecies} from './assets';
 import {loadDex} from './catalog';
 import {cachedFetch,importSpecies,together,RAW,type ImportResult,type Receipt} from './importer';
 import type {Workshop} from './rescue/workshop';
-import {seeded} from './floor';
+import {seeded} from 'dungeon-engine/dungeon';
 import {atomicWrite,locked} from './storage';
 import type {Species} from './world';
 export const CAST=48;

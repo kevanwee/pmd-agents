@@ -1,5 +1,5 @@
 import {Synth} from '../m4a';
-import type {Noise} from '../crew';
+import type {Noise} from 'dungeon-engine/dungeon';
 import type {Sounds} from '../sounds';
 const RATE=32768,CHUNK=8192,AHEAD=1.5,PUMP=250,STEADY=1200,FADE=.8,REPEAT=.08,LONGEST=2.5,TAIL=.5;
 interface Playing {song:number;synth:Synth;gain:GainNode;next:number}

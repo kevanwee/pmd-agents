@@ -1,9 +1,6 @@
-import {status,type Agent} from '../core';
-import {Crew,type Foe,type Member} from '../crew';
-import {TILE,generateFloor,type Floor} from '../floor';
-import {drawLive,paintFloor} from '../webview/dungeon';
-import {Painter,type Standing} from '../webview/painter';
-import type {Pack,Point,Species} from '../world';
+import {status,type Agent} from 'dungeon-engine/agents/state';
+import {Crew,type Foe,type Member,TILE,generateFloor,type Floor,drawLive,paintFloor,Painter,type Standing,type Point} from 'dungeon-engine/dungeon';
+import type {Pack,Species} from '../world';
 import {apart,between,passage,type Label,type View} from './journey';
 const EDGE=40,LONGEST_STEP=50,WARM_UP=9000,FOLLOW=130,PHONE=900,LABELLED=1.9,ERROR_EVERY=7000,ERROR_SHOWN=3500,GREETING=1800,REACH=28,CLOSEST=20,PLATE=32;
 const FOLDER='site/pmd/world/';

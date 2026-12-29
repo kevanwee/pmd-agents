@@ -1,5 +1,5 @@
-import type {Agent} from './core';
-import {sizeFor,type FloorSize} from './floor';
+import type {Agent} from 'dungeon-engine/agents/state';
+import {sizeFor,type FloorSize} from 'dungeon-engine/dungeon';
 export interface ExpeditionState {dungeon:string;floor:number;seed:number;size:FloorSize}
 export const RETURN_TIME=20000,SILENT_TIME=30*60000,ACTIONS_PER_FLOOR=30,FLOORS=5;
 type Worker=Pick<Agent,'activity'|'lastSeen'>;

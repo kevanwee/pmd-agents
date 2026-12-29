@@ -6,7 +6,8 @@ import {resolve} from 'node:path';
 import {decodePng,type Png} from './png';
 import {parseAnimData,resolveAnim} from './animdata';
 import {creditName} from './dex';
-import type {Species,Animation,Pack} from './world';
+import type {Animation} from 'dungeon-engine/dungeon';
+import type {Species,Pack} from './world';
 import animations from './animations.json';
 /** Every fetch is pinned to one SpriteCollab revision, the same one the Python importer uses. */
 export const REV='47e5b9920bc5b2b491c53b18076300dc6813f103';

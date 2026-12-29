@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ActivityJournal,journalText} from '../src/journal';
-import {Sessions} from '../src/sessions';
-import type {Event} from '../src/core';
+import {ActivityJournal,journalText,Sessions,type Event} from 'dungeon-engine/agents';
 const event=(n:number,kind:Event['kind'],extra:Partial<Event>={}):Event=>({v:1,id:'e'+n,session:'codex:a',provider:'codex',kind,at:Date.now()+n,...extra});
 test('journal stores only observation enums, never prompts, tool arguments or IDs',()=>{
  const journal=new ActivityJournal();

@@ -1,8 +1,7 @@
 import type {Resident} from './clearing';
-import type {Foe,Member,Noise,Performed} from './crew';
-import type {Move} from './moves';
+import type {Foe,Member,Noise,Performed,Move,Point} from 'dungeon-engine/dungeon';
 import type {FoeFrame,MemberFrame,Performance,PlayFrame,StageFrame} from './stage';
-import type {Pack,Point,Species} from './world';
+import type {Pack,Species} from './world';
 export const DELAY=100;
 const GAP=400,CATCH_UP=300,KEPT=40,LONGEST_STRIDE=48,APART=1100;
 export class Playback implements Performance {
