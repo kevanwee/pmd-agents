@@ -28,7 +28,7 @@ public sealed class PmdWidget : Form {
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer { Interval=250 };
  readonly WebView2 browser=new WebView2 { Dock=DockStyle.Fill, DefaultBackgroundColor=Color.FromArgb(19,32,34) };
  readonly NotifyIcon tray=new NotifyIcon { Icon=SystemIcons.Application };
- IntPtr owner=IntPtr.Zero; uint ownerPid; bool searching,closing,initialized,reportedVisible,reportedMinimized;
+ IntPtr owner=IntPtr.Zero; uint ownerPid; bool searching,closing,initialized,reportedVisible,reportedMinimized,noticed;
  string property; Dictionary<string,object> latest;
  public bool Bound { get { return owner!=IntPtr.Zero; } }
  public bool Ready { get { return initialized; } }
@@ -58,7 +58,7 @@ public sealed class PmdWidget : Form {
   property="PMD.Widget."+(string)cfg["marker"];
   Controls.Add(browser);var handle=Handle;var viewHandle=browser.Handle;
   tray.Text=Text.Length>63?Text.Substring(0,63):Text;
-  var menu=new ContextMenuStrip();menu.Items.Add("Show widget",null,delegate{policy.Show();ApplyVisibility();});menu.Items.Add("Open guild",null,delegate{OpenGuild();});tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate{policy.Show();ApplyVisibility();};
+  var menu=new ContextMenuStrip();menu.Items.Add("Show widget",null,delegate{policy.Show();ApplyVisibility();});menu.Items.Add("Open guild",null,delegate{OpenGuild();});tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate{policy.Show();ApplyVisibility();};tray.BalloonTipClicked+=delegate{OpenGuild();};
   Resize+=delegate{if(WindowState==FormWindowState.Minimized){policy.Dismiss();Hide();WindowState=FormWindowState.Normal;ApplyVisibility();}};
   ResizeEnd+=delegate{if(WindowState==FormWindowState.Normal)emit(new {type="desktopBounds",left=Left,top=Top,width=Width,height=Height});};
   FormClosing+=delegate(object sender,FormClosingEventArgs e){if(!closing){e.Cancel=true;policy.Dismiss();ApplyVisibility();}};
@@ -102,6 +102,8 @@ public sealed class PmdWidget : Form {
   if(type=="show"){policy.Show();ApplyVisibility();}
   if(type=="size"&&WindowState==FormWindowState.Normal)Bounds=OnScreen(new Rectangle(Location,RequestedSize(message)));
   if(type=="icon")ApplyIcon(message);
+  if(type=="notice"){noticed=true;ApplyVisibility();tray.ShowBalloonTip(10000,(string)message["title"],(string)message["text"],ToolTipIcon.None);}
+  if(type=="noticeSeen"){noticed=false;ApplyVisibility();}
  }
  internal static Size RequestedSize(Dictionary<string,object> source){
   int width=360,height=310;object value;
@@ -168,7 +170,7 @@ public sealed class PmdWidget : Form {
  void ApplyVisibility(){
   var show=policy.Visible;
   if(show&&!Visible){Show();ShowWindow(Handle,4);TopMost=true;}else if(!show&&Visible)Hide();
-  tray.Visible=show||policy.Minimized;
+  tray.Visible=show||policy.Minimized||noticed;
   if(show!=reportedVisible||policy.Minimized!=reportedMinimized){reportedVisible=show;reportedMinimized=policy.Minimized;Message(new {type="visibility",visible=show});emit(new {type="desktopState",visible=show,ownerMinimized=policy.Minimized});}
  }
  void OpenGuild(){if(Bound){if(IsIconic(owner))ShowWindow(owner,9);SetForegroundWindow(owner);}policy.Manual=false;policy.Suppressed=false;emit(new {type="openGuild"});}

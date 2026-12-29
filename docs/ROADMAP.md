@@ -21,8 +21,6 @@ Done since this list was written:
 
 ## Next: more useful while you work
 
-- **Tell me when I am needed.** An optional Windows notification when an agent has waited for a while. Today
-  there is a sound, the `!` and the red card.
 - **Go to the exact chat.** Clicking an agent opens its client's panel. It should open that conversation as
   soon as Codex and Claude Code offer a way to do it.
 - **A look back at the day.** A short summary for each agent from the activity journal: when it worked, how

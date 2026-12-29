@@ -49,12 +49,18 @@ public static class WidgetTests {
     var before=a.Icon;var setIcon=Command("icon");setIcon["path"]=sheetPath;setIcon["frameWidth"]=40;setIcon["frameHeight"]=40;a.Receive(setIcon);Check(!ReferenceEquals(a.Icon,before),"window takes the sprite icon");
     var missing=Command("icon");missing["path"]=sheetPath+".missing";missing["frameWidth"]=40;missing["frameHeight"]=40;var kept=a.Icon;a.Receive(missing);Check(ReferenceEquals(a.Icon,kept),"a missing sheet keeps the current icon");
     File.Delete(sheetPath);
-    b=new PmdWidget(Config(args[0],markerB),value=>{},false);
+    var heard=new List<string>();b=new PmdWidget(Config(args[0],markerB),value=>heard.Add(PmdWidget.Json.Serialize(value)),false);
     // The test launcher suppresses its console; explicitly display only our fixture windows.
     ShowWindow(ownerA.Handle,4);ownerB.Show();await Task.Delay(500);a.BindCandidate(ownerB.Handle);await Task.Delay(700);Check(!a.Bound,"wrong owner must not bind");
     b.BindCandidate(ownerB.Handle);await Until(()=>b.Bound,"B must bind to B");
     await Until(()=>{a.BindCandidate(ownerA.Handle);return a.Bound;},"A must bind to A");
     await Until(()=>a.Ready&&b.Ready,"WebView2 must initialize");
+    var hidden=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+    var tray=(NotifyIcon)typeof(PmdWidget).GetField("tray",hidden).GetValue(b);Check(!tray.Visible,"no tray icon while VS Code is open");
+    var notice=Command("notice");notice["title"]="Eevee needs your approval";notice["text"]="PMD Agents test: Claude Code asked 5 minutes ago in fixture.";b.Receive(notice);
+    await Task.Delay(700);Check(tray.Visible&&!b.Visible,"a notice keeps its tray icon without popping out the guild");
+    typeof(NotifyIcon).GetMethod("OnBalloonTipClicked",hidden).Invoke(tray,null);Check(heard.Exists(line=>line.Contains("openGuild")),"clicking the notice opens the guild");
+    b.Receive(Command("noticeSeen"));Check(!tray.Visible,"coming back takes the notice away");
     // Show before checking rendering: WebView2 throttles documents in hidden windows.
     ownerA.WindowState=FormWindowState.Minimized;
     await Until(()=>a.Visible,"minimized owner shows widget");Check(a.TopMost&&!b.Visible,"only A pops out, always on top");
