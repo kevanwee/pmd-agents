@@ -150,7 +150,8 @@ export async function activate(context:vscode.ExtensionContext) {
    if(desktop&&desktopShown){framesSent.desktop++;desktop.send({type:'message',message});}
   },INTERVAL);
  };
- const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),likelyLinks,addingArtwork:!!stopAdding,diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
+ const openChat=(agent:string)=>vscode.extensions.getExtension('anthropic.claude-code')?watcher?.chatOf(agent):undefined;
+ const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),likelyLinks,openChats:[...store.agents.keys()].filter(openChat),addingArtwork:!!stopAdding,diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
  const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());perform();},80);};
  const receive=(e:Event,direct:boolean,source:Evidence={source:e.provider==='terminal'?'terminal':'hook'})=>{
   sessions.receive(e,direct,source);reconcile();
@@ -314,7 +315,10 @@ export async function activate(context:vscode.ExtensionContext) {
     }
     if(msg.type==='focus'&&typeof msg.id==='string'){
      const t=[...terminals.entries()].find(([,id])=>id===(sessions.links.get(msg.id)||msg.id))?.[0];
-     if(t)t.show();else{
+     const chat=openChat(msg.id);
+     if(t)t.show();
+     else if(chat)await vscode.env.openExternal(vscode.Uri.from({scheme:vscode.env.uriScheme,authority:'anthropic.claude-code',path:'/open',query:'session='+encodeURIComponent(chat)}));
+     else{
       const a=store.agents.get(msg.id);
       const command=a?.provider==='codex'?'chatgpt.openSidebar':a?.provider==='claude'?'claude-vscode.sidebar.open':null;
       if(command && (await vscode.commands.getCommands(true)).includes(command))await vscode.commands.executeCommand(command);
