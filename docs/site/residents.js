@@ -1,5 +1,5 @@
 const TICK=1000/60,PACE=.034,NEAR=64,REACH=30,FACE={down:0,right:2,left:6};
-const still=()=>document.documentElement.classList.contains('still');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)'),still=()=>reduced.matches;
 const between=(least,most)=>least+Math.random()*(most-least),pick=list=>list[Math.floor(Math.random()*list.length)];
 const cast=(await (await fetch('site/pmd/residents.json')).json()).sort(()=>Math.random()-.5);
 const loaded=new Map(),sheet=file=>{if(!loaded.has(file)){const image=new Image();image.src='site/pmd/'+file;loaded.set(file,image.decode().catch(()=>{}));}return loaded.get(file);};
@@ -47,7 +47,7 @@ class Resident {
 class Ledge {
  constructor(home,most){
   this.element=document.createElement('div');this.element.className='ledge';home.prepend(this.element);this.near=false;this.residents=[];
-  this.measure();const count=this.width&&Math.max(1,Math.min(most,Math.floor(this.width/170)));
+  this.measure();const count=Math.max(1,Math.min(most,Math.floor(this.width/170)));
   for(const species of cast.splice(0,count)){const resident=new Resident(species,this);this.residents.push(resident);this.element.append(resident.button);resident.draw();}
   new ResizeObserver(()=>{this.measure();for(const resident of this.residents){resident.x=Math.max(REACH,Math.min(this.width-REACH,resident.x));resident.draw();}}).observe(this.element);
   new IntersectionObserver(([entry])=>{this.near=entry.isIntersecting;},{rootMargin:'120px'}).observe(this.element);
@@ -69,7 +69,6 @@ class Ledge {
 await document.fonts.ready;
 const ledges=[...document.querySelectorAll('section>.box')].map(box=>new Ledge(box,2));
 ledges.push(new Ledge(document.querySelector('footer'),4));
-const outside=document.createElement('div');outside.id='ground';document.body.append(outside);ledges.push(new Ledge(outside,3));
 let last=0;
 function frame(now){
  const elapsed=Math.min(64,now-last);last=now;

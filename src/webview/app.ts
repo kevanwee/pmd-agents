@@ -3,21 +3,21 @@ import type {Evidence} from '../transcripts';
 import {GuildStore,helpersOf,type Agent,type Event} from '../core';
 import {ActivityJournal,journalText,type JournalEntry} from '../journal';
 import {trainingAt} from '../training';
-import {nextMove,playMove,type EffectPlay,type Stance} from '../battle';
+import {nextMove,playMove,type Stance} from '../battle';
 import {ASLEEP_AFTER,restAction} from '../rest';
 import {movesFor,type Move,type MoveSet} from '../moves';
 import {Placement} from '../placement';
 import {frameAt,type Pack,type Species,type Point} from '../world';
-import {crossingOf} from '../dungeons';
 import {TILE} from '../floor';
 import {Expedition,type ExpeditionState} from '../expedition';
-import {Crew,faintLength,type Foe,type Member,type Seen} from '../crew';
+import {Crew,type Seen} from '../crew';
 import {Clearing,terrainOf,trainsAtBase,type Resident} from '../clearing';
 import {characterOf,displayStatus as statusOf,guildOf,isUncertain} from '../guild';
 import {Playback} from '../playback';
 import {TITLE_FADE,TITLE_LENGTH,teamOf,venture,type Delve,type StageFrame} from '../stage';
 import {Director,Zoom,type Levels,candidateOf,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
+import {Painter,REQUIRED_SHEETS,colorsOf} from './painter';
 import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
@@ -74,7 +74,6 @@ let actors:ReadonlyMap<string,Resident>=clearing.residents,standing=new Map<stri
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let frame=0,last=0,drawCount=0;
 const send=(msg:unknown)=>host?.postMessage(msg);
-const REQUIRED_SHEETS=['Idle','Walk','Attack','Sleep'];
 const sheetOf=(sp:Species,action:string)=>img(sp.animations[action].file,REQUIRED_SHEETS.includes(action));
 const img=(file:string,required=true)=>{
  if(!imageCache.has(file)){const el=new Image();el.onload=()=>{draw(0);};el.onerror=()=>{brokenImages.add(file);if(required){failedImages.add(file);render();}};el.src=boot.assetBase+file;imageCache.set(file,el);}
@@ -92,13 +91,12 @@ const pc=new PokemonPc(app,{send,assetBase:boot.assetBase,pack:()=>pack,
  choose:(id,sessionId)=>{if(!agents.some(a=>a.id===sessionId&&a.attached&&!a.ended)||!pack?.sprites.some(s=>s.id===id))return;assignments[sessionId]=id;if(!demo)send({type:'character',id:sessionId,species:id});render();},
  favorites:()=>favorites,setFavorites:ids=>{favorites=ids;send({type:'favorites',ids});},
  recall:()=>host?.getState()?.pc,remember:state=>host?.setState({...host.getState(),pc:state})});
-/** Move colours by type: two tones per type, original decorative values. */
-const MOVE_COLORS:Record<string,string[]>={normal:['#ebc8ff','#fff0ff'],fire:['#ff9843','#fff1a5'],water:['#70d5ff','#e2faff'],grass:['#7ec950','#ddf899'],electric:['#ffe45c','#fffbd1'],ice:['#a8ecf5','#f0fdff'],fighting:['#ffd287','#fff7d1'],poison:['#d78cf0','#f6e3ff'],ground:['#e6c37a','#fff3cf'],flying:['#c2b8ff','#f1eeff'],psychic:['#ff8fb8','#ffe3ee'],bug:['#c6e05a','#f3ffc6'],rock:['#d2bd7c','#f5ecd0'],ghost:['#9a86d9','#e6dfff'],dragon:['#8f7cff','#e3deff'],dark:['#8d7f7a','#e4d9d5'],steel:['#c9c9e8','#f3f3ff'],fairy:['#ffb3cf','#ffe9f1']};
 const shown=()=>guildOf(agents,demo?{}:links);
 const still=()=>quiet||reduced.matches;
+const painter=pack&&new Painter(ctx,pack,img,still,brokenImages);
 interface Picture {of?:Delve;time:number;painted?:Painted;sheet?:HTMLImageElement}
 interface Leaver {species:Species;p:Point;direction:number;left:number}
-const LEAVE_TIME=400,HURT_SPARKS=300,NEARBY=.4,OUTSIDE=60,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
+const LEAVE_TIME=400,NEARBY=.4,OUTSIDE=60,MARKER=24,FRAMES_TIMED=120;
 const director=new Director(),zoom=new Zoom(boot.zoom);
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,picture:Picture={time:0},firstDisplay=true;
 const seen=new Map<string,Seen>();
@@ -354,16 +352,6 @@ function render() {
  if(focusKey)app.querySelector<HTMLElement>('[data-focus-key="'+CSS.escape(focusKey)+'"]')?.focus({preventScroll:true});
  draw(0);
 }
-function dummy(p:Point,hit:boolean,elapsed:number):Attachment {
- if(pack?.dummy){const anim=pack.dummy.animations[hit?'Hurt':'Idle'],row=anim.rows===1?0:6,f=frameAt(anim,elapsed),sheet=img(anim.file),anchor=anim.anchors[row][f];if(sheet)ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,anim.h,Math.round(p.x-anchor[0]),Math.round(p.y-anchor[1]),anim.w,anim.h);const head=anim.heads?.[row]?.[f]||anchor;return {ground:p,head:{x:p.x-anchor[0]+head[0],y:p.y-anchor[1]+head[1]}};}
-
- ctx.fillStyle='#403121';ctx.fillRect(p.x-1,p.y-21,3,22);ctx.fillRect(p.x-10,p.y-16,20,3);
- ctx.fillStyle=hit?'#fff0a8':'#c6a562';ctx.fillRect(p.x-6,p.y-28,13,12);
- ctx.fillStyle='#7a512e';ctx.fillRect(p.x-3,p.y-25,7,6);ctx.fillStyle='#e5cf88';ctx.fillRect(p.x-1,p.y-23,3,2);
- ctx.fillStyle='#5e4731';ctx.fillRect(p.x-5,p.y,11,2);
- if(hit){ctx.fillStyle='#fff4be';ctx.fillRect(p.x-10,p.y-31,2,3);ctx.fillRect(p.x+10,p.y-25,3,2);}
- return {ground:p,head:{x:p.x,y:p.y-28}};
-}
 const moveSets=new Map<string,MoveSet|undefined>();
 function movesOf(sp:Species){
  if(!moveSets.has(sp.id))moveSets.set(sp.id,pack?.moves&&movesFor(sp,pack.moves,pack.types));
@@ -380,51 +368,6 @@ function currentPlay(actor:Drill,sp:Species,stance:Stance){
  const {move,stance:started,elapsed}=actor.current;
  return {...playMove(sp,move,data,started,elapsed),move};
 }
-interface Attachment {head:Point;ground:Point}
-function drawEffect(play:EffectPlay,user:Attachment,target:Attachment,direction:number,arc:boolean){
- const effect=pack!.moves!.effects[play.id],sheet=img(effect.file,false);if(!sheet)return;
- const body=(on:Attachment)=>({x:(on.head.x+on.ground.x)/2,y:(on.head.y+on.ground.y)/2});
- const on=play.at==='target'?target:user,to=body(target),t=play.progress;
- const at=play.at==='flight'?{x:user.head.x+(to.x-user.head.x)*t,y:user.head.y+(to.y-user.head.y)*t-(arc?Math.sin(Math.PI*t)*16:0)}:effect.attach==='body'?body(on):on[effect.attach];
- const row=effect.rows===1?0:direction,f=frameAt({durations:effect.durations[row]},play.elapsed);
- ctx.drawImage(sheet,f*effect.w,row*effect.h,effect.w,effect.h,Math.round(at.x-effect.origin[0]),Math.round(at.y-effect.origin[1]),effect.w,effect.h);
-}
-function drawBubble(x:number,y:number,text:string){
- ctx.fillStyle='#f7e8b6';ctx.fillRect(x-6,y-38,13,14);ctx.fillRect(x-2,y-24,4,3);
- ctx.fillStyle='#432e24';ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillText(text,x+1,y-27);
-}
-function drawParticles(target:Point,color:string[],hurtTime:number){
- const spread=5+Math.floor(hurtTime/35);ctx.fillStyle=color[0];
- for(let n=0;n<6;n++){const angle=n*Math.PI/3;ctx.fillRect(Math.round(target.x+Math.cos(angle)*spread),Math.round(target.y-12+Math.sin(angle)*spread),2,3);}
- ctx.fillStyle=color[1];ctx.fillRect(target.x-2,target.y-14,4,4);
-}
-function drawShadow(x:number,y:number){ctx.fillStyle='#17252355';ctx.beginPath();ctx.ellipse(x,y,7,2,0,0,Math.PI*2);ctx.fill();}
-function drawRing(x:number,y:number){ctx.strokeStyle='#fff2a8';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y+1,12,4,0,0,Math.PI*2);ctx.stroke();}
-function drawSprite(sp:Species,wanted:string,time:number,direction:number,p:Point,required=true,waterline=false):Attachment|undefined{
- const load=(action:string)=>img(sp.animations[action].file,required&&REQUIRED_SHEETS.includes(action));
- const ready=load(wanted),sheet=ready??load('Idle');if(!sheet)return;
- const anim=sp.animations[ready?wanted:'Idle'],f=still()?0:frameAt(anim,time),row=anim.rows===1?0:direction,anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]??anchor;
- const left=Math.round(p.x)-anchor[0],top=Math.round(p.y)-anchor[1],height=waterline?Math.min(anim.h,anchor[1]-WATERLINE):anim.h;
- ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,height,left,top,anim.w,height);
- return {ground:p,head:{x:left+head[0],y:top+head[1]}};
-}
-function drawFoe(foe:Foe):Attachment|undefined{
- const ground=foe.p,known=foe.species&&!brokenImages.has(foe.species.animations.Idle.file)?foe.species:undefined;
- ctx.globalAlpha=foe.state==='fainting'?Math.max(0,1-foe.elapsed/faintLength(foe.species)):foe.opacity;
- drawShadow(ground.x,ground.y);
- const action=foe.state==='fainting'&&known?.animations.Faint?'Faint':foe.state==='idle'?'Idle':'Hurt';
- const drawn=known?drawSprite(known,known.animations[action]?action:'Idle',foe.elapsed,foe.direction,ground,false):dummy(ground,foe.state!=='idle',foe.elapsed);
- ctx.globalAlpha=1;return drawn;
-}
-function drawMember(member:Member,sp:Species):Attachment{
- const {x,y}=member.p,crossing=crossingOf(sp,pack!.dungeons!,pack!.types),swimming=member.overPool&&crossing==='swim';
- ctx.globalAlpha=(member.scene.faded?.45:1)*member.opacity;
- if(member.id===(compact?following:selected))drawRing(Math.round(x),Math.round(y));
- if(!swimming)drawShadow(Math.round(x),Math.round(y));
- const drawn=drawSprite(sp,member.action,member.actionTime,member.direction,{x,y:y-member.lift-(crossing==='float'?HOVER:0)},!member.partnerOf,swimming);
- if(swimming){ctx.strokeStyle='#e8f7ffcc';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(x),Math.round(y)-WATERLINE,9,2,0,0,Math.PI*2);ctx.stroke();}
- ctx.globalAlpha=1;return drawn??{ground:member.p,head:{x,y:y-20}};
-}
 function drawDungeon(delta:number,w:number,h:number,dpr:number){
  if(picture.of!==delve)picture={of:delve,time:0};
  const {crew,floor,dungeon,state}=delve!,target=crew.members.get(following)!,tileset=pack!.dungeons!.tilesets[dungeon.tileset],sheet=img(tileset.file,false);
@@ -436,21 +379,9 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
  ctx.translate(view.x,view.y);ctx.scale(scale,scale);ctx.imageSmoothingEnabled=false;
  ctx.drawImage(picture.painted.canvas,0,0);
  if(sheet)drawLive(ctx,picture.painted,tileset,sheet,picture.time,{left:at.x,top:at.y,right:at.x+w/scale,bottom:at.y+h/scale});
- const stairs=img(pack!.dungeons!.stairs,false);if(stairs)ctx.drawImage(stairs,floor.stairs.x*TILE,floor.stairs.y*TILE);
  const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:member.partnerOf&&!brokenImages.has(member.species.animations.Idle.file)?[{member,agent,sp:member.species}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
- const trap=pack!.dungeons!.trap&&img(pack!.dungeons!.trap,false);
- if(trap)for(const {member} of team)if(member.trap)ctx.drawImage(trap,member.tile.x*TILE,member.tile.y*TILE);
  const fought=new Set(team.flatMap(({member})=>member.foe??[])),onScreen=({x,y}:Point)=>x>at.x-OUTSIDE&&x<at.x+w/scale+OUTSIDE&&y>at.y&&y<at.y+h/scale+OUTSIDE;
- const wild=crew.foes.filter(foe=>(foe.species||fought.has(foe))&&onScreen(foe.p)),drawnFoes=new Map<Foe,Attachment|undefined>(),drawnTeam=new Map<Member,Attachment>();
- const standing=[...wild.map(foe=>({y:foe.p.y,draw:()=>drawnFoes.set(foe,drawFoe(foe))})),...team.map(({member,sp})=>({y:member.p.y,draw:()=>drawnTeam.set(member,drawMember(member,sp))}))];
- for(const {draw} of standing.sort((a,b)=>a.y-b.y))draw();
- for(const {member,agent,sp} of team){
-  const user=drawnTeam.get(member)!,foe=member.foe&&drawnFoes.get(member.foe),{play}=member;
-  if(play&&foe)for(const effect of play.effects)drawEffect(effect,user,foe,member.direction,play.move.arc);
-  if(member.foe?.state==='hurt'&&!play?.move.hit)drawParticles(member.foe.p,MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal,member.foe.elapsed);
-  if(member.trap&&member.actionTime<HURT_SPARKS)drawParticles(member.p,MOVE_COLORS.normal,member.actionTime);
-  if(member.scene.act==='wait')drawBubble(Math.round(member.p.x),Math.round(member.p.y),member.scene.faded?'…':agent?.attention==='input'?'?':'!');
- }
+ painter!.floor(floor.stairs,team.map(({member,agent,sp})=>({member,species:sp,bubble:member.scene.faded?'…':agent?.attention==='input'?'?':'!'})),crew.foes.filter(foe=>(foe.species||fought.has(foe))&&onScreen(foe.p)),compact?following:selected);
  const margin=MARKER*dpr*.6;
  markers=spreadMarkers(team.flatMap(({member,agent})=>{const edge=agent&&edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
  ctx.setTransform(1,0,0,1,0,0);
@@ -509,7 +440,7 @@ function paint(delta:number){
  canvas.dataset.map=map.id;canvas.dataset.environment=JSON.stringify(environmentFrames);canvas.dataset.worldTime=String(worldTime);
  const list=inClearing();
  canvas.dataset.leaving=String(leavers.size);
- for(const leaver of leavers.values()){ctx.globalAlpha=leaver.left/LEAVE_TIME;drawSprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
+ for(const leaver of leavers.values()){ctx.globalAlpha=leaver.left/LEAVE_TIME;painter!.sprite(leaver.species,'Idle',0,leaver.direction,leaver.p);}
  ctx.globalAlpha=1;
  const now=Date.now(),paused=still(),trains=(a:Agent)=>!pack.dungeons&&trainsAtBase(a);
  if(!hosted())clearing.step(delta,paused,now);
@@ -540,23 +471,23 @@ function paint(delta:number){
   const ready=!!sheetOf(sp,wanted),action=ready?wanted:'Idle';
   const anim=sp.animations[action],f=paused?0:frameAt(anim,ready&&attacking?motion.cycle:ready&&rest?rest.elapsed:actor.elapsed),row=anim.rows===1?0:actor.direction;
   const sheet=sheetOf(sp,action),target={x:home.x+29,y:home.y};
-  const substitute=training?dummy(target,active&&motion.hit,active?motion.hit?motion.hurtTime:actor.elapsed:0):undefined;
+  const substitute=training?painter!.dummy(target,active&&motion.hit,active?motion.hit?motion.hurtTime:actor.elapsed:0):undefined;
   const particles=active&&motion.hit&&!play?.move.hit;
   trainingFrames.push({id:a.id,action,frame:f,hit:active&&motion.hit,projectile:active?motion.projectile:undefined,move:play?.move.name,effects:[...(play?.effects??[]).map(e=>e.at+':'+e.id),...(play&&particles?['target:particles']:[])]});
   const x=Math.round(actor.p.x),y=Math.round(actor.p.y);
-  if(a.id===selected)drawRing(x,y);
-  drawShadow(x,y);
+  if(a.id===selected)painter!.ring(x,y);
+  painter!.shadow(x,y);
   if(sheet){const anchor=anim.anchors[row][f];ctx.drawImage(sheet,f*anim.w,row*anim.h,anim.w,anim.h,x-anchor[0],y-anchor[1],anim.w,anim.h);}
   if(play&&substitute){
    const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor,user={ground:{x,y},head:{x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]}};
-   for(const effect of play.effects)drawEffect(effect,user,substitute,actor.direction,play.move.arc);
+   for(const effect of play.effects)painter!.effect(effect,user,substitute,actor.direction,play.move.arc);
   }
   if(particles||!play&&active&&motion.projectile!==undefined){
-   const color=MOVE_COLORS[play?.move.type||sp.element||'normal']||MOVE_COLORS.normal;
+   const color=colorsOf(play?.move.type||sp.element);
    if(!play&&motion.projectile!==undefined){const anchor=anim.anchors[row][f],head=anim.heads?.[row]?.[f]||anchor;const from={x:x-anchor[0]+head[0],y:y-anchor[1]+head[1]},t=motion.projectile;const px=Math.round(from.x+(target.x-from.x)*t),py=Math.round(from.y+(target.y-12-from.y)*t);ctx.fillStyle=color[0];ctx.fillRect(px-3,py-3,7,5);ctx.fillStyle=color[1];ctx.fillRect(px,py-2,3,3);}
-   if(particles)drawParticles(target,color,motion.hurtTime);
+   if(particles)painter!.particles(target,color,motion.hurtTime);
   }
-  if(attention)drawBubble(x,y,unsure?'…':a.attention==='input'?'?':'!');
+  if(attention)painter!.bubble(x,y,unsure?'…':a.attention==='input'?'?':'!');
  }
  canvas.dataset.training=JSON.stringify(trainingFrames);
  canvas.dataset.drawCount=String(drawCount);
