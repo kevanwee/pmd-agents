@@ -125,7 +125,9 @@ The music belongs to its owners. The importer writes them to the pack's `sound` 
 `src/m4a.ts` is an original synthesiser that plays those sequences; no recording is
 made or shipped. All of it is `local-reference-only` and stays out of Git and the VSIX. The
 repository holds only which song belongs to which dungeon and the numbers of eight cues. Public
-videos and pages of this project do not use the game's music. `docs/site/tour.mp4` uses an excerpt of
+videos and pages of this project do not use the game's music. The site carries a small set of game menu
+artwork and SpriteCollab Pokémon in `docs/site/pmd/`, by the owner's decision of 29 December 2026. Its
+[credits](site/pmd/CREDITS.md) name the source and artists of each. None of it ships with the extension. `docs/site/tour.mp4` uses an excerpt of
 [Happy Beats & Business Moves Vol. 10](https://ende.app/en) by Sascha Ende, licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 

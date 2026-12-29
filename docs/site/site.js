@@ -6,7 +6,7 @@ const films=new Map([...new Set(sections.map(section=>section.dataset.film))].ma
 let here,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function play(){
  for(const film of films.values()){if(film.classList.contains('here')&&!still)film.play().catch(()=>{});else film.pause();}
- quiet.setAttribute('aria-pressed',String(still));quiet.textContent=still?'Resume motion':'Quiet';
+ quiet.setAttribute('aria-pressed',String(still));document.documentElement.classList.toggle('still',still);quiet.textContent=still?'Resume motion':'Quiet';
 }
 function enter(section){
  if(section===here)return;
@@ -25,8 +25,11 @@ const film=$('film');
 $('tour').onclick=()=>{film.showModal();film.querySelector('video').play().catch(()=>{});};
 film.onclose=()=>film.querySelector('video').pause();
 film.onclick=event=>{if(event.target===film)film.close();};
-$('copy').onclick=async()=>{
- try{await navigator.clipboard.writeText($('commands').textContent);$('copy').textContent='Copied';}
- catch{getSelection().selectAllChildren($('commands'));$('copy').textContent='Press Ctrl+C';}
- setTimeout(()=>{$('copy').textContent='Copy';},2000);
-};
+for(const command of document.querySelectorAll('.command')){
+ const text=command.querySelector('pre'),button=command.querySelector('button');
+ button.onclick=async()=>{
+  try{await navigator.clipboard.writeText(text.textContent);button.textContent='Copied';}
+  catch{getSelection().selectAllChildren(text);button.textContent='Press Ctrl+C';}
+  setTimeout(()=>{button.textContent='Copy';},2000);
+ };
+}

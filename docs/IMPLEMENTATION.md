@@ -670,6 +670,9 @@ All 380 songs and effects render without an error.
   and the Red Rescue Team menus.
 - `npm run record` films the site's scenes at a closer zoom than the views open at, so the Pokémon stay
   readable behind the text.
-- The site uses the menu colours with plain frames and Pixelify Sans. The game's font and frames appear only
-  inside recordings, because the repository does not carry artwork files.
+- The owner then allowed game artwork on the site. `npm run import:site` copies the menu frames, cursor and
+  font from the local pack and 26 Pokémon from the pinned SpriteCollab revision, with their credits.
+- `docs/site/residents.js` gives each text box, the footer and the bottom of the window a few of them, drawn
+  at random for each visit. They walk, rest, nap and stop when two meet. Clicking one makes it hop and shows
+  its name. Quiet and reduced motion stop them.
 - `docs/ROADMAP.md` is a proposal, not a commitment.

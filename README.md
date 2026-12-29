@@ -49,6 +49,16 @@ Battles are decoration. Winning one never means that the code works, and "Turn f
 
 You need **Windows x64** and **VS Code 1.109** or newer.
 
+### Let your agent do it
+
+Paste this into Claude Code or Codex. It follows the [install guide](docs/INSTALL.md).
+
+```text
+Install PMD Agents for me. Follow the steps in https://raw.githubusercontent.com/kevanwee/pmd-agents/main/docs/INSTALL.md in order. Stop and tell me if one fails. When you are done, tell me to reload VS Code.
+```
+
+### Or install it yourself
+
 1. Download the `.vsix` file from the [latest release](https://github.com/kevanwee/pmd-agents/releases/latest).
 2. In VS Code, run **Extensions: Install from VSIX**, choose the file, then run **Developer: Reload Window**.
 3. Add the artwork, as below. The extension does not include any.
