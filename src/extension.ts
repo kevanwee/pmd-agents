@@ -24,6 +24,7 @@ import {loadPack,validateSpecies} from './assets';
 import {loadCast} from './wild';
 import {Remembered} from './remembered';
 import {Speaker,speakingView} from './speaker';
+import {noticeFor,WaitingNotices} from './waiting';
 import {parseSounds} from './sounds';
 import {loadDex,trackerFetch} from './catalog';
 import {portraitFile,portraitPath,type Dex} from './dex';
@@ -92,8 +93,8 @@ export async function activate(context:vscode.ExtensionContext) {
  let terminalSequence=0;
  let stage:Stage|undefined,staged='',performing:ReturnType<typeof setInterval>|undefined,reducedMotion=false,framesSent={views:0,desktop:0};
  const assignments={...context.workspaceState.get<Record<string,string>>('characters',{})};
- const packForms=new Map<string,string|number>(),favoriteImports=new Set<string>();
- const addToPack=(form:Species)=>{packForms.set(form.id,form.dex??form.id);stage?.learn(form);};
+ const packForms=new Map<string,string|number>(),formNames=new Map<string,string>(),favoriteImports=new Set<string>();
+ const addToPack=(form:Species)=>{packForms.set(form.id,form.dex??form.id);formNames.set(form.id,form.name);stage?.learn(form);};
  const isChat=(id:string)=>/^(codex|claude):[^:]+$/.test(id);
  const mayReturn=(id:string)=>isChat(id)||store.agents.get(id)?.ended===false;
  let importFavorites:(()=>void)|undefined;
@@ -161,7 +162,15 @@ export async function activate(context:vscode.ExtensionContext) {
  await lease.refresh(roots());
  await (vscode.window.state.focused?speaker.claim():speaker.refresh());
  context.subscriptions.push({dispose(){void speaker.release();}});
- const renew=async()=>{await lease?.refresh(roots());await speaker.refresh();reconcile();publish();};
+ const waitingNotices=new WaitingNotices();let noticed=false;
+ const remind=()=>{
+  if(!desktop)return;
+  const {focused,active}=vscode.window.state,watching=focused&&active,agents=store.snapshot();
+  const waiting=waitingNotices.due(agents,vscode.workspace.getConfiguration('pmdAgents').get<number>('waitingNotice',0),watching,Date.now());
+  if(waiting.length){noticed=true;desktop.send({type:'notice',...noticeFor(waiting,agents,id=>formNames.get(assignments[id]),vscode.workspace.name||'VS Code')});}
+  else if(noticed&&(watching||!waitingNotices.unanswered)){noticed=false;desktop.send({type:'noticeSeen'});}
+ };
+ const renew=async()=>{await lease?.refresh(roots());await speaker.refresh();reconcile();publish();remind();};
  const leaseTimer=setInterval(()=>void renew(),4000);
  context.subscriptions.push({dispose(){clearInterval(leaseTimer);void lease?.dispose();}});
  context.environmentVariableCollection.replace('PMD_AGENTS_INSTANCE',receiver.registration.id);
@@ -423,6 +432,7 @@ export async function activate(context:vscode.ExtensionContext) {
  vscode.commands.registerCommand('pmdAgents.showWidget',()=>vscode.commands.executeCommand('pmdAgents.widget.focus')),
  vscode.commands.registerCommand('pmdAgents.desktop',showDesktop),
  vscode.window.onDidChangeWindowState(state=>{if(state.focused&&!desktopBound)desktop?.send({type:'bind'});}),
+ vscode.window.onDidChangeWindowState(remind),
  vscode.window.onDidChangeWindowState(async state=>{
   if(!state.focused)await delay(CLAIM_TIME);
   await (state.focused?speaker.claim():speaker.refresh());publish();

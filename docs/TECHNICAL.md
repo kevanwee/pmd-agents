@@ -117,6 +117,13 @@ widget follows this window; hiding it afterwards is fine. If it is hidden at
 startup (for example in Zen Mode), manual pop-out still works. The companion
 never guesses ownership from a folder or window title.
 
+**PMD Agents: Waiting Notice** shows a Windows notification when an agent has waited
+that many minutes for your approval or answer. It is off (0) by default. The time
+counts from when you last used that VS Code window, and each request is announced
+once. The notice gives the Pokémon, the client and the workspace, never text from
+the chat. Click it to open the guild. Windows may hold it back during a full-screen
+game or Do Not Disturb. Approvals are only known with the provider's hooks.
+
 Set **PMD Agents: Desktop Widget** off to use only Explorer. The native companion
 needs the Microsoft Edge WebView2 Runtime, normally already installed on Windows.
 Other operating systems and remote extension hosts retain the Explorer widget;

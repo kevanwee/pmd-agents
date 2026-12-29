@@ -793,3 +793,14 @@ All 380 songs and effects render without an error.
 - The activity table, the links at the top and the feature list use the game's menu frames, cursor, font and sprites.
   `npm run readme` draws them from the local artwork pack into `docs/screenshots/menus`.
 - The activity table is also there as text, so search and screen readers can use it.
+
+## A notification when an agent waits (29 December 2026)
+
+- `pmdAgents.waitingNotice` is a number of minutes, 0 (off) by default, because a notification can interrupt.
+- `WaitingNotices` in `src/waiting.ts` decides. The time counts from when you last used the window, so a request that
+  you already looked at is not announced at once when you leave. One request gives one notice.
+- "Using the window" means focused and recently active, so stepping away with VS Code in front still counts as away.
+- An open request changes to "Status unconfirmed" after two minutes. The notice therefore says when the agent asked,
+  not that it is still blocked.
+- The desktop companion shows it from its tray icon. The icon stays until you return or the request is answered,
+  because Windows removes the notice together with the icon.

@@ -105,6 +105,14 @@
           "maximum": 1000,
           "description": "Height in pixels of the desktop widget until you resize it. After that it opens at the size you left it at; changing this setting goes back to the settings."
         },
+        "pmdAgents.waitingNotice": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 120,
+          "scope": "application",
+          "description": "Minutes an agent may wait for your approval or answer before Windows shows a notification. 0 turns it off. It needs local Windows x64 and the desktop widget, and it never appears while you are using that VS Code window. Approvals also need the provider's hooks."
+        },
         "pmdAgents.music": {
           "type": "boolean",
           "default": true,
