@@ -685,3 +685,21 @@ All 380 songs and effects render without an error.
 - [INSTALL.md](INSTALL.md) is written for a person or a coding agent; the site and README offer a prompt that
   points to it. Its download and checksum steps were run against the published 0.7.2 release.
 - The tour is cut to the game's "Rescue Team Base" at 130 beats a minute, rendered from the pack by `src/m4a.ts`.
+
+## Pop-out clean-up and remembered choices (29 December 2026)
+
+- A pop-out that is stopped abruptly left its browser profile in the extension's global storage: 81 folders
+  and about 1.7 GB on the development machine. `src/profiles.ts` removes them when a window opens.
+- A profile is in use while it cannot be moved: Windows refuses to rename a folder that has an open file inside.
+  Each folder is renamed first and deleted only after that worked, so a running pop-out never loses part of its
+  profile. Folders younger than a minute are left alone, because their pop-out may still be starting.
+- Alternative: writing the owner's process number into each profile. It would not cover the folders that exist
+  already, and a process number can be reused.
+- Agents attached by hand are kept per workspace by session id, so a returning chat is an exact match.
+- A linked terminal is recognised by its shell's process number under the same VS Code process. A window reload
+  keeps both. After a restart both differ, so a single terminal with the same name is shown as "maybe" with
+  **Link to** and **Keep separate**. Two terminals with the same name give no suggestion.
+- Terminal names stay in VS Code's workspace storage. Views still receive only "Terminal 1", "Terminal 2".
+- Checked once in a real VS Code window with a synthetic Codex chat: attach and link, reload (both came back),
+  then quit and start again (the chat came back, the link was only suggested). This is not in `test:extension`,
+  because VS Code ends a test run when its window reloads and keeps no storage in test mode.

@@ -163,12 +163,15 @@ await page.getByRole('button',{name:'Quiet',exact:true}).click();await page.wait
 const quietIdle=await page.locator('canvas').getAttribute('data-training');await page.waitForTimeout(350);
 assert.equal(await page.locator('canvas').getAttribute('data-training'),quietIdle,'quiet still freezes attention animations');
 await page.getByRole('button',{name:'Resume motion',exact:true}).click();
-snapshot.links={};snapshot.evidence['codex:fixture'].connection='unavailable';await page.evaluate(s=>window.postMessage(s,'*'),snapshot);
+snapshot.links={};snapshot.likelyLinks={'codex:fixture':snapshot.agents.find(a=>a.provider==='terminal').id};snapshot.evidence['codex:fixture'].connection='unavailable';await page.evaluate(s=>window.postMessage(s,'*'),snapshot);
 await page.waitForFunction(()=>document.querySelectorAll('.team-row').length===2);
 assert.ok(await page.getByRole('heading',{name:'Observation unavailable',exact:true}).isVisible());
 await page.getByRole('button',{name:'Manage session',exact:true}).click();
 assert.equal(await page.getByRole('button',{name:'Remove from guild',exact:true}).count(),2);
 assert.ok(await page.getByRole('combobox',{name:/Terminal for Codex/}).isVisible());
+assert.ok(await page.getByText(/linked before VS Code restarted. It may be a different one/).isVisible(),'an uncertain terminal match is offered, not assumed');
+assert.equal(await page.getByRole('button',{name:/^Link to Terminal/}).count(),1);assert.equal(await page.getByRole('button',{name:'Keep separate',exact:true}).count(),1);
+snapshot.likelyLinks={};await page.evaluate(s=>window.postMessage(s,'*'),snapshot);await page.waitForFunction(()=>!document.body.textContent.includes('Keep separate'));
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 snapshot.journal={'codex:fixture':[{kind:'turn',at:Date.now()-4000,source:'transcript'},{kind:'tool-start',activity:'editing',at:Date.now()-2000,source:'transcript'},{kind:'approval',at:Date.now(),source:'hook'}]};
 await page.evaluate(s=>window.postMessage(s,'*'),snapshot);

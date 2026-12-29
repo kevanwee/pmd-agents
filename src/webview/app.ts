@@ -22,7 +22,7 @@ import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
 import {MENU_FONT,applyTheme} from './theme';
-declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';zoom?:Levels;quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
+declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';zoom?:Levels;quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;likelyLinks?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
 const pack=boot.pack;
@@ -38,7 +38,7 @@ let worldTime=0,showPaths=false,pan={x:0,y:0},view={x:0,y:0,scale:1};
 let agents=boot.agents||[],assignments=boot.assignments||{},terminalNames=boot.terminalNames||{},favorites=boot.favorites||[];
 let evidence=boot.evidence||{};
 let journal=boot.journal||{};
-let links=boot.links||{},diagnostics=boot.diagnostics,observationEnabled=boot.observationEnabled;
+let links=boot.links||{},likelyLinks=boot.likelyLinks||{},diagnostics=boot.diagnostics,observationEnabled=boot.observationEnabled;
 const observed=()=>demo?{}:evidence;
 const displayStatus=(a:Agent)=>statusOf(a,observed());
 const uncertain=(a:Agent)=>isUncertain(a,observed());
@@ -82,6 +82,7 @@ const img=(file:string,required=true)=>{
 const button=(text:string,action:()=>void,className='')=>{const b=document.createElement('button');b.textContent=text;b.className=className;b.dataset.focusKey=className+':'+text;b.onclick=action;return b;};
 const node=(tag:string,text:string,className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
 const species=(a:Agent):Species|undefined=>pack&&characterOf(a.id,pack,assignments);
+const terminalName=(id:string)=>terminalNames[id]||'Terminal';
 const label=(a:Agent)=>a.provider==='terminal'?(terminalNames[a.id]||'Terminal'):a.provider==='codex'?'Codex':'Claude Code';
 /** The storage system chooses a Pokémon (or form) for the selected session; imports arrive from the host and join the pack. */
 const pc=new PokemonPc(app,{send,assetBase:boot.assetBase,pack:()=>pack,
@@ -228,7 +229,7 @@ function render() {
   const body=node('div','','dialogue-body');
   body.append(node('div',label(a)+(sp?' · '+sp.name:''),'speaker'));
   body.append(node('h3',displayStatus(a)));
-  body.append(node('p',demo?'Simulated activity':(membership[a.id]==='workspace'?'Auto-connected · ':membership[a.id]==='auto'?'Auto-attached · ':'')+sourceLabel(a)+' · last seen '+new Date(a.lastSeen).toLocaleTimeString()+(links[a.id]?' · linked to '+(terminalNames[links[a.id]]||'terminal'):'')));
+  body.append(node('p',demo?'Simulated activity':(membership[a.id]==='workspace'?'Auto-connected · ':membership[a.id]==='auto'?'Auto-attached · ':'')+sourceLabel(a)+' · last seen '+new Date(a.lastSeen).toLocaleTimeString()+(links[a.id]?' · linked to '+terminalName(links[a.id]):likelyLinks[a.id]?' · maybe '+terminalName(likelyLinks[a.id])+', not confirmed':'')));
   details.append(body);
   const actions=node('div','','detail-actions');
   if(!demo&&!a.ended)actions.append(button(focusLabel(a),()=>send({type:'focus',id:a.id}),'primary'));
@@ -321,6 +322,12 @@ function render() {
      const none=document.createElement('option');none.value='';none.textContent='Separate / native chat';select.append(none);
      for(const t of agents.filter(a=>a.provider==='terminal'&&a.attached&&!a.ended)){const o=document.createElement('option');o.value=t.id;o.textContent=terminalNames[t.id]||'Terminal';select.append(o);}
      select.value=links[member.id]||'';select.onchange=()=>send({type:'link',id:member.id,terminal:select.value});card.append(select);
+     const likely=likelyLinks[member.id];
+     if(likely){
+      const confirm=button('Link to '+terminalName(likely),()=>send({type:'link',id:member.id,terminal:likely})),refuse=button('Keep separate',()=>send({type:'link',id:member.id,terminal:''}));
+      confirm.dataset.focusKey='likely:'+member.id;refuse.dataset.focusKey='separate:'+member.id;
+      card.append(node('p',terminalName(likely)+' has the same name as the terminal you linked before VS Code restarted. It may be a different one.','muted'),confirm,refuse);
+     }
     }
     const remove=button('Remove from guild',()=>send({type:'detach',id:member.id}));remove.dataset.focusKey='remove:'+member.id;card.append(remove);sidebar.append(card);
    }
@@ -535,7 +542,7 @@ window.addEventListener('message',event=>{
  if(m.type==='hookResult'){hookSetup=undefined;hookResult=m;tab='connections';render();}
  if(m.type==='sounds'){sound.receive(m);draw(0);}
  if(m.type==='stage')playback?.receive(m.frame);
- if(m.type==='snapshot'){if(m.stage)playback?.receive(m.stage,true);if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='snapshot'){if(m.stage)playback?.receive(m.stage,true);if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};likelyLinks=m.likelyLinks||{};diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
  if(m.type==='wild'&&delve?.dungeon.id===m.dungeon&&delve?.state.seed===m.seed&&m.species.length){meet(m.species);delve!.crew.populate(m.species);draw(0);}
  if(m.type==='visibility'){visible=m.visible;restart();}
  if(m.type==='dex')pc.setDex(m);
