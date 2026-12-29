@@ -3,6 +3,14 @@ import {writeFile,unlink,appendFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as vscode from 'vscode';
 import assert from 'node:assert/strict';
+async function setupRunsAndStops(api:any,assets:string){
+ const until=async(holds:()=>unknown,why:string)=>{const deadline=Date.now()+30000;while(!holds()&&Date.now()<deadline)await new Promise(r=>setTimeout(r,50));assert.ok(holds(),why);};
+ await until(()=>api.widgetReady(),'The widget did not open without artwork');
+ const setup=api.addMissing();await until(()=>existsSync(join(assets,'sources','spritebot_credits.txt')),'Setup downloaded nothing');
+ assert.equal(api.view().addingArtwork,true);api.stopAdding();await setup;
+ assert.equal(api.view().addingArtwork,false);assert.ok(!existsSync(join(assets,'manifest.json')),'A stopped setup must not leave half a pack that looks whole');
+ console.log('PMD extension: the artwork setup runs in the background, stops and keeps what arrived.');
+}
 export async function run(){
  const extension=vscode.extensions.getExtension('kevanwee.pmd-agents');assert.ok(extension);
  // Do not activate or reveal the extension here: startup itself must do both.
@@ -10,6 +18,7 @@ export async function run(){
  while(!extension.isActive&&Date.now()<activationDeadline)await new Promise(r=>setTimeout(r,100));
  assert.ok(extension.isActive,'PMD did not activate automatically in a fresh window');
  const api=extension.exports;
+ if(process.env.PMD_TEST_SETUP){await setupRunsAndStops(api,process.env.PMD_TEST_SETUP);return;}
  if(!vscode.workspace.getConfiguration('pmdAgents').get('autoShowWidget')){
   const expeditionDeadline=Date.now()+20000;
   while(!api.view().expedition&&Date.now()<expeditionDeadline)await new Promise(r=>setTimeout(r,100));

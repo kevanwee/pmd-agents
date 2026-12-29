@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 EXPECTED = {
     'extension.vsixmanifest', '[Content_Types].xml',
     'extension/LICENSE.txt', 'extension/NOTICE.md', 'extension/package.json',
-    'extension/readme.md', 'extension/dist/extension.cjs', 'extension/dist/hook.cjs',
+    'extension/readme.md', 'extension/dist/extension.cjs', 'extension/dist/hook.cjs', 'extension/dist/artwork.cjs',
     'extension/media/app.js', 'extension/media/style.css', 'extension/media/widget.html',
     'extension/native/Microsoft.Web.WebView2.Core.dll',
     'extension/native/Microsoft.Web.WebView2.WinForms.dll',

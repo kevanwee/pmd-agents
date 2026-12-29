@@ -1,11 +1,14 @@
 import {readFile,readdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {validateSpecies} from './assets';
-import type {ImportResult,Receipt} from './importer';
+import {loadDex} from './catalog';
+import {cachedFetch,importSpecies,together,RAW,type ImportResult,type Receipt} from './importer';
+import type {Workshop} from './rescue/workshop';
 import {seeded} from './floor';
 import {atomicWrite,locked} from './storage';
 import type {Species} from './world';
 export const CAST=32;
+const TOGETHER=10;
 const FOLDER='wild',MEASURED=/-(Shadow|Offsets)\.png$|\/AnimData\.xml$/;
 const fileOf=(root:string,dex:number)=>resolve(root,FOLDER,String(dex).padStart(4,'0')+'.json');
 export async function present(root:string):Promise<Set<number>>{
@@ -37,5 +40,16 @@ export async function moveListed(root:string){
   if(!wild)return;
   for(const species of wild)await record(root,species,(manifest.files??[]).filter(({file})=>file.startsWith('dex/'+species.id+'/')));
   await atomicWrite(path,JSON.stringify(manifest)+'\n');
+ });
+}
+export async function addWild(shop:Workshop,waiting:()=>Promise<number[]>){
+ const get=cachedFetch(shop.root,rel=>shop.download(RAW+rel));
+ await moveListed(shop.root);
+ const {species:catalog}=await loadDex(shop.root,get),dexes=await waiting(),names=await shop.text(RAW+'spritebot_credits.txt','spritebot_credits.txt','Unmodified');
+ shop.expect(dexes.length);
+ await together(dexes,TOGETHER,async dex=>{
+  const {name,forms:[form]}=catalog.find(entry=>entry.dex===dex)!;
+  await writeWild(shop.root,await importSpecies({id:'wild-'+String(dex).padStart(4,'0'),name,dex,path:form.path,label:'Normal',optional:['Hurt','Faint']},get,names));
+  shop.finish();
  });
 }

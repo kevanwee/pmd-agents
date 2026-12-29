@@ -19,7 +19,7 @@ Install the release:
 1. Download the [1.0.0 VSIX](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.0/pmd-agents-1.0.0.vsix) and [SHA-256 checksum](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.0/pmd-agents-1.0.0.vsix.sha256). Compare the checksum with `Get-FileHash .\pmd-agents-1.0.0.vsix -Algorithm SHA256`.
 2. In VS Code, run **Extensions: Install from VSIX**, select the download, then **Developer: Reload Window**. Node.js, npm and Python are not needed to install or run the VSIX.
 3. Open **PMD Agents** in Explorer, then **Open guild**. Trust only workspaces you trust to run local extensions.
-4. Under **Connections → Choose asset pack**, select a folder containing a compatible `manifest.json` and artwork you are permitted to use. **The VSIX includes no game artwork.** Without a pack, session observation works but the animated scene is unavailable. Existing source import tools need a source checkout, Python and Pillow; see [Import artwork](#import-artwork). They do not establish permission to use the downloaded material.
+4. Press **Set up the artwork**. **The VSIX includes no game artwork**; the button downloads it to `~/.pmd-agents/assets`, or to the folder in `pmdAgents.assetPath`. Without a pack, session observation works but the animated scene is unavailable. To use a pack you already have, select its folder under **Connections → Choose asset pack**. The setup does not establish permission to use the downloaded material; see [Import artwork](#import-artwork).
 5. Open your coding project's folder. Recent supported Codex/Claude records are observed locally by default. Keep the status bar visible until the PMD item's tooltip confirms the desktop widget follows this window. Minimize VS Code to show it; minimizing the widget dismisses it for that cycle.
 
 For building from source, follow [Run locally](#run-locally). For missing art, connection issues, updates and removal, see the [setup guide](SETUP.md). Maintainers: use the [release checklist](RELEASING.md).
@@ -126,7 +126,7 @@ in that profile too. Reload existing windows after installing an update.
 
 ## Run locally
 
-Requires **Node.js 22+**, npm and **VS Code 1.109+**. Importing artwork also requires Python 3 and Pillow. Windows local is the tested environment; remote hosts are not yet verified. Packaging the desktop companion requires Windows x64, Python 3 and the .NET Framework compiler included with Windows; the build downloads a hash-pinned WebView2 SDK and includes its licence. Ordinary TypeScript builds remain cross-platform.
+Requires **Node.js 22+**, npm and **VS Code 1.109+**. Windows local is the tested environment; remote hosts are not yet verified. Packaging the desktop companion requires Windows x64, Python 3 and the .NET Framework compiler included with Windows; the build downloads a hash-pinned WebView2 SDK and includes its licence. Ordinary TypeScript builds remain cross-platform.
 
 ```powershell
 git clone https://github.com/kevanwee/pmd-agents.git
@@ -141,28 +141,25 @@ In VS Code:
 
 1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-1.0.0.vsix`.
 2. Run **Developer: Reload Window**, then look for **PMD Agents** in Explorer. **Open guild** opens its full controls.
-3. Choose a local artwork pack under **Connections → Choose asset pack**.
+3. Press **Set up the artwork**, or choose a local pack under **Connections → Choose asset pack**.
 4. Every discovered session spawns a Pokémon as it appears. **Connections → Auto-attach** controls this (and **Workspace auto-connect** the narrower, verified-workspace mode). If another guild window shares the same folders, automatic attachment pauses and you choose the intended session manually.
 
 The extension can observe sessions without artwork; the scene needs a complete local pack. It checks development `assets/local`, then `~/.pmd-agents/assets`, or the configured `pmdAgents.assetPath`.
 
 ### Import artwork
 
-Source sheets and game maps are **not included in Git or the VSIX**. The importer downloads pinned SpriteCollab sheets, all 57 original Red Rescue Team Friend Areas from [pret/pmd-red](https://github.com/pret/pmd-red), 16 Explorers of Sky Friend Areas from [pret/pmd-sky](https://github.com/pret/pmd-sky) when [skytemple-files](https://github.com/SkyTemple/skytemple-files) is installed (Python 3.10–3.13), and Pixelify Sans. Maps are decoded from native tile and palette data, including original palette frames and durations, with source hashes recorded in the local pack. Python and Pillow are required. To refresh maps, move effects and dungeons while preserving your imported Pokemon, run `npm run import:scenery -- --output C:/path/to/your/pack`, then `npm run import:wild -- --output C:/path/to/your/pack` for the dungeons' wild Pokémon and `npm run import:sound -- --output C:/path/to/your/pack` for music and sound effects. A pack from an earlier version keeps working without moves or dungeons; [setup](SETUP.md#upgrade-an-existing-pack) explains how to upgrade it.
+Source sheets and game maps are **not included in Git or the VSIX**. **Set up the artwork** in the guild, or `npm run import:assets` in a source checkout, downloads pinned SpriteCollab sheets, the 57 original Red Rescue Team Friend Areas, moves, dungeons, menus and sound from [pret/pmd-red](https://github.com/pret/pmd-red), and Pixelify Sans. It writes only the parts that the pack lacks. `--output` selects another pack, and `--redo dungeons` (or `moves`, `places`, `menus`, `sound`, `pokemon`) makes a part again after a change to its decoder. The decoders are in `src/rescue/` and need no other tools.
 
-```powershell
-python -m pip install Pillow
-python scripts/import-assets.py
-```
+Everything is decoded from native data, including palette frames and durations. Source hashes, original credit records and file hashes stay in the pack's `manifest.json`. See [asset handling and credits](ATTRIBUTION.md).
 
-The importer writes `assets/local/manifest.json`, original credit records and file hashes. Use `--output` to select another local pack directory. See [asset handling and credits](ATTRIBUTION.md).
+16 Explorers of Sky Friend Areas from [pret/pmd-sky](https://github.com/pret/pmd-sky) are optional: `npm run import:sky` needs Python 3.10 to 3.13 with `python -m pip install skytemple-files "pillow<13"`. [skytemple-files](https://github.com/SkyTemple/skytemple-files) 1.8.5 does not work with Pillow 13.
 
-The storage system needs no Python: the extension builds `dex.json` from the pinned tracker the first time the PC opens and imports chosen Pokémon itself. To prepare the catalog ahead of time, or refresh it after changing the pinned revision, run `npm run import:dex` (optionally with a pack directory). `npm run import:game` fetches every box icon, front and shiny sprite plus type data in one pass; the PC's **Fetch all game sprites** button does the same from inside VS Code.
+The extension builds `dex.json` from the pinned tracker the first time the PC opens and imports chosen Pokémon itself. To prepare the catalog ahead of time, or refresh it after changing the pinned revision, run `npm run import:dex` (optionally with a pack directory). `npm run import:game` fetches every box icon, front and shiny sprite plus type data in one pass; the PC's **Fetch all game sprites** button does the same from inside VS Code.
 
 ### Menu artwork
 
-`npm run import:scenery` also writes the Red Rescue Team window frames, arrows, icons and font to the pack's
-`ui` folder (`scripts/rescue_ui.py`). `src/assets.ts` checks the file list, the picture sizes and the font when
+The setup also writes the Red Rescue Team window frames, arrows, icons and font to the pack's
+`ui` folder (`src/rescue/menuart.ts`). `src/assets.ts` checks the file list, the picture sizes and the font when
 the pack loads, and `src/webview/theme.ts` hands them to `style.css`. Without them, or without a pack, the
 same layout and colours use plain CSS frames. If the files are damaged, **Connections** says so and the plain
 frames are used. Text is 12 or 24 pixels high, because the game's letters are 12 pixels high and stay sharp only
@@ -297,7 +294,7 @@ npm run package
 ```
 
 - Unit checks cover event ordering, attention, window membership, source recovery, bounded history, stable placement, transport, parsing, the PNG decoder, AnimData parsing, the Pokédex catalog and the main-series sprite and type data.
-- The asset integrity, anchor-equivalence and import tests run when the ignored local pack exists; source-only CI reports them skipped. The anchor test confirms the TypeScript importer measures exactly the anchors the Python importer measured for every local sheet.
+- The asset integrity, anchor-equivalence and import tests run when the ignored local pack exists; source-only CI reports them skipped. The anchor test confirms that the importer measures the anchors recorded in the pack for every local sheet.
 - Browser checks require that pack and start a temporary preview server automatically. They verify motion, attention idle loops, clearings, journal contents, the storage system (boxes, forms menu, keyboard navigation, a chosen import) and narrow layouts.
 - VS Code tests launch an isolated profile and exercise real shell integration. Set `PMD_VSCODE_EXECUTABLE` for another installation.
 - `npm run preview` opens a browser demo at `http://127.0.0.1:5188`; it is not a live browser monitor.

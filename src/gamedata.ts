@@ -27,8 +27,8 @@ export function gameAssets(dex:number):GameAsset[] {
  return out;
 }
 /** Fetch one URL with a size bound. */
-export async function fetchUrl(url:string,limit=4_000_000):Promise<Uint8Array> {
- const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+export async function fetchUrl(url:string,limit=4_000_000,signal=AbortSignal.timeout(30000)):Promise<Uint8Array> {
+ const response=await fetch(url,{signal});
  if(!response.ok)throw Error('Source returned '+response.status+' for '+url);
  return readBounded(response,limit);
 }

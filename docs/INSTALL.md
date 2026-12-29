@@ -7,13 +7,9 @@ x64, in order, and stop if one fails.
 
 ```powershell
 code --version
-git --version
-node --version
-python --version
 ```
 
-VS Code must be 1.109 or newer, Node.js 22 or newer and Python 3 or newer. If one is missing, ask before
-installing it.
+VS Code must be 1.109 or newer. Nothing else is needed.
 
 ## 2. Install the extension
 
@@ -33,25 +29,18 @@ code --install-extension $vsix.FullName
 
 ## 3. Add the artwork
 
-The extension includes no artwork. This fetches it from public fan archives into `.pmd-agents\assets` in the
-user's home folder. Allow about half an hour. If a download fails, run its command again to continue.
+This step is done in VS Code by the person who uses it. An agent should pass it on and stop here.
 
-If `.pmd-agents\assets` already exists, stop here and follow
-[Upgrade an existing pack](SETUP.md#upgrade-an-existing-pack) instead.
+1. Run **Developer: Reload Window** and open a project.
+2. Open **PMD Agents** in Explorer and press **Set up the artwork**.
 
-```powershell
-git clone https://github.com/kevanwee/pmd-agents.git
-cd pmd-agents
-npm ci
-python -m pip install Pillow
-python scripts/import-assets.py --output "$HOME/.pmd-agents/assets"
-npm run import:wild -- --output "$HOME/.pmd-agents/assets"
-npm run import:sound -- --output "$HOME/.pmd-agents/assets"
-```
+The extension includes no artwork. The button fetches it from public fan archives into `.pmd-agents\assets` in
+the user's home folder. A notification shows the progress. The first scenes appear after a minute or two, and
+the wild Pokémon and sound follow in 10 to 15 minutes. It can be stopped at any time; the same button continues.
 
-The artwork belongs to its owners. The importer records the credits, but they are not a licence to use it.
+The artwork belongs to its owners. The setup records the credits, but they are not a licence to use it.
 
-## 4. Open it
+## 4. Start a chat
 
-In VS Code, run **Developer: Reload Window**, open a project and start a Codex or Claude Code chat. Its Pokémon
-appears under **PMD Agents** in Explorer. If it does not, see [troubleshooting](SETUP.md).
+Start a Codex or Claude Code chat in the project. Its Pokémon appears under **PMD Agents** in Explorer. If it
+does not, see [troubleshooting](SETUP.md).

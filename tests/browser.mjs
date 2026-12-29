@@ -239,13 +239,30 @@ await maps.getByRole('button',{name:'Activity',exact:true}).click();assert.ok(aw
 assert.deepEqual(errors,[]);
 const look=page=>page.evaluate(async()=>{await document.fonts.ready;const header=getComputedStyle(document.querySelector('header'));return {frame:header.borderImageSource,fill:header.backgroundColor,border:header.borderTopColor,name:getComputedStyle(document.querySelector('h1')).color,font:[...document.fonts].find(font=>font.family==='Rescue')?.status};});
 const themed=await browser.newPage({viewport:{width:538,height:900}});await themed.goto(preview.url);
-assert.ok(await themed.evaluate(()=>window.PMD_BOOT.pack.ui),'the pack in assets/local needs the menu artwork: npm run import:scenery');
+assert.ok(await themed.evaluate(()=>window.PMD_BOOT.pack.ui),'the pack in assets/local needs the menu artwork: npm run import:assets');
 const game=await look(themed);assert.match(game.frame,/ui\/window-blue\.png/);assert.equal(game.font,'loaded','the menu font from the pack is in use');assert.equal(game.name,'rgb(255, 255, 7)');
 await themed.getByRole('button',{name:'Credits',exact:true}).click();assert.ok(await themed.getByText(/original menu window frames, cursors, icons and font/).isVisible());
 const pictures=await themed.evaluate(()=>Promise.all(Object.values(window.PMD_BOOT.pack.ui.pictures).map(async picture=>{const image=new Image();image.src=window.PMD_BOOT.assetBase+picture.file;await image.decode();return image.naturalWidth===picture.width&&image.naturalHeight===picture.height;})));assert.ok(pictures.length>10&&pictures.every(Boolean));
 const plain=await browser.newPage({viewport:{width:538,height:900}});await plain.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">','<script>delete window.PMD_BOOT.pack.ui</script><script src="/media/app.js">')});});await plain.goto(preview.url);
 assert.deepEqual(await look(plain),{frame:'none',fill:'rgb(39, 79, 111)',border:'rgb(103, 135, 255)',name:'rgb(255, 255, 7)',font:undefined},'a pack without menu artwork gets the same colours from plain CSS');
 await plain.getByRole('button',{name:'Credits',exact:true}).click();assert.ok(await plain.getByText(/windows are plain CSS until/).isVisible());
-for(const box of [themed,plain])for(const width of [1440,538,320]){await box.setViewportSize({width,height:900});assert.equal(await box.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no sideways scrolling at '+width);}
+const opened=async change=>{
+ const view=await browser.newPage({viewport:{width:538,height:900}});
+ await view.addInitScript(()=>{window.sent=[];window.acquireVsCodeApi=()=>({postMessage:message=>window.sent.push(message),getState:()=>({}),setState:()=>{}});});
+ await view.route(preview.url,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="/media/app.js">',`<script>${change}</script><script src="/media/app.js">`)});});
+ await view.goto(preview.url);return view;
+};
+const sentLast=view=>view.evaluate(()=>window.sent.at(-1)?.type),adding=view=>view.evaluate(()=>window.postMessage({type:'snapshot',agents:[],addingArtwork:true},'*'));
+const bare=await opened("delete window.PMD_BOOT.pack;window.PMD_BOOT.setup=true;window.PMD_BOOT.lacks='everything'"),setup=bare.locator('#empty');
+assert.ok(await setup.getByText(/comes without artwork/).isVisible());await setup.getByRole('button',{name:'Set up the artwork'}).click();assert.equal(await sentLast(bare),'artwork');
+await bare.screenshot({path:'artifacts/guild-setup.png'});
+await adding(bare);assert.ok(await setup.getByRole('button',{name:'Adding artwork…'}).isDisabled());assert.ok(await setup.getByRole('button',{name:'Choose asset pack'}).isVisible());
+const partial=await opened("window.PMD_BOOT.lacks='menus and sound'");
+assert.ok(await partial.getByText('This artwork pack has no menus and sound yet, or not all of them.').isVisible());
+await partial.getByRole('button',{name:'Add what is missing'}).click();assert.equal(await sentLast(partial),'artwork');await partial.screenshot({path:'artifacts/guild-missing.png'});
+await adding(partial);assert.ok(await partial.getByText(/A VS Code notification shows the progress/).isVisible());
+const damaged=await opened("delete window.PMD_BOOT.pack;window.PMD_BOOT.assetError='The artwork in C:/pack could not be used: Map geometry mismatch'");
+assert.ok(await damaged.getByText(/Map geometry mismatch/).isVisible());assert.equal(await damaged.getByRole('button',{name:'Set up the artwork'}).count(),0,'a damaged pack is not overwritten by setup');
+for(const box of [themed,plain,bare,partial])for(const width of [1440,538,320]){await box.setViewportSize({width,height:900});assert.equal(await box.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no sideways scrolling at '+width);}
 console.log('Browser checks passed: motion, stable placement, journal, links, demo isolation, credits, storage system and narrow layout. Screenshots in artifacts/.');
 } finally {await browser.close();preview.close();}

@@ -7,12 +7,13 @@ the most people. Nothing here has a date, and an item can move or be dropped.
 
 | Improvement | Why | Done when |
 | --- | --- | --- |
-| **Set up the artwork inside VS Code** | Setup takes Git, Node.js, Python and seven commands. It is the biggest hurdle for a new user. | One button downloads a full pack with progress, can be stopped and resumed, and needs no other tools. |
-| **Offer missing artwork after an update** | New features need new artwork, and an old pack only shows a sentence about it. | The guild names what the pack lacks and adds it with one click, after a backup. |
 | **Check approvals and subagents live** | They are tested with recorded and made-up sessions. Live approvals and subagents in the VS Code chats of both clients are not confirmed yet. | Both are seen working in both clients, with the versions written down. |
 
 Done since this list was written:
 
+- **Set up the artwork inside VS Code.** One button downloads a complete pack with progress, can be stopped and
+  continued, and needs no other tools.
+- **Offer missing artwork after an update.** The **Team** tab names what the pack lacks and adds it after a backup.
 - **Clean up after the pop-out.** Folders left by a pop-out that was stopped abruptly are removed when the next
   VS Code window opens. Those of running pop-outs are kept.
 - **Remember manual choices.** An agent attached by hand comes back after a reload, and so does its terminal

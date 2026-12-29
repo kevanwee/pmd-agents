@@ -10,13 +10,14 @@ The packaged desktop companion targets local Windows x64. Use VS Code 1.109 or
 newer and the Microsoft Edge WebView2 Runtime. The sidebar implementation is
 cross-platform, but macOS, Linux, Windows ARM, WSL, SSH and containers have not
 passed release validation. No Node.js or Python installation is needed to run
-the VSIX. Importing the starter artwork from a source checkout needs Python 3
-and Pillow; building the extension needs Node.js 22+, npm and Windows tooling.
+the VSIX or to set up the artwork. Building the extension needs Node.js 22+, npm
+and Windows tooling.
 
 ## First run and artwork
 
 Install from VSIX and reload the window. PMD Agents reveals its Explorer widget
-automatically in each trusted window without taking keyboard focus. To opt out,
+automatically in each trusted window without taking keyboard focus. **Set up the
+artwork** there or in the full guild fetches a complete pack. To opt out,
 set `pmdAgents.autoShowWidget` to `false`. If hidden,
 run **PMD Agents: Show Sidebar Widget**. The full guild's Connections page lets
 you choose a local pack directory containing `manifest.json`. Use an absolute
@@ -26,7 +27,7 @@ both, so a stale configured path can hide an otherwise valid pack.
 
 An empty installation can observe sessions but cannot draw the PMD scene. The
 VSIX does not install artwork. Use only material for which you have permission
-or another applicable legal basis. The existing importers record sources and
+or another applicable legal basis. The setup records sources and
 credits; those records are not permission. See [attribution](ATTRIBUTION.md).
 
 For an existing compatible pack, choose its folder in Connections. After editing
@@ -36,25 +37,21 @@ replace it. Do not attach your pack, transcripts or full VS Code logs to issues.
 
 ### Upgrade an existing pack
 
-Packs from earlier versions keep working without moves, idle poses and dungeons.
-To add them, make a copy of the pack, then run the commands in this order from a source checkout with
-Node.js, its dependencies, Python and Pillow installed, and reload the window:
+Packs from earlier versions keep working. The **Team** tab of the guild names what such a pack lacks, for example
+moves, dungeons, menus, wild Pokémon or sound, and **Add what is missing** fetches it. Before it changes
+anything, it copies the pack's `manifest.json`, and any part that it makes again, into the pack's `backups` folder. To go
+back, copy that folder's contents over the pack and reload the window.
 
-```powershell
-npm run import:training -- --output "C:/path/to/your/pack"
-npm run import:scenery -- --output "C:/path/to/your/pack"
-npm run import:wild -- --output "C:/path/to/your/pack"
-npm run import:sound -- --output "C:/path/to/your/pack"
-```
+- A VS Code notification shows the progress. Cancel stops it; the same button continues.
+- Your own Pokémon, team and settings stay as they are. The twelve starting Pokémon get their newer
+  animations; one you added earlier gets them when you remove it from the pack and choose it again.
+- Other open windows show the new artwork after a reload.
+- Explorers of Sky Friend Areas are optional and never named as missing, because their format needs
+  another tool. From a source checkout with Python 3.10 to 3.13:
+  `python -m pip install skytemple-files "pillow<13"`, then `npm run import:sky -- --output "C:/path/to/your/pack"`.
+  For their music, run `npm run import:assets -- --redo sound --output "C:/path/to/your/pack"` afterwards.
 
-The first adds battle and idle animations to every Pokémon in the pack. The
-second refreshes the maps and adds move effects, the game's menu frames and font, and ten dungeons with their stairs and trap. The third adds
-the wild Pokémon that live in them, almost 900 species, which takes ten to twenty minutes; without it,
-agents battle Substitute in the dungeon. The fourth adds music and sound effects, which play
-by default; switch them off or set their volumes under **Sound**. All four preserve the roster and session assignments. A failed download leaves completed Pokémon usable; run the
-command again to continue. A battle or idle sheet that is unusable at the source is
-skipped and named; that Pokémon uses another pose instead. Explorers of Sky maps already in the pack are kept when
-skytemple-files is not installed.
+From a source checkout, `npm run import:assets -- --output "C:/path/to/your/pack"` does the same as the button.
 
 ## Connections and privacy
 

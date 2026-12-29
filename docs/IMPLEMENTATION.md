@@ -703,3 +703,34 @@ All 380 songs and effects render without an error.
 - Checked once in a real VS Code window with a synthetic Codex chat: attach and link, reload (both came back),
   then quit and start again (the chat came back, the link was only suggested). This is not in `test:extension`,
   because VS Code ends a test run when its window reloads and keeps no storage in test mode.
+
+## Artwork setup inside VS Code (29 December 2026)
+
+- The Python decoders for maps, dungeons, moves and menus are now TypeScript in `src/rescue/`, so the extension
+  can set up a pack by itself. `src/artwork.ts` decides which parts a pack lacks and adds them;
+  `npm run import:assets` uses the same code. Explorers of Sky areas still need Python and stay optional.
+- Decoding blocks for up to half a second at a time, so it runs in a worker thread (`dist/artwork.cjs`).
+- Downloads are kept in the pack's `sources` folder and the manifest is written after each part. Stopping loses at
+  most the part in progress, and starting again continues it.
+- Before a change, `manifest.json` and the folders of parts being made again are copied to `backups` in the pack.
+- Compared with the pack made by the Python importers: all 57 Friend Areas, 269 effect pictures, moves, menu
+  pictures, the font, the twelve starting Pokémon, the wild Pokémon sheets and nine of ten dungeon tilesets are
+  identical. One tileset has a loop of 29 steps instead of 28; both are equally close to the game's timing.
+- A complete setup from the network took 12 minutes on the development machine and wrote 111 MB.
+- `npm run import:sky` was run against that code with Python 3.13: all 16 areas are identical. It needs Pillow
+  before version 13, because skytemple-files 1.8.5 fails with 13.
+
+## Wild Pokémon are met, not made (29 December 2026)
+
+- An agent without a free opponent nearby used to get a new one beside it. With six agents some appeared within
+  a tile. Replacements could also arrive four tiles away, in view.
+- Now only the Pokémon standing on the floor are fought. Without a free one, the agent looks through the rooms.
+  A replacement arrives at least nine tiles from every agent. In the zoomed-out full guild that can still be on
+  screen, at a distance.
+- Simulated for two minutes on 40 floors with 1, 2, 3 and 6 agents: arrivals within view of an agent at the
+  widths of the reported screenshot fell from 2.4 to 8.8 per minute to none. Fights fell from 36.0 to 32.9 per
+  minute with six agents and stayed about the same with one.
+- "Status unconfirmed" now starts after ten minutes while a tool call is open, because Claude Code lets a command
+  run that long. In recent local chats, six of the seven silent gaps of more than two minutes were open commands.
+  Without an open call it still starts after two minutes, and so it does while an approval is open.
+- A plain terminal's card says "Terminal present" instead of "At base", so it is not taken for a second agent.
