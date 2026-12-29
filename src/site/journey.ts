@@ -1,4 +1,4 @@
-import type {Point} from '../world';
+import type {Point} from 'dungeon-engine/dungeon';
 export interface View {center:Point;scale:number}
 const LINGER=.15,ARRIVAL=1.1,FAR=900,MOST_PULL=.9;
 const eased=(t:number)=>t*t*(3-2*t);

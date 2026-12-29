@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ACTIONS_PER_FLOOR,Expedition,FLOORS,RETURN_TIME,SILENT_TIME,atWork} from '../src/expedition';
-import type {Activity} from '../src/core';
+import type {Activity} from 'dungeon-engine/agents';
 const team=(...activities:Activity[])=>activities.map((activity,n)=>({id:'agent-'+n,finished:0,activity,lastSeen:0}));
 const done=(...counts:number[])=>counts.map((finished,n)=>({id:'agent-'+n,finished,activity:'working' as const,lastSeen:0}));
 const DUNGEONS=['tinywoods','mtblaze','skytower'];

@@ -1,7 +1,7 @@
-import type {Teammate} from './crew';
+import {facing,type Point} from 'dungeon-engine/dungeon';
+import type {GuildTeammate} from './guild';
 import {Navigator,segment,terrains} from './navigation';
 import type {Placement} from './placement';
-import {facing,type Point} from './world';
 export interface Resident {slot:number;p:Point;direction:number;walking:boolean;mode:string;path:Point[];elapsed:number;rest:number;trip:number;restingSince:number;wakesAt?:number}
 export const STATIONS=6;
 const WAKE_TIME=1500,ROAMS_FOR=45000,PAUSE=700,SPEED=.032,CIRCUIT=24000,TRAINS_FOR=15000,APART=1100;
@@ -12,14 +12,14 @@ export function navigatorOf(scene:string){
  if(!navigators.has(scene))navigators.set(scene,new Navigator(terrainOf(scene)));
  return navigators.get(scene)!;
 }
-export const trainsAtBase=({activity}:Teammate['agent'])=>activity!=='idle'&&activity!=='reading';
+export const trainsAtBase=({activity}:GuildTeammate['agent'])=>activity!=='idle'&&activity!=='reading';
 export class Clearing {
  readonly residents=new Map<string,Resident>();
- private team:Teammate[]=[];private inside=new Set<string>();private scene='';
+ private team:GuildTeammate[]=[];private inside=new Set<string>();private scene='';
  constructor(private readonly placement:Placement,private readonly dungeons:boolean){}
  get moving(){return [...this.residents.values()].some(({mode,path})=>mode==='roam'||path.length>0);}
  clear(){this.residents.clear();this.placement.clear();}
- sync(team:Teammate[],inside:Iterable<string>,scene:string,still:boolean,now=Date.now()){
+ sync(team:GuildTeammate[],inside:Iterable<string>,scene:string,still:boolean,now=Date.now()){
   if(scene!==this.scene){this.scene=scene;this.residents.clear();}
   this.team=team;this.placement.sync(team.map(({agent})=>agent.id));
   for(const id of this.residents.keys())if(!this.placement.slots.has(id))this.residents.delete(id);

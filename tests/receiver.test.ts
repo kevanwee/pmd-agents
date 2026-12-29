@@ -4,8 +4,7 @@ import {mkdtemp,readdir,rm,utimes,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
-import {startReceiver} from '../src/receiver';
-import type {Event} from '../src/core';
+import {startReceiver,type Event} from 'dungeon-engine/agents';
 test('receiver authenticates, rejects browser origins and keeps two windows separate',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'pmd-test-'));
  const seen:[Event,boolean][][]=[[],[]];

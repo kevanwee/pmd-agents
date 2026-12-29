@@ -1,5 +1,5 @@
 import {parseSounds,songFor,type Cue,type Sounds} from '../sounds';
-import type {Noise} from '../crew';
+import type {Noise} from 'dungeon-engine/dungeon';
 import type {View} from '../speaker';
 import {Player} from './player';
 export interface SoundSettings {music:boolean;effects:boolean;musicVolume:number;effectsVolume:number;speaking?:View}

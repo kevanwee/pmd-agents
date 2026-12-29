@@ -1,13 +1,11 @@
 import {Director,candidateOf} from './camera';
 import {Clearing,type Resident} from './clearing';
-import {helpersOf,type Agent} from './core';
-import {Crew,type Foe,type Member,type Noise,type Performed,type Seen,type Teammate} from './crew';
-import type {Dungeon} from './dungeons';
+import {helpersOf,type Agent} from 'dungeon-engine/agents/state';
+import {Crew,type Foe,type Member,type Noise,type Performed,type Seen,type Dungeon,generateFloor,type Floor,type Point} from 'dungeon-engine/dungeon';
 import type {ExpeditionState} from './expedition';
-import {generateFloor,type Floor} from './floor';
-import {characterOf,guildOf,isUncertain,type Connections} from './guild';
+import {characterOf,guildOf,isUncertain,type Connections,type GuildTeammate} from './guild';
 import {Placement} from './placement';
-import type {Pack,Point,Species} from './world';
+import type {Pack,Species} from './world';
 export const INTERVAL=50,TITLE_TIME=900,TITLE_FADE=300,TITLE_LENGTH=TITLE_TIME+TITLE_FADE;
 const LONGEST_STEP=500;
 export type Performance=Pick<Crew,'members'|'foes'|'step'|'heard'|'sync'|'settle'|'populate'>;
@@ -18,10 +16,10 @@ export type MemberFrame=Omit<Member,'species'|'foe'|'play'>&{species:string;foe?
 export type FoeFrame=Omit<Foe,'species'|'play'>&{species?:string;play?:PlayFrame};
 export type ResidentFrame=Pick<Resident,'slot'|'p'|'direction'|'walking'|'mode'|'path'|'restingSince'|'wakesAt'>&{id:string};
 export interface StageFrame {floor:string;at:number;scene:string;auto?:string;members:MemberFrame[];foes:FoeFrame[];residents:ResidentFrame[];noises:Noise[]}
-export function teamOf({agents,links,assignments,evidence}:Pick<Company,'agents'|'links'|'assignments'|'evidence'>,pack:Pack,now=Date.now()):Teammate[]{
+export function teamOf({agents,links,assignments,evidence}:Pick<Company,'agents'|'links'|'assignments'|'evidence'>,pack:Pack,now=Date.now()):GuildTeammate[]{
  return guildOf(agents,links).map(agent=>({agent,species:characterOf(agent.id,pack,assignments),uncertain:isUncertain(agent,evidence,now),helpers:helpersOf(agent,agents)}));
 }
-export function venture(delve:Delve|undefined,{dungeons,state,team,still,first}:{dungeons:Dungeon[];state?:ExpeditionState;team:Teammate[];still:boolean;first:boolean},begin:(floor:Floor,dungeon:Dungeon)=>Performance):Delve|undefined{
+export function venture(delve:Delve|undefined,{dungeons,state,team,still,first}:{dungeons:Dungeon[];state?:ExpeditionState;team:GuildTeammate[];still:boolean;first:boolean},begin:(floor:Floor,dungeon:Dungeon)=>Performance):Delve|undefined{
  const key=JSON.stringify(state),dungeon=dungeons.find(({id})=>id===state?.dungeon),settled=first||!!delve?.crew.members.size;
  const entering=!!state&&!!dungeon&&delve?.key!==key;
  if(entering){const floor=generateFloor(state.seed,state.size);delve={key,dungeon,state,floor,crew:begin(floor,dungeon)};}
@@ -37,7 +35,7 @@ const memberFrame=({id,species,partnerOf,p,tile,direction,walking,overPool,trap,
  play:play&&playFrame(play)
 });
 export class Stage {
- private delve?:Delve;private team:Teammate[]=[];private scene='';private first=true;private title=0;private at=0;private moved=true;private still=false;private auto?:string;
+ private delve?:Delve;private team:GuildTeammate[]=[];private scene='';private first=true;private title=0;private at=0;private moved=true;private still=false;private auto?:string;
  private readonly seen=new Map<string,Seen>();private readonly director=new Director();private readonly clearing:Clearing;
  constructor(private readonly pack:Pack,private readonly castFor:(dungeon:string,seed:number)=>Promise<Species[]>,private readonly changed:()=>void,private readonly now:()=>number=Date.now){
   this.clearing=new Clearing(new Placement(),!!pack.dungeons);

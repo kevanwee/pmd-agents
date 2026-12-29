@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextMove,playMove} from '../src/battle';
-import type {Move,MoveSet} from '../src/moves';
+import {nextMove,playMove,type Move,type MoveSet} from 'dungeon-engine/dungeon';
 import {moveData} from './fixtures';
 const animation={file:'a.png',w:16,h:16,rows:1,durations:[6,6,6],anchors:[[[8,8],[8,8],[8,8]]],hit:1};
 const species={animations:{Attack:animation,Charge:animation}},data=moveData();

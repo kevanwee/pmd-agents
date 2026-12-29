@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Stage,INTERVAL,TITLE_LENGTH,type Company,type StageFrame} from '../src/stage';
 import {Playback} from '../src/playback';
 import {characterOf,guildOf,isUncertain} from '../src/guild';
-import type {Activity,Agent} from '../src/core';
+import type {Activity,Agent} from 'dungeon-engine/agents';
 import type {ExpeditionState} from '../src/expedition';
 import type {Pack,Species} from '../src/world';
 import {dungeonData,moveData} from './fixtures';
@@ -30,7 +30,7 @@ test('two views fed the same frames show the same fight at the same moment',asyn
   for(const delta of [16,17,17])views[0].step(delta);for(const delta of [10,24,16])views[1].step(delta);
   const [one,other]=views;assert.deepEqual(looks(one),looks(other));
   for(const [id,member] of one.members){near(member.p.x,other.members.get(id)!.p.x);near(member.p.y,other.members.get(id)!.p.y);}
-  for(const {play,foe} of one.members.values())if(play&&foe?.species)fought.add(play.move.name+':'+foe.species.id);
+  for(const {play,foe} of one.members.values())if(play&&foe?.species)fought.add(play.move.name+':'+foe.id);
   for(const [n,foe] of one.foes.entries()){near(foe.p.x,other.foes[n].p.x);near(foe.p.y,other.foes[n].p.y);if(foe.action==='Walk')walked++;if(foe.play)answered++;}
  }
  assert.ok(fought.size>1,'fights were played: '+[...fought]);assert.ok(walked>100&&answered>10,'wild Pokémon walk and answer: '+walked+' '+answered);

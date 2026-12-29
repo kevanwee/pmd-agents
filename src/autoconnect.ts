@@ -1,11 +1,8 @@
-import {createHash,randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {mkdir,readdir,readFile,stat,writeFile,rename,unlink} from 'node:fs/promises';
-import {resolve,dirname,join} from 'node:path';
-import {realpathSync} from 'node:fs';
-import {processGone,removeAbandoned} from './abandoned';
-function canonical(path:string){let p=resolve(path);try{p=realpathSync.native(p);}catch{}return process.platform==='win32'?p.toLowerCase():p;}
-export function workspaceKey(path:string){return createHash('sha256').update(canonical(path)).digest('hex');}
-function scope(path:string){const parents:string[]=[];for(let p=canonical(path);;p=dirname(p)){parents.push(workspaceKey(p));if(dirname(p)===p)break;}return {key:parents[0],parents};}
+import {dirname,join} from 'node:path';
+import {canonicalPath,folderKey,processGone,removeAbandoned} from 'dungeon-engine/agents';
+function scope(path:string){const parents:string[]=[];for(let p=canonicalPath(path);;p=dirname(p)){parents.push(folderKey(p));if(dirname(p)===p)break;}return {key:parents[0],parents};}
 interface Lease {id:string;pid:number;at:number;scopes:ReturnType<typeof scope>[]}
 const LEASE_LIFETIME_MS=30000;
 const expired=(renewedAt:number)=>Date.now()-renewedAt>LEASE_LIFETIME_MS;

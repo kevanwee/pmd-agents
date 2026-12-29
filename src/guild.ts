@@ -1,5 +1,7 @@
-import {status,type Agent} from './core';
+import {status,type Agent} from 'dungeon-engine/agents/state';
+import type {Teammate} from 'dungeon-engine/dungeon';
 import type {Pack,Species} from './world';
+export interface GuildTeammate extends Teammate {agent:Agent;species:Species}
 export type Connections=Record<string,{connection?:string}|undefined>;
 const UNCERTAIN=['Status unconfirmed','Observation unavailable','Observation paused'];
 export function guildOf(agents:Agent[],links:Record<string,string>):Agent[]{

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GuildStore,helpersOf,status,validEvent,type Agent,type Event} from '../src/core';
-import {normalize} from '../src/provider';
-import {slots,clearPath,walkable,frameAt} from '../src/world';
+import {GuildStore,helpersOf,status,validEvent,type Agent,type Event,normalize} from 'dungeon-engine/agents';
+import {frameAt} from 'dungeon-engine/dungeon';
+import {slots,clearPath,walkable} from '../src/world';
 let seq=0;
 const event=(kind:Event['kind'],extra:Partial<Event>={}):Event=>({v:1,id:'e'+(++seq),session:'codex:one',provider:'codex',kind,at:Date.now(),...extra});
 test('a command that is still open stays confirmed for as long as Claude Code lets one run',()=>{

@@ -1,5 +1,5 @@
 import {LAST_DEX} from '../gamedata';
-import type {Crossing} from '../dungeons';
+import type {Crossing} from 'dungeon-engine/dungeon';
 import {Archive} from './archive';
 import {Canvas} from './canvas';
 import {dexKey,rowsOf} from './table';

@@ -195,6 +195,7 @@
     "test:package": "node tests/run-extension.mjs --package"
   },
   "devDependencies": {
+    "dungeon-engine": "file:vendor/dungeon-engine-1.0.0.tgz",
     "@types/node": "^26.6.4",
     "@types/vscode": "1.109.0",
     "@vscode/test-electron": "^3.1.0",

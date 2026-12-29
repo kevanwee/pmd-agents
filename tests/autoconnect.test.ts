@@ -4,19 +4,18 @@ import {mkdtemp,mkdir,rm,readFile,readdir,utimes,writeFile} from 'node:fs/promis
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {WorkspaceLease,workspaceKey} from '../src/autoconnect';
-import {Sessions} from '../src/sessions';
-import type {Event} from '../src/core';
+import {WorkspaceLease} from '../src/autoconnect';
+import {Sessions,folderKey,type Event} from 'dungeon-engine/agents';
 test('workspace leases handle reload, overlap, unrelated windows and stale registrations',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pmd-auto-')),dir=join(root,'leases'),a=new WorkspaceLease(dir),b=new WorkspaceLease(dir),folder=join(root,'project');
  try{
-  await a.refresh([folder]);assert.ok(a.eligible.has(workspaceKey(folder)));
+  await a.refresh([folder]);assert.ok(a.eligible.has(folderKey(folder)));
   await b.refresh([folder]);await a.refresh([folder]);assert.equal(a.state,'ambiguous');assert.equal(b.state,'ambiguous');assert.equal(a.eligible.size,0);
   await b.refresh([join(folder,'nested')]);await a.refresh([folder]);assert.equal(a.state,'ambiguous');
   await b.refresh([folder+'-different']);await a.refresh([folder]);assert.equal(a.state,'single');
   for(const name of await readdir(dir)){const saved=await readFile(join(dir,name),'utf8');assert.ok(!saved.includes('project'));assert.ok(!saved.includes(root));}
   await a.dispose();const resumed=new WorkspaceLease(dir);await resumed.refresh([folder]);assert.equal(resumed.state,'single');await resumed.dispose();
-  await writeFile(join(dir,'bad.json'),JSON.stringify({id:'old',pid:process.pid,at:Date.now()-60000,scopes:[{key:workspaceKey(folder),parents:[workspaceKey(folder)]}]}));
+  await writeFile(join(dir,'bad.json'),JSON.stringify({id:'old',pid:process.pid,at:Date.now()-60000,scopes:[{key:folderKey(folder),parents:[folderKey(folder)]}]}));
   await b.refresh([folder]);assert.equal(b.state,'single');
  }finally{await a.dispose();await b.dispose();await rm(root,{recursive:true,force:true});}
 });

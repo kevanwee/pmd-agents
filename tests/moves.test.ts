@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {loadPack} from '../src/assets';
 import {DATA_REV} from '../src/gamedata';
-import {movesFor,parseMoves} from '../src/moves';
+import {movesFor,parseMoves} from 'dungeon-engine/dungeon';
 import {moveData,writePack} from './fixtures';
 async function withPack(moves:unknown,check:(root:string)=>Promise<void>){
  const root=await mkdtemp(join(tmpdir(),'pmd-moves-'));

@@ -1,8 +1,7 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {terrainSizes} from '../src/navigation';
-import type {MoveData} from '../src/moves';
-import type {DungeonData} from '../src/dungeons';
+import type {MoveData,DungeonData} from 'dungeon-engine/dungeon';
 import type {Species} from '../src/world';
 const effect=(file:string,attach:'head'|'body'|'ground'='body',loop=false)=>({file,w:10,h:20,rows:1,durations:[[6,6]],origin:[5,10],attach,loop});
 export const moveData=():MoveData=>({
