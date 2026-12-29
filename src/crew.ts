@@ -19,8 +19,8 @@ interface Lingering {act:Act;stance:Stance;left:number}
 type Doing=Act|'follow'|'leave';
 interface Body extends Member {sounded:Set<string>;parent?:string;followed?:string;toolOpen:boolean;lingering?:Lingering;errors:number;trapped?:number;exit:Exit;ending:number;span:number;moves?:MoveSet;overPools:boolean;seed:number;doing?:Doing;goal?:Tile;next?:Tile;route:Tile[];visited:Set<Room>;picks:number;paused:number;striking?:number;stance:Stance;landed:boolean;target?:Wild;gone:number;present:number}
 interface Wild extends Foe {route:Tile[];left?:Tile;rest:number;turn:boolean;striking?:number;sounded:Set<string>}
-export const OUT_OF_SIGHT=9,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
-const SPEED=72,RETURN_SPEED=120,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,NEXT_FOE=600,FOE_READY=300,FOE_RETURNS=2500,FOES_PER_ROOM=2,CLEAR_OF_FOES=3,FOE_OFFSET=5,BESIDE=1,FAR=3,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
+export const OUT_OF_SIGHT=14,LINGER=1600,TRAP_TIME=1200,WARP_TIME=700,FAINT_TIME=700;
+const SPEED=72,RETURN_SPEED=160,EXPLORE_PAUSE=600,SCOUT_PAUSE=1200,NEXT_FOE=600,FOE_READY=300,FOE_RETURNS=2500,FOES_PER_ROOM=2,CLEAR_OF_FOES=3,FOE_OFFSET=5,BESIDE=1,FAR=3,HITS_TO_FAINT=3,LONGEST_FAINT=1500,ARRIVAL=1000;
 const STROLL_SPEED=40,STROLL=6,VISITS=.25,SHORTEST_REST=500,LONGEST_REST=2500,CLEAR_OF_STAIRS=2;
 const CALM={state:'idle',action:'Idle',actionTime:0,play:undefined,striking:undefined,turn:false} as const;
 const FADE=300,RISE=40,FOLLOW_COST=3,UNSEEN=.75,FALLEN_BEHIND=3;
@@ -348,7 +348,7 @@ export class Crew {
   if(foe.striking>=play.length)Object.assign(foe,CALM,{elapsed:0});
  }
  private ageFoes(delta:number){
-  const shunned=this.shunned();
+  const shunned=this.shunned(),stood=new Set([...this.bodies.values()].flatMap(body=>[key(body.tile),...this.spotsOf(body)])),taken=new Map(this.wilds.flatMap(foe=>occupied(foe).map(tile=>[key(tile),foe])));
   for(const foe of this.wilds){
    foe.elapsed+=delta;foe.opacity=Math.min(1,foe.opacity+delta/FADE);
    const attacker=[...this.bodies.values()].find(body=>body.target===foe);
@@ -357,7 +357,7 @@ export class Crew {
     if(foe.state==='fainting'&&attacker)this.sound(attacker,{cue:'foeFaint'});
    }else if(foe.state==='fainting'&&foe.elapsed>=faintLength(foe.species)){
     this.foes=this.foes.filter(other=>other!==foe);if(attacker)attacker.target=attacker.foe=undefined;
-   }else if(foe.state==='idle'&&foe.striking===undefined)this.roam(foe,delta,!!attacker,shunned);
+   }else if(foe.state==='idle'&&foe.striking===undefined)this.roam(foe,delta,!!attacker,shunned,next=>stood.has(next)||(taken.get(next)??foe)!==foe,next=>{taken.set(next,foe);});
   }
   this.away=this.foes.length<this.population?this.away+delta:0;
   if(this.away<FOE_RETURNS)return;
@@ -370,15 +370,14 @@ export class Crew {
   const bodies=[...this.bodies.values()].flatMap(({tile,next,goal,span,route})=>[...[tile,next??tile,...alongside(goal??tile,span)].flatMap(at=>near(at,AROUND)),...route]);
   return new Map([...near(this.floor.stairs,NEARBY),...bodies].map(tile=>[key(tile),tile]));
  }
- private roam(foe:Wild,delta:number,sought:boolean,shunned:Map<string,Tile>){
-  const others=this.wilds.filter(other=>other!==foe),taken=new Set([...others.flatMap(occupied).map(key),...[...this.bodies.values()].flatMap(body=>[key(body.tile),...this.spotsOf(body)])]);
+ private roam(foe:Wild,delta:number,sought:boolean,shunned:Map<string,Tile>,blocked:(next:string)=>boolean,take:(next:string)=>void){
   let left=STROLL_SPEED*delta/1000,walked=false;
   if(sought)foe.route=[];
   while(left>0){
    if(!foe.left){
     const next=foe.route.shift();
-    if(!next||taken.has(key(next))||this.lairs.has(key(next))&&shunned.has(key(next))){foe.route=[];break;}
-    foe.left=foe.tile;foe.tile=next;
+    if(!next||blocked(key(next))||this.lairs.has(key(next))&&shunned.has(key(next))){foe.route=[];break;}
+    foe.left=foe.tile;foe.tile=next;take(key(next));
    }
    const to=standing(foe.tile),distance=Math.hypot(to.x-foe.p.x,to.y-foe.p.y);
    foe.direction=facing(foe.p,to);walked=true;
@@ -386,9 +385,10 @@ export class Crew {
    else{foe.p={x:foe.p.x+(to.x-foe.p.x)*left/distance,y:foe.p.y+(to.y-foe.p.y)*left/distance};left=0;}
   }
   this.show(foe,walked?'Walk':'Idle',delta);
-  if(!walked&&!sought&&(foe.rest-=delta)<=0)this.stroll(foe,others,shunned);
+  if(!walked&&!sought&&(foe.rest-=delta)<=0)this.stroll(foe,shunned);
  }
- private stroll(foe:Wild,others:Wild[],shunned:Map<string,Tile>){
+ private stroll(foe:Wild,shunned:Map<string,Tile>){
+  const others=this.wilds.filter(other=>other!==foe);
   const pick=<T>(list:T[])=>list[Math.floor(this.random()*list.length)],bound=(other:Wild)=>other.route.at(-1)??other.tile;
   const here=this.floor.rooms.find(room=>inside(foe.tile,room)),crowd=(room:Room)=>others.filter(other=>inside(bound(other),room)).length;
   const elsewhere=this.floor.rooms.filter(room=>room!==here&&(!here||crowd(room)<=crowd(here)+1));

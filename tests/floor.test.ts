@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateFloor,maskAt,reach,route,sizeFor,GROUND,POOL,WALL,type Floor,type FloorSize,type Tile} from '../src/floor';
-const SIZES:[FloorSize,number,number,number][]=[['small',28,20,4],['medium',42,26,6],['large',56,32,12]];
+const SIZES:[FloorSize,number,number,number][]=[['small',56,36,9],['medium',76,46,12],['large',100,58,20]];
 const at=(floor:Floor,tile:Tile)=>floor.tiles[tile.y*floor.w+tile.x];
 const steps=(from:Tile,path:Tile[])=>path.map((tile,n)=>[n?path[n-1]:from,tile] as const);
 const length=(from:Tile,path:Tile[])=>steps(from,path).reduce((sum,[a,b])=>sum+Math.hypot(a.x-b.x,a.y-b.y),0);

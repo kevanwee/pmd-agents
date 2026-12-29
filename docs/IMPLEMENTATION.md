@@ -748,3 +748,15 @@ All 380 songs and effects render without an error.
   agent has about 5 fights a minute instead of 8. A change of activity, or needing you, ends the answer at once.
 - An agent's flinch never means an error. Errors keep the trap, and only a failed turn makes an agent faint.
 - The site uses the same code, so its artwork now has the moves of its 18 wild Pokémon (3.7 MB in all).
+
+## Bigger floors (29 December 2026)
+
+- Floors are about three times larger: 56 by 36 tiles with 9 rooms for one or two agents, 76 by 46 with 12 for
+  up to five, and 100 by 58 with 20 for more. They were 28 by 20, 42 by 26 and 56 by 32.
+- With two wild Pokémon in each room, 18 to 40 walk around a floor, chosen from 48 species for each floor
+  instead of 32.
+- Agents walk to an opponent, a helper's side or the stairs a third faster, because the ways are longer.
+- A replacement arrives at least 14 tiles from every agent instead of nine, which is outside the opening view up to
+  about 1,000 pixels wide.
+- One step of the scene takes 0.03 to 0.14 ms on the development machine, 20 times a second.
+- The site keeps a floor of about its former size, which is the smallest one now.
