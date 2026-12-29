@@ -10,6 +10,7 @@ from rescue_maps import export as export_any
 from sky_cache import BASE as SKY_BASE, cache_name
 from rescue_moves import export as export_moves
 from rescue_dungeons import export as export_dungeons
+from rescue_ui import export as export_ui
 ROOT=Path(__file__).resolve().parents[1]
 CREDIT='Pokemon Mystery Dungeon: Red Rescue Team; original game artwork, decoded from pinned pret/pmd-red map data. Local reference only.'
 SKY_CREDIT='Pokemon Mystery Dungeon: Explorers of Sky; original game artwork, decoded from pinned pret/pmd-sky map data. Local reference only.'
@@ -81,6 +82,11 @@ def import_scenery(out, manifest):
     records+=[dict(file='sources/dungeons/'+source['file'],source=source['url'],sha256=source['sha256'],distribution='local-reference-only',changes='Unmodified native dungeon data') for source in dungeons['sources']]
     for filename in dungeons['files']:
         records.append(dict(file='dungeons/'+filename,source=dungeons['sources'][0]['url'],sha256=hashlib.sha256((out/'dungeons'/filename).read_bytes()).hexdigest(),distribution='local-reference-only',changes='Decoded tiles, palettes, palette loops and game data'))
+    ui=export_ui(out/'ui',out/'sources/ui')
+    manifest['ui']='ui/ui.json'
+    records+=[dict(file='sources/ui/'+source['file'],source=source['url'],sha256=source['sha256'],distribution='local-reference-only',changes='Unmodified native menu data') for source in ui['sources']]
+    for filename in ui['files']:
+        records.append(dict(file='ui/'+filename,source=ui['sources'][0]['url'],sha256=hashlib.sha256((out/'ui'/filename).read_bytes()).hexdigest(),distribution='local-reference-only',changes='Decoded window frames, cursors, icons and font shapes'))
     replaced={r['file'] for r in records}
     manifest['files']=kept_receipts(manifest.get('files',[]),replaced)+records
     # Keep stable ids for existing saved scene preferences.
@@ -92,4 +98,4 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--output',default=str(ROOT/'assets/local'));args=parser.parse_args();out=Path(args.output)
     path=out/'manifest.json';manifest=import_scenery(out,json.loads(path.read_text(encoding='utf-8')))
     save_manifest(path,manifest)
-    print(f"Imported {len(manifest['maps'])} native Friend Areas and {len(list((out/'moves').glob('*.png')))} move effects and {len(list((out/'dungeons').glob('[0-9]*.png')))} dungeon tilesets; existing Pokemon preserved.")
+    print(f"Imported {len(manifest['maps'])} native Friend Areas and {len(list((out/'moves').glob('*.png')))} move effects and {len(list((out/'dungeons').glob('[0-9]*.png')))} dungeon tilesets and the menu artwork; existing Pokemon preserved.")

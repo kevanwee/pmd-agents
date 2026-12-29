@@ -641,3 +641,16 @@ All 380 songs and effects render without an error.
 - With eight agents and three helpers on a large floor the host uses 4 ms of processor time a second
   and sends about 100 KB a second to each visible view. The desktop helper took all of 200 frames sent
   at that rate, none more than 65 ms after the one before, using 35 ms of processor time a second.
+
+## Red Rescue Team menus (29 December 2026)
+
+- The whole interface now looks like the game's menus: framed windows on its dark blue fill, yellow names,
+  and the arrow on the choice under the pointer or keyboard focus.
+- `scripts/rescue_ui.py` decodes the frames in five colours, the arrows, the selection corners, four icons
+  and the font. It writes the TrueType file itself, so the importer still needs only Pillow. A test draws
+  each sample letter with FreeType and compares every pixel.
+- The content security policy did not change. The files load from the pack like the other artwork, and the
+  native test checks that the desktop widget loads the font.
+- A pack from before this change keeps working with plain CSS frames in the same colours. The browser checks
+  cover both looks at 1440, 538 and 320 pixels.
+- In a narrow window the Pokémon PC header is two short rows, with the search field on the second.

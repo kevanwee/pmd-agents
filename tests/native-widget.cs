@@ -16,6 +16,7 @@ public static class WidgetTests {
  static async Task Until(Func<bool> predicate,string message){var end=DateTime.UtcNow.AddSeconds(20);while(!predicate()&&DateTime.UtcNow<end)await Task.Delay(100);Check(predicate(),message);}
  static Dictionary<string,object> Config(string root,string marker){
   var pack=PmdWidget.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(root,"assets/local/manifest.json")));foreach(var unloaded in new[]{"moves","dungeons","wild"})pack.Remove(unloaded);
+  pack["ui"]=PmdWidget.Json.DeserializeObject(File.ReadAllText(Path.Combine(root,"assets/local",(string)pack["ui"])));
   return new Dictionary<string,object>{{"size",new Dictionary<string,object>{{"width",460},{"height",440}}},{"bounds",new Dictionary<string,object>{{"left",40},{"top",40},{"width",300},{"height",250}}},{"title","PMD widget test"},{"marker",marker},{"applicationPath",Process.GetCurrentProcess().MainModule.FileName},{"profileDirectory",Path.Combine(root,"artifacts/native-profiles",Guid.NewGuid().ToString())},{"mediaDirectory",Path.Combine(root,"media")},{"assetDirectory",Path.Combine(root,"assets/local")},{"focused",false},{"boot",new {pack=pack,assetBase="https://assets.pmd.local/",mode="live",presentation="desktop",agents=new object[0]}}};
  }
  static Dictionary<string,object> Command(string type){return new Dictionary<string,object>{{"type",type}};}
@@ -60,6 +61,7 @@ public static class WidgetTests {
     await a.Browser.CoreWebView2.ExecuteScriptAsync("window.assetLoaded=false;{const i=new Image();i.onload=()=>window.assetLoaded=i.naturalWidth>0;i.src=window.PMD_BOOT.assetBase+window.PMD_BOOT.pack.maps[0].file}");
     await Task.Delay(500);
     Check(await a.Browser.CoreWebView2.ExecuteScriptAsync("window.assetLoaded")=="true","native asset origin loads map images");
+    var font=await a.Browser.CoreWebView2.ExecuteScriptAsync("[...document.fonts].filter(font=>font.family==='Rescue').map(font=>font.status).join()");Check(font=="\"loaded\"","native asset origin loads the menu font: "+font);
     a.WindowState=FormWindowState.Minimized;await Until(()=>!a.Visible,"own minimize hides widget");await Task.Delay(700);Check(!a.Visible,"dismissed widget stays hidden");
     a.Receive(Command("show"));await Until(()=>a.Visible,"manual show restores dismissed widget");
     ownerA.WindowState=FormWindowState.Normal;await Until(()=>!a.Visible,"owner restore hides widget");

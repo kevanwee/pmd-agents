@@ -6,8 +6,9 @@ import {pngSize} from './png';
 import {cachedTypes} from './gamedata';
 import {parseMoves,type MoveData} from './moves';
 import {parseDungeons,type DungeonData} from './dungeons';
+import {parseMenu,type MenuArt} from './menu';
 const PATH=/^[-a-zA-Z0-9_./]+$/;
-const CHECKED_TOGETHER=16,TILE=24,MAX_WILD=128;
+const CHECKED_TOGETHER=16,TILE=24,MAX_WILD=128,TRUETYPE=0x10000;
 async function checkAll<T>(items:T[],check:(item:T)=>Promise<void>){
  const queue=[...items];
  await Promise.all(Array.from({length:CHECKED_TOGETHER},async()=>{for(let item=queue.shift();item!==undefined;item=queue.shift())await check(item);}));
@@ -58,6 +59,15 @@ async function loadDungeons(root:string,name:unknown):Promise<DungeonData> {
  });
  return data;
 }
+export async function loadMenu(directory:string,name:unknown):Promise<MenuArt> {
+ const root=await realpath(directory),art=parseMenu(JSON.parse(await readFile(await safePath(root,name),'utf8')));
+ const font=await header(root,art.font);if(font.length<4||font.readUInt32BE(0)!==TRUETYPE)throw Error('The menu font is damaged');
+ await checkAll(Object.entries(art.pictures),async([picture,{file,width,height}])=>{
+  const size=pngSize(await header(root,file));
+  if(!size||size.width!==width||size.height!==height)throw Error(picture+' has the wrong size');
+ });
+ return art;
+}
 async function usableWild(root:string,wild:unknown,taken:Set<string>):Promise<Pick<Pack,'wild'|'dungeonsError'>> {
  const listed=(Array.isArray(wild)?wild as Species[]:[]).slice(0,MAX_WILD),damaged=new Map<Species,string>();
  await checkAll(listed,async species=>{
@@ -91,11 +101,13 @@ export async function loadPack(directory:string):Promise<Pack> {
   }
  }
  await safePath(root,'PixelifySans.woff2');
- const {moves:movesFile,dungeons:dungeonsFile,wild,...pack}=p as Omit<Pack,'moves'|'dungeons'>&{moves?:unknown;dungeons?:unknown};
- const optional:Pick<Pack,'moves'|'movesError'|'dungeons'|'dungeonsError'|'wild'>={};
+ const {moves:movesFile,dungeons:dungeonsFile,ui:uiFile,wild,...pack}=p as Omit<Pack,'moves'|'dungeons'|'ui'>&{moves?:unknown;dungeons?:unknown;ui?:unknown};
+ const optional:Pick<Pack,'moves'|'movesError'|'dungeons'|'dungeonsError'|'wild'|'ui'|'uiError'>={};
  if(movesFile!==undefined)try{optional.moves=await loadMoves(root,movesFile);}
  catch(error){optional.movesError='Move effects unavailable: '+(error instanceof Error?error.message:'unknown error');}
  if(dungeonsFile!==undefined)try{optional.dungeons=await loadDungeons(root,dungeonsFile);Object.assign(optional,await usableWild(root,wild,ids));}
  catch(error){optional.dungeonsError='Dungeons unavailable: '+(error instanceof Error?error.message:'unknown error');}
+ if(uiFile!==undefined)try{optional.ui=await loadMenu(root,uiFile);}
+ catch(error){optional.uiError='Menu artwork unavailable: '+(error instanceof Error?error.message:'unknown error');}
  return {...pack,...optional,types:await cachedTypes(root)};
 }

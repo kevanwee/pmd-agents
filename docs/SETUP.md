@@ -48,10 +48,10 @@ npm run import:sound -- --output "C:/path/to/your/pack"
 ```
 
 The first adds battle and idle animations to every Pokémon in the pack. The
-second refreshes the maps and adds move effects and ten dungeons with their stairs and trap. The third adds
+second refreshes the maps and adds move effects, the game's menu frames and font, and ten dungeons with their stairs and trap. The third adds
 the wild Pokémon that live in them, almost 900 species, which takes ten to twenty minutes; without it,
-agents battle Substitute in the dungeon. The fourth adds music and sound effects, which stay off
-until you switch them on under **Sound**. All four preserve the roster and session assignments. A failed download leaves completed Pokémon usable; run the
+agents battle Substitute in the dungeon. The fourth adds music and sound effects, which play
+by default; switch them off or set their volumes under **Sound**. All four preserve the roster and session assignments. A failed download leaves completed Pokémon usable; run the
 command again to continue. A battle or idle sheet that is unusable at the source is
 skipped and named; that Pokémon uses another pose instead. Explorers of Sky maps already in the pack are kept when
 skytemple-files is not installed.
