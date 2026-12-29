@@ -2,7 +2,7 @@
   "name": "pmd-agents",
   "type": "module",
   "displayName": "PMD Agents",
-  "description": "A local Pokemon Mystery Dungeon guild for your coding agents",
+  "description": "Shows your Codex and Claude Code sessions as Pokémon in VS Code",
   "version": "1.0.0",
   "publisher": "kevanwee",
   "private": true,

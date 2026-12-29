@@ -760,3 +760,13 @@ All 380 songs and effects render without an error.
   about 1,000 pixels wide.
 - One step of the scene takes 0.03 to 0.14 ms on the development machine, 20 times a second.
 - The site keeps a floor of about its former size, which is the smallest one now.
+
+## Release 1.0.0 (29 December 2026)
+
+- The screenshots, the two README animations and the tour show the bigger floors and the walking wild Pokémon.
+- In the old tour, captions went dark for a moment after some cuts. The brightness is now animated as a plain
+  number, and measuring every frame shows no such dip.
+- The README, the release notes and the extension's description say what the product does, without slogans.
+- Checked before the release: `npm run check` (351 tests), the browser, dungeon, widget, training, site and native
+  suites, the package in an empty profile, and the extension in a real VS Code window.
+- Not checked live: approvals and subagents in the VS Code chats of either client.
