@@ -3,11 +3,19 @@ import {mkdir,open,readFile,rename,unlink,writeFile} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 
+const REFUSED=['EPERM','EACCES','EBUSY'];
+async function replace(from:string,to:string,deadline:number){
+ for(;;){
+  try{return await rename(from,to);}
+  catch(error){if(!REFUSED.includes((error as NodeJS.ErrnoException).code!)||Date.now()>=deadline)throw error;}
+  await delay(5);
+ }
+}
 /** Unique temporary names also work when separate extension hosts share a pack. */
-export async function atomicWrite(path:string,data:string|Uint8Array){
+export async function atomicWrite(path:string,data:string|Uint8Array,timeout=2000){
  await mkdir(dirname(path),{recursive:true});
  const temporary=path+'.'+randomUUID()+'.tmp';
- try{await writeFile(temporary,data,{flag:'wx'});await rename(temporary,path);}
+ try{await writeFile(temporary,data,{flag:'wx'});await replace(temporary,path,Date.now()+timeout);}
  finally{await unlink(temporary).catch(()=>{});}
 }
 /** Serialize read/modify/write across processes. Never steal a live or unknown owner's lock.

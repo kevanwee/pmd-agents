@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -65,4 +65,16 @@ test('many writers in one process take turns, even while Windows is still deleti
   }));
   assert.equal(done,360);assert.deepEqual(await readdir(dir),[]);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('writers of one file all succeed although Windows refuses a replacement during another',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pmd-replace-'));
+ try{
+  for(let round=0;round<20;round++)await Promise.all(Array.from({length:8},(_,n)=>atomicWrite(join(dir,'shared'),'writer '+n)));
+  assert.match(await readFile(join(dir,'shared'),'utf8'),/^writer \d$/);assert.deepEqual(await readdir(dir),['shared']);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('a file that can never be replaced is reported',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pmd-refused-'));
+ try{await mkdir(join(dir,'taken','inside'),{recursive:true});await assert.rejects(atomicWrite(join(dir,'taken'),'text',50));assert.deepEqual(await readdir(dir),['taken']);}
+ finally{await rm(dir,{recursive:true,force:true});}
 });
