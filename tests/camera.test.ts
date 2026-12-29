@@ -78,6 +78,11 @@ test('the closest dungeon view is two screen pixels to one, and it opens farther
  zoom.by('dungeon',1);assert.equal(zoom.scale('dungeon'),2);
  zoom.by('dungeon',-1);zoom.by('dungeon',-1);assert.equal(zoom.scale('dungeon'),1);assert.equal(zoom.can('dungeon',-1),false);
 });
+test('a view opens at the zoom it was left at',()=>{
+ const zoom=new Zoom();zoom.by('base',1);zoom.by('dungeon',-1);
+ const reopened=new Zoom(zoom.levels);assert.equal(reopened.scale('base'),zoom.scale('base'));assert.equal(reopened.scale('dungeon'),1);
+ for(const unusable of [{base:9,dungeon:-1},{},{base:.5,dungeon:.5}]){const fresh=new Zoom(unusable);assert.equal(fresh.scale('base'),1);assert.equal(fresh.scale('dungeon'),1.5);}
+});
 test('the base opens on the whole map and keeps its own zoom',()=>{
  const zoom=new Zoom();assert.equal(zoom.scale('base'),1);assert.equal(zoom.can('base',-1),false);
  zoom.by('base',1);assert.ok(zoom.scale('base')>1);assert.equal(zoom.scale('dungeon'),1.5);

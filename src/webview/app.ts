@@ -16,13 +16,13 @@ import {Clearing,terrainOf,trainsAtBase,type Resident} from '../clearing';
 import {characterOf,displayStatus as statusOf,guildOf,isUncertain} from '../guild';
 import {Playback} from '../playback';
 import {TITLE_FADE,TITLE_LENGTH,teamOf,venture,type Delve,type StageFrame} from '../stage';
-import {Director,Zoom,candidateOf,edgeMarker,glide,origin} from '../camera';
+import {Director,Zoom,type Levels,candidateOf,edgeMarker,glide,origin} from '../camera';
 import {drawLive,paintFloor,plainFloor,spreadMarkers,type Marker,type Painted} from './dungeon';
 import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
 import {MENU_FONT,applyTheme} from './theme';
-declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
+declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';zoom?:Levels;quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
 const pack=boot.pack;
@@ -99,7 +99,7 @@ const still=()=>quiet||reduced.matches;
 interface Picture {of?:Delve;time:number;painted?:Painted;sheet?:HTMLImageElement}
 interface Leaver {species:Species;p:Point;direction:number;left:number}
 const LEAVE_TIME=400,HURT_SPARKS=300,NEARBY=.4,OUTSIDE=60,HOVER=6,WATERLINE=3,MARKER=24,FRAMES_TIMED=120;
-const director=new Director(),zoom=new Zoom();
+const director=new Director(),zoom=new Zoom(boot.zoom);
 let hostExpedition=boot.expedition,demoExpedition=new Expedition(),delve:Delve|undefined,picture:Picture={time:0},firstDisplay=true;
 const seen=new Map<string,Seen>();
 let titleLeft=0,waiting=new Map<string,boolean>();
@@ -572,7 +572,7 @@ app.addEventListener('focusout',e=>{if(e.target instanceof HTMLSelectElement)set
 app.querySelector('#quiet')!.addEventListener('click',()=>{quiet=!quiet;send({type:'quiet',quiet});host?.setState({...host.getState(),quiet,scene:scene()?.id});render();restart();});
 app.querySelector('#scene')!.addEventListener('change',()=>{sceneId=(app.querySelector('#scene') as HTMLSelectElement).value;pan={x:0,y:0};worldTime=0;host?.setState({...host.getState(),quiet,scene:sceneId});send({type:'scene',id:sceneId});render();});
 const WHEEL_NOTCH=80;let wheeled=0;
-function zoomBy(step:1|-1){zoom.by(place,step);showPlace();draw(0);}
+function zoomBy(step:1|-1){if(!zoom.can(place,step))return;zoom.by(place,step);send({type:'zoom',levels:zoom.levels});showPlace();draw(0);}
 for(const [button,step] of zoomButtons)button.addEventListener('click',()=>zoomBy(step));
 canvas.addEventListener('wheel',event=>{event.preventDefault();wheeled+=event.deltaY;if(Math.abs(wheeled)>=WHEEL_NOTCH){zoomBy(wheeled<0?1:-1);wheeled=0;}},{passive:false});
 app.querySelector('#auto')!.addEventListener('click',chooseForMe);

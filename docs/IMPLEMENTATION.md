@@ -654,3 +654,13 @@ All 380 songs and effects render without an error.
 - A pack from before this change keeps working with plain CSS frames in the same colours. The browser checks
   cover both looks at 1440, 538 and 320 pixels.
 - In a narrow window the Pokémon PC header is two short rows, with the search field on the second.
+
+## Remembered zoom and pop-out size (29 December 2026)
+
+- Each view kept its zoom only while it was open, and the pop-out always opened at the size in its
+  settings. Both now come back in the next VS Code window, in any workspace.
+- `src/remembered.ts` keeps them in the extension's global state: one zoom per view, because a level that
+  suits the full guild is too close for the pop-out, and one size for the pop-out.
+- Alternative: writing the new size into the settings. The width and the height are two settings, so each
+  resize would pass through a half-changed size and resize the pop-outs of other open windows.
+- Changing either size setting forgets the remembered size, so a setting never looks ignored.
