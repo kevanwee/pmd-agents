@@ -613,7 +613,6 @@ All 380 songs and effects render without an error.
   machines, own type first. Only moves that Red Rescue Team can draw are used. An older pack still
   works and keeps the lists by type.
 - Upgrade the extension before the pack: 0.7.102 and earlier refuse move data with this many species.
-- The README animations, the site clips and the ten-second tour still show the earlier battles.
 
 ## A wider camera and one place to choose a Pokémon (29 December 2026)
 
@@ -664,3 +663,13 @@ All 380 songs and effects render without an error.
 - Alternative: writing the new size into the settings. The width and the height are two settings, so each
   resize would pass through a half-changed size and resize the pop-outs of other open windows.
 - Changing either size setting forgets the remembered size, so a setting never looks ignored.
+
+## New recordings, site look and roadmap (29 December 2026)
+
+- The README animations and screenshots, the site clips and the ten-second tour show the current battles
+  and the Red Rescue Team menus.
+- `npm run record` films the site's scenes at a closer zoom than the views open at, so the Pokémon stay
+  readable behind the text.
+- The site uses the menu colours with plain frames and Pixelify Sans. The game's font and frames appear only
+  inside recordings, because the repository does not carry artwork files.
+- `docs/ROADMAP.md` is a proposal, not a commitment.

@@ -9,7 +9,7 @@ Codex and Claude Code sessions appear in VS Code as Pokémon. They rest at a bas
 [![Release](https://img.shields.io/github/v/release/kevanwee/pmd-agents?color=529b72)](https://github.com/kevanwee/pmd-agents/releases/latest)
 [![Checks](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml)
 
-[Install](#install) · [What you see](#what-you-see) · [Technical guide](docs/TECHNICAL.md) · [Troubleshooting](docs/SETUP.md)
+[Install](#install) · [What you see](#what-you-see) · [Technical guide](docs/TECHNICAL.md) · [Roadmap](docs/ROADMAP.md) · [Troubleshooting](docs/SETUP.md)
 
 ## What you see
 
@@ -28,17 +28,19 @@ Battles are decoration. Winning one never means that the code works, and "Turn f
 
 ## Keep an eye on them while you do something else
 
-<img src="docs/screenshots/widget.gif" width="460" alt="The desktop widget. Each agent has a card, and the card of the one that needs approval turns red" />
+<img src="docs/screenshots/widget.gif" width="460" alt="The desktop widget. Each agent has a card, and the card of the one that needs approval turns red. Its frames and font are the game's" />
 
 - **In the sidebar.** A small guild lives in Explorer in every trusted window.
 - **On your desktop.** Minimize VS Code on Windows and the guild stays on top of your other apps.
 - **One click to find anyone.** Click a card and the camera follows that agent. On **Auto** it goes to whoever needs you first.
+- **It stays how you left it.** Zoom with the mouse wheel and resize the pop-out once. The next VS Code window opens the same way.
 
 ## Make the team yours
 
 - Pick any drawn Pokémon or form from the storage system, and list favorites for new agents to spawn as.
 - Explore ten dungeons with more than 800 wild Pokémon. Swimmers cross water, Fire types cross lava, and the rest walk around.
 - Rest in any of 57 Friend Areas from Red Rescue Team.
+- Look at the game's own menu frames, arrow cursor and font, read from your artwork.
 - Hear the game's own music and effects. **Sound** has a switch and a volume for each.
 
 ![The storage system open on Box 1, with Charmander's forms listed](docs/screenshots/storage.png)
@@ -78,7 +80,7 @@ Yes. PMD Agents reads the local activity records that Codex and Claude Code alre
 - Codex runs most file reads as commands, so its Pokémon battles more than it scouts.
 - If two VS Code windows share a folder, automatic attachment pauses and you choose which one shows the chat.
 
-The [technical guide](docs/TECHNICAL.md) covers how sessions are found, what each client supports, settings and development.
+The [technical guide](docs/TECHNICAL.md) covers how sessions are found, what each client supports, settings and development. The [roadmap](docs/ROADMAP.md) lists what could come next.
 
 ## Credits
 
