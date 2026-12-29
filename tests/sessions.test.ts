@@ -74,6 +74,12 @@ test('auto-attach spawns discovered sessions by default, releases only its own a
  s.mark('codex:manual','unavailable');s.receive(e('codex:lost','turn'),false,{source:'transcript'});s.mark('codex:lost','unavailable');s.autoAttach(true);
  assert.equal(s.store.agents.get('codex:lost')!.attached,false,'a source that is not observing is not spawned');
 });
+test('a subagent of a removed session stays away too',()=>{
+ const s=new Sessions(['codex:gone']);
+ for(const parent of ['codex:gone','codex:here'])s.receive(e(parent+':child','turn',{parent}),false,{source:'transcript',workspace:'w'});
+ s.autoConnect(new Set(['w']));s.autoAttach(true);
+ assert.equal(s.store.agents.get('codex:gone:child')!.attached,false);assert.equal(s.store.agents.get('codex:here:child')!.attached,true);
+});
 test('workspace evidence upgrades an auto-attached hook; a direct startup binds it to its window',()=>{
  const s=new Sessions(),now=Date.now();
  s.receive(e('claude:a','turn',{at:now}),false,{source:'hook'},now);s.autoAttach(true);

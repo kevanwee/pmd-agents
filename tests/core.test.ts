@@ -43,6 +43,14 @@ test('late events cannot revive a closed session',()=>{
  const s=new GuildStore();s.apply(event('end'));s.apply(event('tool-start',{tool:'a'}));
  assert.equal(status(s.snapshot()[0]),'Session closed');
 });
+test('a closed subagent is back at work when it gets another message, and only then',()=>{
+ const s=new GuildStore(),at=Date.now()-1000,child=(kind:Event['kind'],after:number,extra={})=>s.apply(event(kind,{session:'claude:one:child',parent:'claude:one',at:at+after,...extra}));
+ child('turn',0);child('end',100);
+ assert.equal(child('tool-end',110,{tool:'a'}),false);assert.equal(child('turn',50),false,'an older start arrived late');
+ assert.equal(status(s.snapshot()[0]),'Session closed');
+ child('turn',200);assert.equal(status(s.snapshot()[0]),'Working');
+ child('end',300);assert.equal(status(s.snapshot()[0]),'Session closed');
+});
 test('late tool ends without turn IDs do not restart a finished turn',()=>{
  const s=new GuildStore();s.apply(event('tool-start',{tool:'a'}));s.apply(event('finish'));
  assert.equal(s.apply(event('tool-end',{tool:'a'})),false);assert.equal(s.snapshot()[0].activity,'idle');

@@ -770,3 +770,20 @@ All 380 songs and effects render without an error.
 - Checked before the release: `npm run check` (351 tests), the browser, dungeon, widget, training, site and native
   suites, the package in an empty profile, and the extension in a real VS Code window.
 - Not checked live: approvals and subagents in the VS Code chats of either client.
+
+## Subagents that run in the background or resume: 1.0.1 (29 December 2026)
+
+- A live test in a Claude Code 2.1.358 chat in VS Code found two gaps. A finished subagent that got another message
+  stayed hidden, and without hooks a background subagent was never shown.
+- A closed session opens again when a newer turn starts in it. Late tool results and older events still cannot
+  reopen it.
+- The observer now also reads `<chat>/subagents/agent-<id>.jsonl`. It keeps the kind of tool and the time, never
+  text. A subagent has the same identity there as in the hooks, so it never appears twice.
+- A subagent ends at `toolEndsTurn`, a normal end of turn, an interruption or an API error. All 227 subagent files
+  on the development machine, from 2.1.77 to 2.1.358, fit the first two.
+- It follows the 16 most recent subagents that wrote something in the last ten minutes. It looks for new ones when a
+  call starts, when it returns, and every ten seconds.
+- Subagents of a session that you removed stay away too.
+- Live result: start, reading, running a command, end and resume, both with hooks and from the files alone. From the
+  files, a new subagent appeared about two seconds after it started.
+- Not checked: approvals in either client, and subagents in Codex.

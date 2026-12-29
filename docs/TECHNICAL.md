@@ -5,10 +5,10 @@ Everything about how PMD Agents works, its limits and how to develop it. For a q
 PMD Agents is a local VS Code extension inspired by [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents). Codex chats, Claude Code sessions and terminal jobs appear as Pokémon that rest in a PMD Friend Area and enter a mystery dungeon when they start working: exploring while they think, scouting while they read, battling wild Pokémon while they edit, and stopping when they need your attention.
 
 [![Checks](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-1.0.0-529b72)](https://github.com/kevanwee/pmd-agents/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-1.0.1-529b72)](https://github.com/kevanwee/pmd-agents/releases/tag/v1.0.1)
 ![VS Code](https://img.shields.io/badge/VS%20Code-1.109%2B-007acc)
 
-> **[Download 1.0.0](https://github.com/kevanwee/pmd-agents/releases/tag/v1.0.0)** for local Windows x64. Game artwork is installed separately. Terminal tracking and live transcript observation of native Codex and Claude chats are verified locally. This is an unofficial fan project; publication does not grant third-party artwork or branding rights.
+> **[Download 1.0.1](https://github.com/kevanwee/pmd-agents/releases/tag/v1.0.1)** for local Windows x64. Game artwork is installed separately. Terminal tracking and live transcript observation of native Codex and Claude chats are verified locally. This is an unofficial fan project; publication does not grant third-party artwork or branding rights.
 
 ## Start here
 
@@ -16,7 +16,7 @@ The installable package is for **local Windows x64 and VS Code 1.109+**. The des
 
 Install the release:
 
-1. Download the [1.0.0 VSIX](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.0/pmd-agents-1.0.0.vsix) and [SHA-256 checksum](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.0/pmd-agents-1.0.0.vsix.sha256). Compare the checksum with `Get-FileHash .\pmd-agents-1.0.0.vsix -Algorithm SHA256`.
+1. Download the [1.0.1 VSIX](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.1/pmd-agents-1.0.1.vsix) and [SHA-256 checksum](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.1/pmd-agents-1.0.1.vsix.sha256). Compare the checksum with `Get-FileHash .\pmd-agents-1.0.1.vsix -Algorithm SHA256`.
 2. In VS Code, run **Extensions: Install from VSIX**, select the download, then **Developer: Reload Window**. Node.js, npm and Python are not needed to install or run the VSIX.
 3. Open **PMD Agents** in Explorer, then **Open guild**. Trust only workspaces you trust to run local extensions.
 4. Press **Set up the artwork**. **The VSIX includes no game artwork**; the button downloads it to `~/.pmd-agents/assets`, or to the folder in `pmdAgents.assetPath`. Without a pack, session observation works but the animated scene is unavailable. To use a pack you already have, select its folder under **Connections → Choose asset pack**. The setup does not establish permission to use the downloaded material; see [Import artwork](#import-artwork).
@@ -39,7 +39,7 @@ The original code uses a [proprietary use licence](../LICENSE): installation and
 - **Shows who is busy by where they are.** Resting teammates stay at the base; working ones enter one of ten Red Rescue Team dungeons on a freshly generated floor, and leave by the stairs when their turn finishes.
 - **Shows one scene everywhere.** The full guild and both widgets play the same scene from the extension: the same wild Pokémon, positions and fights, and the same agent on **Auto**. The agent you pick and the zoom belong to each view.
 - **Finds anyone with one click.** Both widgets have a second screen under the view with a card for every agent. Click one to follow it, or leave **Auto** on: the camera goes to whoever needs you first, then to whoever acted last. An agent you picked is never left; others that need you turn red.
-- **Brings helpers along.** A subagent follows its agent through the dungeon. A subagent that hooks report has its own card; otherwise a wild Pokémon stands in for it while the call is open.
+- **Brings helpers along.** A subagent follows its agent through the dungeon. A subagent that hooks or Claude Code's activity files report has its own card; otherwise a wild Pokémon stands in for it while the call is open.
 - **Goes deeper.** After every 30 finished actions the team moves down a floor, and after five floors to another dungeon.
 - **Makes terrain matter.** Swimmers cross water, Fire types cross lava, and Pokémon that float cross everything. The rest walk around, and every room can always be reached on foot.
 - **Makes activity visible.** Wild Pokémon stand around each floor. An agent walks up to one and fights it with moves its species learns, drawn with Red Rescue Team's own effects. Editing goes through up to five ordinary moves; running a command charges up one of its three strongest. Attention stops a battle immediately.
@@ -139,7 +139,7 @@ npm run package
 
 In VS Code:
 
-1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-1.0.0.vsix`.
+1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-1.0.1.vsix`.
 2. Run **Developer: Reload Window**, then look for **PMD Agents** in Explorer. **Open guild** opens its full controls.
 3. Press **Set up the artwork**, or choose a local pack under **Connections → Choose asset pack**.
 4. Every discovered session spawns a Pokémon as it appears. **Connections → Auto-attach** controls this (and **Workspace auto-connect** the narrower, verified-workspace mode). If another guild window shares the same folders, automatic attachment pauses and you choose the intended session manually.
@@ -170,7 +170,7 @@ at whole multiples.
 | Source | What works today | Practical limit |
 | --- | --- | --- |
 | Codex native VS Code chat | Live transcript observation verified on 0.162.0-alpha.17.2; 0.153 and later 0.x releases are read; hook adapter available | Workspace auto-connect; native hook/approval coverage still needs validation |
-| Claude native VS Code chat | Live 2.1.358 chat discovered and matched to its workspace; 2.1.77 and later 2.1.x releases are read | Live approvals and child-agent lifecycle remain unverified |
+| Claude native VS Code chat | Live 2.1.358 chat discovered and matched to its workspace; 2.1.77 and later 2.1.x releases are read | Subagents verified live on 2.1.358: start, activity, end and resume. Live approvals remain unverified |
 | Claude CLI | Live turn start, activity and finish verified on standalone 2.1.77 and bundled 2.1.296 | Native chat UI, live approvals and child-agent lifecycle remain unverified |
 | VS Code terminal | Open/close, shell command start/end and exit result verified | Without shell integration: terminal presence only |
 | Other agent CLIs | Generic terminal activity | Internal reasoning, tools and children require an adapter |
@@ -231,7 +231,7 @@ Actions that finish in an instant still show their scene for 1.6 seconds, but la
 
 Errors, failed turns and Claude interruptions come from the local transcript, also when observer hooks are installed, so they need local chat observation switched on. While Codex hooks are active, edits, web searches and plan updates appear only if the hooks report them.
 
-Without hooks, a subagent is visible only through the call that started it. A subagent that keeps running in the background after that call returns is not shown.
+Claude Code writes an activity file for each subagent, so its subagents have their own card with or without hooks, also when they run in the background. A card closes when its subagent ends and returns when the subagent gets another message. The files show no approvals; those still need hooks. Without hooks, a Codex subagent is visible only through the call that started it.
 
 A floor grows with the team: 56 × 36 tiles for one or two agents, 76 × 46 for up to five and 100 × 58 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. After 30 finished actions everyone moves a floor deeper, whoever is waiting for you included, and after five floors to another dungeon. The floor number counts actions seen, never progress. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor and the same scene on it.
 

@@ -7,7 +7,7 @@ the most people. Nothing here has a date, and an item can move or be dropped.
 
 | Improvement | Why | Done when |
 | --- | --- | --- |
-| **Check approvals and subagents live** | They are tested with recorded and made-up sessions. Live approvals and subagents in the VS Code chats of both clients are not confirmed yet. | Both are seen working in both clients, with the versions written down. |
+| **Check approvals and subagents live** | Subagents are confirmed live in a Claude Code 2.1.358 chat in VS Code. Approvals in both clients, and subagents in Codex, are not confirmed yet. | Both are seen working in both clients, with the versions written down. |
 
 Done since this list was written:
 

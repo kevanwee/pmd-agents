@@ -1,4 +1,4 @@
-import {GuildStore,type Event} from './core';
+import {GuildStore,type Agent,type Event} from './core';
 import type {Evidence} from './transcripts';
 import {ActivityJournal} from './journal';
 
@@ -15,9 +15,10 @@ export class Sessions {
  constructor(excluded:string[]=[],chosen:string[]=[]){this.excluded=new Set(excluded.slice(-128));this.byHand=new Set(chosen);}
  exclusions(){return [...this.excluded].slice(-128);}
  chosen(){return [...this.byHand].slice(-128);}
+ private removed(agent:Agent){return this.excluded.has(agent.id)||!!agent.parent&&this.excluded.has(agent.parent);}
  autoConnect(eligible:Set<string>){
   for(const a of this.store.agents.values()){
-   const source=this.evidence.get(a.id),allowed=!!source?.workspace&&eligible.has(source.workspace)&&!a.ended&&!this.excluded.has(a.id);
+   const source=this.evidence.get(a.id),allowed=!!source?.workspace&&eligible.has(source.workspace)&&!a.ended&&!this.removed(a);
    if(allowed&&source?.connection==='observing'&&(!a.attached||this.membership.get(a.id)==='auto')){this.store.attach(a.id);this.membership.set(a.id,'workspace');}
    if(!allowed&&this.membership.get(a.id)==='workspace'){this.store.detach(a.id);this.membership.delete(a.id);this.links.delete(a.id);}
   }
@@ -28,7 +29,7 @@ export class Sessions {
  autoAttach(enabled:boolean){
   for(const a of this.store.agents.values()){
    const member=this.membership.get(a.id);
-   if(enabled&&!a.attached&&!a.ended&&!this.excluded.has(a.id)&&this.evidence.get(a.id)?.connection==='observing'){this.store.attach(a.id);this.membership.set(a.id,'auto');}
+   if(enabled&&!a.attached&&!a.ended&&!this.removed(a)&&this.evidence.get(a.id)?.connection==='observing'){this.store.attach(a.id);this.membership.set(a.id,'auto');}
    if(!enabled&&member==='auto'){this.store.detach(a.id);this.membership.delete(a.id);this.links.delete(a.id);}
   }
  }

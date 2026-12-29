@@ -8,6 +8,7 @@ import {GuildStore,status,type Event} from '../src/core';
 import {CodexDirectoryScan} from '../src/discovery';
 import {WorkspaceLease} from '../src/autoconnect';
 import {Sessions} from '../src/sessions';
+import {normalize} from '../src/provider';
 const meta={provider:'codex' as const,id:'private-session',cwd:process.cwd(),version:'0.162.0-alpha.2',client:'VS Code'};
 test('arbitrary projects and new instances discover automatically; changing folders replaces eligibility',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'pmd-any-project-')),a=join(dir,'random-a'),b=join(dir,'random-b');
@@ -130,6 +131,50 @@ test('a new Claude 2.1.296 conversation is discovered after startup and streams 
   assert.ok(events.some(e=>e.kind==='tool-start'));assert.ok(events.some(e=>e.kind==='tool-end'));
   assert.ok(!JSON.stringify(events).includes('private'));assert.equal(watcher.diagnostics.readErrors,0);
  }finally{watcher.dispose();await lease.dispose();await rm(dir,{recursive:true,force:true});}
+});
+test('without hooks, a background subagent is shown from its own activity file until it ends, and again when it resumes',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pmd-subagents-')),root=join(dir,'project'),claudeHome=join(dir,'claude'),logs=join(claudeHome,'projects',root.replace(/[^a-zA-Z0-9-]/g,'-'));
+ const events:Event[]=[],sessions=new Sessions(),lease=new WorkspaceLease(join(dir,'leases'));
+ const watcher=startTranscriptWatcher([root],(e,source)=>{events.push(e);sessions.receive(e,false,source);},{codexHome:join(dir,'codex'),claudeHome,poll:false,onScan:()=>sessions.autoConnect(lease.eligible)});
+ let clock=Date.now()-60000;
+ const record=(type:string,message:object,extra:object={})=>JSON.stringify({type,message,sessionId:'chat',cwd:root,version:'2.1.358',entrypoint:'claude-vscode',uuid:'u'+clock,timestamp:new Date(clock+=1000).toISOString(),...extra})+'\n';
+ const of=(agentId:string)=>({agentId,isSidechain:true}),prompt={role:'user',content:'private prompt'};
+ const call=(id:string,name:string,extra:object)=>record('assistant',{content:[{type:'tool_use',id,name,input:'private'}],stop_reason:'tool_use'},extra);
+ const result=(id:string,extra:object)=>record('user',{role:'user',content:[{type:'tool_result',tool_use_id:id,content:'private'}]},extra);
+ const shown=()=>sessions.store.snapshot().filter(a=>a.parent&&a.attached&&!a.ended).map(a=>status(a,clock));
+ try{
+  await lease.refresh([root]);const folder=join(logs,'chat','subagents'),file=(id:string)=>join(folder,'agent-'+id+'.jsonl');await mkdir(folder,{recursive:true});
+  await writeFile(join(logs,'chat.jsonl'),record('user',prompt)+call('launch','Agent',{})+result('launch',{}));
+  await writeFile(file('one'),record('user',prompt,of('one'))+call('r','Read',of('one')));
+  await writeFile(file('two'),record('user',prompt,of('two')));
+  await writeFile(file('old'),record('user',prompt,of('old')));await utimes(file('old'),new Date(0),new Date(0));
+  await writeFile(file('stray'),record('user',prompt,of('someone-else')));
+  await watcher.rescan();
+  assert.deepEqual(shown().sort(),['Reading / searching','Working']);assert.equal(watcher.diagnostics.files,1,'only chats are counted');
+  const hooked=normalize('claude',{session_id:'chat',agent_id:'one',hook_event_name:'SubagentStart'})!;
+  assert.ok(sessions.store.agents.has(hooked.session),'hooks and files name the same subagent');
+  await appendFile(file('one'),result('r',of('one'))+call('h','SubagentHandback',of('one'))+result('h',{...of('one'),toolEndsTurn:true}));
+  await appendFile(file('two'),record('assistant',{content:[{type:'text',text:'private'}],stop_reason:'end_turn'},of('two')));
+  await watcher.rescan();assert.deepEqual(shown(),[]);
+  await appendFile(file('one'),record('user',prompt,{...of('one'),isMeta:true})+call('b','Bash',of('one')));
+  await watcher.rescan();assert.deepEqual(shown(),['Running command']);
+  assert.ok(!JSON.stringify(events).includes('private'));assert.equal(watcher.diagnostics.readErrors,0);
+ }finally{watcher.dispose();await lease.dispose();await rm(dir,{recursive:true,force:true});}
+});
+for(const [when,delay] of [['at once',0],['after another tool',2500]] as const)test('a subagent that starts '+when+' appears within seconds',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'pmd-quick-')),root=join(dir,'project'),claudeHome=join(dir,'claude'),logs=join(claudeHome,'projects',root.replace(/[^a-zA-Z0-9-]/g,'-'));
+ const record=(type:string,message:object,extra:object={})=>JSON.stringify({type,message,sessionId:'chat',cwd:root,version:'2.1.358',uuid:type,timestamp:new Date().toISOString(),...extra})+'\n';
+ const seen=(wanted:(e:Event)=>boolean)=>new Promise<void>((resolve,reject)=>{const limit=setTimeout(()=>reject(new Error('not seen before the next regular scan')),6000);waiting=e=>{if(wanted(e)){clearTimeout(limit);resolve();}};});
+ let waiting=(_:Event)=>{};await mkdir(join(logs,'chat','subagents'),{recursive:true});const chat=join(logs,'chat.jsonl');await writeFile(chat,record('user',{role:'user',content:'x'}));
+ const started=seen(e=>e.kind==='turn'),watcher=startTranscriptWatcher([root],e=>waiting(e),{codexHome:join(dir,'codex'),claudeHome});
+ try{
+  await started;const child=seen(e=>!!e.parent);
+  await appendFile(chat,record('assistant',{content:[{type:'tool_use',id:'a',name:'Agent'}],stop_reason:'tool_use'}));
+  await new Promise(resolve=>setTimeout(resolve,delay));
+  await writeFile(join(logs,'chat','subagents','agent-one.jsonl'),record('user',{role:'user',content:'x'},{agentId:'one',isSidechain:true}));
+  if(delay)await appendFile(chat,record('user',{role:'user',content:[{type:'tool_result',tool_use_id:'a',content:'x'}]}));
+  await child;
+ }finally{watcher.dispose();await rm(dir,{recursive:true,force:true});}
 });
 test('JSONL reader handles split UTF8, stable byte offsets, malformed lines and truncation',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'pmd-tail-')),file=join(dir,'log.jsonl');
