@@ -96,14 +96,14 @@
           "default": 460,
           "minimum": 240,
           "maximum": 1200,
-          "description": "Width in pixels of the desktop widget whenever it opens. Its position is remembered per workspace; its size always starts here."
+          "description": "Width in pixels of the desktop widget until you resize it. After that it opens at the size you left it at; changing this setting goes back to the settings."
         },
         "pmdAgents.desktopWidgetHeight": {
           "type": "number",
           "default": 440,
           "minimum": 200,
           "maximum": 1000,
-          "description": "Height in pixels of the desktop widget whenever it opens."
+          "description": "Height in pixels of the desktop widget until you resize it. After that it opens at the size you left it at; changing this setting goes back to the settings."
         },
         "pmdAgents.music": {
           "type": "boolean",

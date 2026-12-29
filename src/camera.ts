@@ -28,8 +28,15 @@ export class Director {
 }
 const LEVELS={base:[1,1.35,1.75],dungeon:[1,1.5,2]};
 export type Place=keyof typeof LEVELS;
+export type Levels=Record<Place,number>;
+const OPENING:Levels={base:0,dungeon:1};
 export class Zoom {
- private readonly level={base:0,dungeon:1};
+ private readonly level:Levels;
+ constructor(saved:Partial<Levels>={}){
+  const level=(place:Place)=>LEVELS[place][saved[place]!]===undefined?OPENING[place]:saved[place]!;
+  this.level={base:level('base'),dungeon:level('dungeon')};
+ }
+ get levels():Levels{return {...this.level};}
  scale(place:Place){return LEVELS[place][this.level[place]];}
  can(place:Place,step:1|-1){return LEVELS[place][this.level[place]+step]!==undefined;}
  by(place:Place,step:1|-1){if(this.can(place,step))this.level[place]+=step;}

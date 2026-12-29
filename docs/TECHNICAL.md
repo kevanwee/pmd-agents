@@ -101,8 +101,12 @@ Minimize or close the widget to dismiss it for that minimize cycle. Restore it
 from its tray icon, **Pop out**, or **PMD Agents: Show Desktop Widget**. You can
 also pop it out while VS Code is open. Each window owns a separate companion;
 closing that window closes its companion. Its position is remembered per
-workspace; it always opens at **PMD Agents: Desktop Widget Width** × **Height**
-(460 × 440 by default), and changing those settings resizes an open widget.
+workspace. Its size is remembered for every VS Code window: it first opens at
+**PMD Agents: Desktop Widget Width** × **Height** (460 × 440 by default), and once
+you resize it, it opens at the size you left. Changing either setting goes back to
+the settings and resizes an open widget. A size from a larger screen is cut to fit
+the current one. The guild, the Explorer widget and the pop-out each remember their
+own zoom, one level for the base and one for dungeons.
 Friend Area/Quiet changes synchronize with the full guild. Once your asset pack is
 set up, the window and tray icon are Appletun, fetched from the pinned SpriteCollab
 revision into the pack with a receipt (never bundled).

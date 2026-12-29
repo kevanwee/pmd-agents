@@ -18,6 +18,7 @@ import {startReceiver} from './receiver';
 import {prepareSetup,installSetup,type HookPlan} from './setup';
 import {loadPack,validateSpecies} from './assets';
 import {loadCast} from './wild';
+import {Remembered} from './remembered';
 import {Speaker,speakingView} from './speaker';
 import {parseSounds} from './sounds';
 import {loadDex,trackerFetch} from './catalog';
@@ -44,6 +45,7 @@ export async function activate(context:vscode.ExtensionContext) {
  const views=new Map<vscode.Webview,()=>boolean>();
  const post=(message:unknown)=>{for(const webview of views.keys())void webview.postMessage(message);desktop?.send({type:'message',message});};
  let desktopShown=false;
+ const remembered=new Remembered(context.globalState);
  const speaker=new Speaker(join(context.globalStorageUri.fsPath,'speaker'),randomUUID());
  const soundSettings=()=>{const c=vscode.workspace.getConfiguration('pmdAgents');return {music:c.get<boolean>('music',true),effects:c.get<boolean>('soundEffects',true),musicVolume:c.get<number>('musicVolume',50),effectsVolume:c.get<number>('soundEffectsVolume',50),speaking:speaker.mine?speakingView({full:!!panel?.visible&&!ownerMinimized,desktop:!!desktop&&desktopShown,widget:!!widget?.visible&&!ownerMinimized}):undefined};};
  const visibility=()=>{for(const [webview,isVisible] of views)void webview.postMessage({type:'visibility',visible:isVisible()&&!ownerMinimized});};
@@ -220,7 +222,7 @@ export async function activate(context:vscode.ExtensionContext) {
   const uri=(...p:string[])=>webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri,...p)).toString();
   const nonce=randomUUID().replaceAll('-','');
   const assetBase=pack?webview.asWebviewUri(vscode.Uri.file(directory)).toString()+'/':'';
-  const boot={pack,assetBase,assetError,presentation,mode:'live',...snapshot(),clients:['openai.chatgpt','anthropic.claude-code'].map(id=>({id,version:vscode.extensions.getExtension(id)?.packageJSON.version||'Not installed'}))};
+  const boot={pack,assetBase,assetError,presentation,zoom:remembered.zoom(presentation),mode:'live',...snapshot(),clients:['openai.chatgpt','anthropic.claude-code'].map(id=>({id,version:vscode.extensions.getExtension(id)?.packageJSON.version||'Not installed'}))};
   desktopBoot={boot:{...boot,presentation:'desktop',assetBase:'https://assets.pmd.local/'},assetDirectory:pack?directory:'',mediaDirectory:join(context.extensionPath,'media')};
   startDesktop();
   webview.html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
@@ -247,6 +249,7 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='wild')void webview.postMessage(await castFor(msg));
     if(msg.type==='sounds')void webview.postMessage(await soundsFor());
     if(msg.type==='sound')await setSound(msg);
+    if(msg.type==='zoom')await remembered.keepZoom(presentation,msg.levels);
     if(msg.type==='rescan')await watcher?.rescan();
     if(msg.type==='addWorkspaceFolder')await vscode.commands.executeCommand('workbench.action.addRootFolder');
     if(msg.type==='character'&&typeof msg.id==='string'&&store.agents.has(msg.id)&&pack?.sprites.some(s=>s.id===msg.species)){
@@ -319,8 +322,7 @@ export async function activate(context:vscode.ExtensionContext) {
   current.onDidChangeViewState(()=>{visibility();publish();});
   await mount(webview,'full');
  }
- /** The size the desktop widget opens at (pmdAgents.desktopWidgetWidth/Height). */
- function widgetSize(){const c=vscode.workspace.getConfiguration('pmdAgents');return {width:c.get<number>('desktopWidgetWidth',460),height:c.get<number>('desktopWidgetHeight',440)};}
+ function configuredSize(){const c=vscode.workspace.getConfiguration('pmdAgents');return {width:c.get<number>('desktopWidgetWidth',460),height:c.get<number>('desktopWidgetHeight',440)};}
  function startDesktop(){
   if(disposed||desktop||!desktopBoot||process.platform!=='win32'||process.arch!=='x64'||vscode.env.remoteName||!vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))return;
   indicator.accessibilityInformation={label:marker};desktopBound=false;desktopShown=false;
@@ -328,7 +330,9 @@ export async function activate(context:vscode.ExtensionContext) {
   const current=desktop=new DesktopWidget(desktopExecutable(context.extensionPath),async message=>{
    if(disposed||desktop!==current)return;
    if(message.type==='desktopBound'){desktopBound=true;indicator.accessibilityInformation={label:'PMD Agents widget'};indicator.tooltip='PMD Agents: desktop widget follows this VS Code window';}
-   if(message.type==='desktopBounds'&&['left','top','width','height'].every(key=>Number.isFinite(message[key])))await context.workspaceState.update('desktopBounds',{left:message.left,top:message.top,width:message.width,height:message.height});
+   if(message.type==='desktopBounds'&&['left','top','width','height'].every(key=>Number.isFinite(message[key]))){
+    await context.workspaceState.update('desktopBounds',{left:message.left,top:message.top});await remembered.keepSize({width:message.width,height:message.height});
+   }
    if(message.type==='desktopState'){ownerMinimized=message.ownerMinimized===true;desktopShown=message.visible===true;visibility();publish();}
    if(message.type==='desktopError'){desktopError=message.error;indicator.tooltip='PMD Agents: '+desktopError;}
    if(message.type==='desktopStopped'){desktop=undefined;desktopBound=false;ownerMinimized=false;visibility();publish();}
@@ -338,13 +342,14 @@ export async function activate(context:vscode.ExtensionContext) {
    if(message.type==='wild')current.send({type:'message',message:await castFor(message)});
    if(message.type==='sounds')current.send({type:'message',message:await soundsFor()});
    if(message.type==='sound')await setSound(message);
+   if(message.type==='zoom')await remembered.keepZoom('desktop',message.levels);
    if(message.type==='scene'&&typeof message.id==='string'){
     const pack=(desktopBoot?.boot as {pack?:Pack})?.pack;
     if(pack?.maps.some(map=>map.id===message.id)){await context.workspaceState.update('scene',message.id);publish();}
    }
    if(message.type==='quiet'&&typeof message.quiet==='boolean'){await context.workspaceState.update('quiet',message.quiet);publish();}
   });
-  desktop.start({...desktopBoot,marker,applicationPath:process.execPath,bounds:context.workspaceState.get('desktopBounds'),size:widgetSize(),title:'PMD Agents - '+(vscode.workspace.name||'VS Code'),profileDirectory:join(context.globalStorageUri.fsPath,'desktop',randomUUID())});
+  desktop.start({...desktopBoot,boot:{...desktopBoot.boot as object,zoom:remembered.zoom('desktop')},marker,applicationPath:process.execPath,bounds:context.workspaceState.get('desktopBounds'),size:remembered.size(configuredSize()),title:'PMD Agents - '+(vscode.workspace.name||'VS Code'),profileDirectory:join(context.globalStorageUri.fsPath,'desktop',randomUUID())});
   const iconRoot=typeof desktopBoot.assetDirectory==='string'?desktopBoot.assetDirectory:'';
   if(iconRoot)void ensureWidgetIcon(iconRoot).then(path=>{if(path&&desktop===current)current.send({type:'icon',path,frameWidth:WIDGET_ICON.frameWidth,frameHeight:WIDGET_ICON.frameHeight});}).catch(()=>{/* The generic icon stays. */});
  }
@@ -366,7 +371,7 @@ export async function activate(context:vscode.ExtensionContext) {
   await (state.focused?speaker.claim():speaker.refresh());publish();
  }),
  vscode.workspace.onDidChangeConfiguration(event=>{if(['music','soundEffects','musicVolume','soundEffectsVolume'].some(name=>event.affectsConfiguration('pmdAgents.'+name)))publish();}),
- vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('pmdAgents.desktopWidgetWidth')||event.affectsConfiguration('pmdAgents.desktopWidgetHeight')){desktop?.send({type:'size',...widgetSize()});return;}if(event.affectsConfiguration('pmdAgents.desktopWidget')){if(vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))startDesktop();else{desktop?.dispose();desktop=undefined;ownerMinimized=false;visibility();publish();}}}),
+ vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('pmdAgents.desktopWidgetWidth')||event.affectsConfiguration('pmdAgents.desktopWidgetHeight')){void remembered.forgetSize();desktop?.send({type:'size',...configuredSize()});return;}if(event.affectsConfiguration('pmdAgents.desktopWidget')){if(vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))startDesktop();else{desktop?.dispose();desktop=undefined;ownerMinimized=false;visibility();publish();}}}),
  {dispose(){disposed=true;desktop?.dispose();for(const handler of handlers.values())handler.dispose();handlers.clear();views.clear();}}
  );
  context.subscriptions.push(vscode.commands.registerCommand('pmdAgents.open',open),

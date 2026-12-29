@@ -50,10 +50,11 @@ public sealed class PmdWidget : Form {
  public PmdWidget(Dictionary<string,object> cfg,Action<object> output,bool bindOnStart=true) {
   config=cfg;emit=output;Text=(string)cfg["title"];TopMost=true;ShowInTaskbar=false;
   FormBorderStyle=FormBorderStyle.Sizable;MaximizeBox=false;MinimizeBox=true;
-  MinimumSize=new Size(240,200);Size=ConfiguredSize(cfg);StartPosition=FormStartPosition.Manual;
-  var screen=Screen.PrimaryScreen.WorkingArea;Location=new Point(screen.Right-Width-20,screen.Bottom-Height-20);
+  MinimumSize=new Size(240,200);StartPosition=FormStartPosition.Manual;
+  var screen=Screen.PrimaryScreen.WorkingArea;var size=RequestedSize(cfg);var corner=new Point(screen.Right-size.Width-20,screen.Bottom-size.Height-20);
   object saved;if(cfg.TryGetValue("bounds",out saved)&&saved is Dictionary<string,object>){
-   var b=(Dictionary<string,object>)saved;try{var r=new Rectangle(Convert.ToInt32(b["left"]),Convert.ToInt32(b["top"]),Width,Height);var area=Screen.FromRectangle(r).WorkingArea;r.Width=Math.Min(r.Width,area.Width);r.Height=Math.Min(r.Height,area.Height);r.X=Math.Max(area.Left,Math.Min(r.X,area.Right-r.Width));r.Y=Math.Max(area.Top,Math.Min(r.Y,area.Bottom-r.Height));Bounds=r;}catch{}}
+   var b=(Dictionary<string,object>)saved;try{corner=new Point(Convert.ToInt32(b["left"]),Convert.ToInt32(b["top"]));}catch{}}
+  Bounds=OnScreen(new Rectangle(corner,size));
   property="PMD.Widget."+(string)cfg["marker"];
   Controls.Add(browser);var handle=Handle;var viewHandle=browser.Handle;
   tray.Text=Text.Length>63?Text.Substring(0,63):Text;
@@ -84,7 +85,7 @@ public sealed class PmdWidget : Form {
    core.WebMessageReceived+=delegate(object sender,CoreWebView2WebMessageReceivedEventArgs e){
     if(e.Source!="https://pmd.local/widget.html")return;
     try{var message=Json.Deserialize<Dictionary<string,object>>(e.WebMessageAsJson);var type=(string)message["type"];
-     if(type=="openGuild")OpenGuild();else if(type=="ready"||type=="scene"||type=="quiet"||type=="wild"||type=="sound"||type=="sounds"||type=="motion")emit(message);
+     if(type=="openGuild")OpenGuild();else if(type=="ready"||type=="scene"||type=="quiet"||type=="wild"||type=="sound"||type=="sounds"||type=="motion"||type=="zoom")emit(message);
     }catch{}
    };
    var boot=Json.Serialize(config["boot"]).Replace("<","\\u003c");
@@ -99,15 +100,18 @@ public sealed class PmdWidget : Form {
   if(type=="message") {var payload=(Dictionary<string,object>)message["message"];if((string)payload["type"]=="snapshot")latest=payload;Message(payload);}
   if(type=="bind")BindForeground();
   if(type=="show"){policy.Show();ApplyVisibility();}
-  if(type=="size"){var size=ConfiguredSize(message);if(WindowState==FormWindowState.Normal){var area=Screen.FromControl(this).WorkingArea;Bounds=new Rectangle(Math.Max(area.Left,Math.Min(Left,area.Right-size.Width)),Math.Max(area.Top,Math.Min(Top,area.Bottom-size.Height)),Math.Min(size.Width,area.Width),Math.Min(size.Height,area.Height));}}
+  if(type=="size"&&WindowState==FormWindowState.Normal)Bounds=OnScreen(new Rectangle(Location,RequestedSize(message)));
   if(type=="icon")ApplyIcon(message);
  }
- /** The configured opening size (pmdAgents.desktopWidgetWidth/Height), clamped like the window itself. */
- internal static Size ConfiguredSize(Dictionary<string,object> source){
+ internal static Size RequestedSize(Dictionary<string,object> source){
   int width=360,height=310;object value;
   var size=source.TryGetValue("size",out value)?value as Dictionary<string,object>:source;
   try{if(size!=null&&size.ContainsKey("width"))width=Convert.ToInt32(size["width"]);if(size!=null&&size.ContainsKey("height"))height=Convert.ToInt32(size["height"]);}catch{}
-  return new Size(Math.Max(240,Math.Min(1200,width)),Math.Max(200,Math.Min(1000,height)));
+  return new Size(Math.Max(240,width),Math.Max(200,height));
+ }
+ static Rectangle OnScreen(Rectangle wanted){
+  var area=Screen.FromRectangle(wanted).WorkingArea;var size=new Size(Math.Min(wanted.Width,area.Width),Math.Min(wanted.Height,area.Height));
+  return new Rectangle(new Point(Math.Max(area.Left,Math.Min(wanted.X,area.Right-size.Width)),Math.Max(area.Top,Math.Min(wanted.Y,area.Bottom-size.Height))),size);
  }
  /** Window and tray icon from a local sprite sheet: the first frame of the front-facing row, trimmed, squared, pixel-scaled. */
  void ApplyIcon(Dictionary<string,object> message){

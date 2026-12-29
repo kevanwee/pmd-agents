@@ -24,7 +24,14 @@ try {
   await page.locator('#widget-open').click();assert.equal((await page.evaluate(()=>window.sent)).at(-1).type,'openGuild');
   if(presentation==='widget'){await page.locator('#widget-desktop').click();assert.equal((await page.evaluate(()=>window.sent)).at(-1).type,'desktop');}
   else assert.equal(await page.locator('#widget-desktop').count(),0);
-  await page.screenshot({path:`artifacts/${presentation}-compact.png`});assert.deepEqual(errors,[]);await page.close();
+  const opening=await page.locator('canvas').getAttribute('data-scale');await page.locator('#zoom-in').click();
+  const zoomed=(await page.evaluate(()=>window.sent)).at(-1);assert.deepEqual(zoomed,{type:'zoom',levels:{base:1,dungeon:1}},'the host learns the zoom');
+  const closer=await page.locator('canvas').getAttribute('data-scale');assert.notEqual(closer,opening);
+  await page.addInitScript(levels=>{let boot;Object.defineProperty(window,'PMD_BOOT',{get:()=>boot,set:value=>{boot={...value,zoom:levels};}});},zoomed.levels);
+  await page.screenshot({path:`artifacts/${presentation}-compact.png`});await page.reload();
+  await page.evaluate(()=>window.postMessage({type:'snapshot',scene:'forest',quiet:false,agents:[{id:'fixture',provider:'codex',attached:true,activity:'working',attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{}}]},'*'));
+  await page.waitForFunction(scale=>document.querySelector('canvas').dataset.scale===scale,closer);
+assert.deepEqual(errors,[]);await page.close();
  }
  console.log('PASS: compact layouts, live session feed, native scenery motion, shared preferences and actionable controls.');
 }finally{await browser.close();preview.close();}

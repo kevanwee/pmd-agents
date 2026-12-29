@@ -119,7 +119,9 @@ export async function run(){
   await vscode.commands.executeCommand('pmdAgents.open');await speaks('full','The open guild plays');
   await vscode.window.tabGroups.close(guildTabs());
   await speaks('widget','The Explorer widget takes over when the guild tab closes');
-  await vscode.commands.executeCommand('pmdAgents.open');assert.equal(guildTabs().length,1,'The guild opens again after it was closed');
+  await vscode.commands.executeCommand('pmdAgents.open');
+  const listed=Date.now()+5000;while(!guildTabs().length&&Date.now()<listed)await new Promise(r=>setTimeout(r,50));
+  assert.equal(guildTabs().length,1,'The guild opens again after it was closed');
   await speaks('full','The reopened guild plays');await vscode.window.tabGroups.close(guildTabs());
   if(process.platform==='win32'){
    const settings=vscode.workspace.getConfiguration('pmdAgents');

@@ -36,9 +36,11 @@ public static class WidgetTests {
     a=new PmdWidget(Config(args[0],markerA),value=>Console.WriteLine(PmdWidget.Json.Serialize(value)),false);
     // Opening size comes from settings; a remembered (smaller) size is ignored, its position kept.
     Check(a.Size==new System.Drawing.Size(460,440),"configured opening size: "+a.Size);Check(a.Left==40&&a.Top==40,"remembered position: "+a.Location);
-    Check(PmdWidget.ConfiguredSize(new Dictionary<string,object>())==new System.Drawing.Size(360,310),"default size without settings");
-    Check(PmdWidget.ConfiguredSize(new Dictionary<string,object>{{"width",5000},{"height",10}})==new System.Drawing.Size(1200,200),"size clamps to the window limits");
+    Check(PmdWidget.RequestedSize(new Dictionary<string,object>())==new System.Drawing.Size(360,310),"default size without settings");
+    Check(PmdWidget.RequestedSize(new Dictionary<string,object>{{"width",1600},{"height",10}})==new System.Drawing.Size(1600,200),"a large remembered size is kept and a tiny one is not");
     var resize=Command("size");resize["width"]=500;resize["height"]=420;a.Receive(resize);Check(a.Size==new System.Drawing.Size(500,420),"a settings change resizes the open widget");
+    var area=Screen.FromControl(a).WorkingArea;resize["width"]=area.Width+500;resize["height"]=area.Height+500;a.Receive(resize);Check(a.Bounds==area,"a size from a larger screen fits this one: "+a.Bounds);
+    resize["width"]=500;resize["height"]=420;a.Receive(resize);
     // Icon: the first frame of the front-facing row, trimmed and squared; the window takes it.
     var sheetPath=Path.Combine(Path.GetTempPath(),"pmd-icon-"+Guid.NewGuid()+".png");
     using(var sheet=new System.Drawing.Bitmap(80,80)){using(var g=System.Drawing.Graphics.FromImage(sheet)){g.Clear(System.Drawing.Color.Transparent);g.FillRectangle(System.Drawing.Brushes.Red,10,12,10,20);g.FillRectangle(System.Drawing.Brushes.Blue,50,0,30,40);g.FillRectangle(System.Drawing.Brushes.Green,0,40,40,40);}sheet.Save(sheetPath);}
