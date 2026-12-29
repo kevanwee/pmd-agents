@@ -36,12 +36,13 @@ export class CodexTranscriptDecoder extends TranscriptDecoder {
 }
 
 export class ClaudeTranscriptDecoder extends TranscriptDecoder {
+  constructor(private readonly agent?: string) { super(); }
   decode(record: any, sessionId: string, emit: Emit) {
-   if(record.sessionId!==sessionId||record.isSidechain)return;
+   if(record.sessionId!==sessionId||(this.agent?record.agentId!==this.agent:record.isSidechain))return;
    const blocks=record.message?.content;
    if(record.type==='user'){
     const resultBlocks=Array.isArray(blocks)?blocks.filter((b:any)=>b?.type==='tool_result'):[];
-    if(resultBlocks.length){for(const b of resultBlocks)if(typeof b.tool_use_id==='string')emit(toolEnd(b.is_error===true),{tool_use_id:b.tool_use_id});}
+    if(resultBlocks.length){for(const b of resultBlocks)if(typeof b.tool_use_id==='string')emit(toolEnd(b.is_error===true),{tool_use_id:b.tool_use_id});if(this.agent&&record.toolEndsTurn===true)emit('Stop');}
     else if(wasInterrupted(blocks))emit('Interrupt');
     else if(record.message?.role==='user'&&!record.toolUseResult){this.turn=record.uuid;emit('UserPromptSubmit');}
    }

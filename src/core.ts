@@ -48,7 +48,10 @@ export class GuildStore {
   }
   a.attached ||= attached;
   if(e.parent) a.parent=e.parent;
-  if(a.ended) return false;
+  if(a.ended){
+   if(e.kind!=='turn'||e.at<=a.lastSeen)return false;
+   a.ended=false;
+  }
   const turnKey=e.session+':'+(e.turn||'');
   if(e.turn && this.settled.has(turnKey) && !['end','session'].includes(e.kind)) return false;
   if(a.turn && e.turn!==a.turn && e.at<a.lastSeen) return false;

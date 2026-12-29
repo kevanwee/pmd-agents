@@ -8,8 +8,11 @@ import type {Event,Provider} from './core';
 import {CodexDirectoryScan} from './discovery';
 import {workspaceKey} from './autoconnect';
 export interface Evidence {source:'transcript'|'hook'|'terminal';version?:string;client?:string;project?:string;workspace?:string;partial?:boolean;connection?:'observing'|'unavailable'|'paused'}
-export interface Metadata {provider:Provider;id:string;cwd:string;version:string;client:string}
+export interface Metadata {provider:Provider;id:string;cwd:string;version:string;client:string;agent?:string}
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex').slice(0,32);
+interface Source {file:string;mtime:number;size:number}
+const SUBAGENT_FILE=/^agent-([\w-]+)\.jsonl$/,SUBAGENT_QUIET=10*60000,MOST_SUBAGENTS=16;
+const SUBAGENT_ENDS=['Stop','StopFailure','Interrupt'];
 const supportsCodex=(version:string)=>Number(/^0\.(\d+)\./.exec(version)?.[1])>=153;
 const supportsClaude=(version:string)=>Number(/^2\.1\.(\d+)$/.exec(version)?.[1])>=77;
 export function metadata(provider:Provider,record:any):Metadata|undefined {
@@ -29,14 +32,16 @@ export function inWorkspace(cwd:string,roots:string[]){
 export class TranscriptParser {
  private readonly decoder: TranscriptDecoder;
  constructor(readonly meta:Metadata) {
-  this.decoder = meta.provider === 'codex' ? new CodexTranscriptDecoder() : new ClaudeTranscriptDecoder();
+  this.decoder = meta.provider === 'codex' ? new CodexTranscriptDecoder() : new ClaudeTranscriptDecoder(meta.agent);
  }
  parse(record:any,offset:string):Event[] {
   if(!record||typeof record!=='object')return [];
   const at=Date.parse(record.timestamp);if(!Number.isFinite(at))return [];
   const results:Event[]=[];
-  const emit=(hook_event_name:string,extra:Record<string,unknown>={},kind?:Event['kind'])=>{
-   const e=normalize(this.meta.provider,{session_id:this.meta.id,hook_event_name,...(this.decoder.currentTurn?{turn_id:this.decoder.currentTurn}:{}),...extra});
+  const {agent}=this.meta;
+  const emit=(name:string,extra:Record<string,unknown>={},kind?:Event['kind'])=>{
+   const hook_event_name=agent&&SUBAGENT_ENDS.includes(name)?'SubagentStop':name;
+   const e=normalize(this.meta.provider,{session_id:this.meta.id,...(agent?{agent_id:agent}:{}),hook_event_name,...(this.decoder.currentTurn?{turn_id:this.decoder.currentTurn}:{}),...extra});
    if(e){if(kind)e.kind=kind;e.id='log:'+hash(this.meta.id+':'+offset+':'+e.kind+':'+String(extra.tool_use_id||''));e.at=at;results.push(e);}
   };
   this.decoder.decode(record,this.meta.id,emit);
@@ -77,14 +82,51 @@ export interface WatchOptions {
  onScan?:()=>void;
 }
 export function startTranscriptWatcher(roots:string[],onEvent:(event:Event,evidence:Evidence)=>void,options:WatchOptions={}){
- const tails=new Map<string,{tail:JsonlTail;id:string;reset:boolean}>();
+ const tails=new Map<string,{tail:JsonlTail;id:string;reset:boolean;meta:Metadata}>();
  const states=new Map<string,Evidence['connection']>();
  const state=(id:string,value:Evidence['connection'])=>{if(!disposed&&states.get(id)!==value){states.set(id,value);options.onState?.(id,value);}};
+ const chats=()=>[...tails.values()].filter(({meta})=>!meta.agent).length;
  let disposed=false,busy=false,lastScan=0;
  const directoryScan=new CodexDirectoryScan();
  const diagnostics={files:0,outsideWorkspace:0,unsupported:0,readErrors:0,lastScan:0,historyFolders:0,historyChecked:0,historyPasses:0,historyCapped:false};
  const codexHome=options.codexHome||process.env.CODEX_HOME||join(homedir(),'.codex');
  const claudeHome=options.claudeHome||process.env.CLAUDE_CONFIG_DIR||join(homedir(),'.claude');
+ const calls=new Set<string>();
+ const launches=(e:Event)=>{
+  if(e.kind==='tool-end')return calls.delete(e.tool!);
+  if(e.kind!=='tool-start'||e.activity!=='delegating')return false;
+  calls.add(e.tool!);return true;
+ };
+ async function follow(f:Source,m:Metadata){
+  const parser=new TranscriptParser(m),root=roots.find(r=>inWorkspace(m.cwd,[r]))!;
+  const evidence:Evidence={source:'transcript',version:m.version,client:m.client,project:basename(m.cwd),workspace:workspaceKey(root),partial:f.size>1048576};
+  const initial=normalize(m.provider,{session_id:m.id,...(m.agent?{agent_id:m.agent}:{}),hook_event_name:'SessionStart'})!;
+  let emitted=false;
+  const entry={tail:null as unknown as JsonlTail,id:initial.session,reset:false,meta:m};
+  const tail=new JsonlTail(f.file,(r,offset)=>{if(!disposed&&!entry.reset)for(const e of parser.parse(r,offset)){emitted=true;if(launches(e))lastScan=0;onEvent(e,evidence);}},()=>{entry.reset=true;});
+  entry.tail=tail;tails.set(f.file,entry);await tail.read(true);
+  if(!emitted&&!m.agent&&!disposed){initial.at=f.mtime;onEvent(initial,evidence);}
+  state(initial.session,'observing');
+ }
+ async function subagentsOf(chat:string,meta:Metadata){
+  const folder=join(chat.slice(0,-'.jsonl'.length),'subagents'),found:(Source&{meta:Metadata})[]=[];
+  for(const name of await readdir(folder).catch(()=>[])){
+   const agent=SUBAGENT_FILE.exec(name)?.[1];if(!agent)continue;
+   const file=join(folder,name),info=await stat(file);
+   if(Date.now()-info.mtimeMs<SUBAGENT_QUIET)found.push({file,mtime:info.mtimeMs,size:info.size,meta:{...meta,agent}});
+  }
+  return found;
+ }
+ async function scanSubagents(selected:Set<string>){
+  const found:(Source&{meta:Metadata})[]=[];
+  for(const [file,{meta}] of tails)if(selected.has(file)&&meta.provider==='claude'&&!meta.agent)
+   try{found.push(...await subagentsOf(file,meta));}catch{diagnostics.readErrors++;}
+  for(const f of found.sort((a,b)=>b.mtime-a.mtime).slice(0,MOST_SUBAGENTS)){
+   if(disposed)return;
+   selected.add(f.file);
+   if(!tails.has(f.file))try{await follow(f,f.meta);}catch{diagnostics.readErrors++;}
+  }
+ }
  async function scan(){
   if(!roots.length)return;
   const dirs:{provider:Provider;dir:string}[]=[];
@@ -95,7 +137,7 @@ export function startTranscriptWatcher(roots:string[],onEvent:(event:Event,evide
   const listed=new Set<string>();
   // A tracked file stays eligible even when its creation-date folder is outside
   // this historical batch. Its mtime still determines the recent-activity limit.
-  for(const [file,entry] of tails)try{
+  for(const [file,entry] of tails)if(!entry.meta.agent)try{
    const info=await stat(file);
    if(Date.now()-info.mtimeMs<43200000){files.push({provider:entry.id.startsWith('codex:')?'codex':'claude',file,mtime:info.mtimeMs,size:info.size});listed.add(file);}
   }catch{/* Missing files become unavailable below. */}
@@ -113,21 +155,12 @@ export function startTranscriptWatcher(roots:string[],onEvent:(event:Event,evide
     if(!m){diagnostics.unsupported++;continue;}
     if(!inWorkspace(m.cwd,roots)){diagnostics.outsideWorkspace++;continue;}
     if(disposed)return;
-    selected.add(f.file);
-    let parser=new TranscriptParser(m);
-    const root=roots.find(r=>inWorkspace(m.cwd,[r]))!;
-    const evidence:Evidence={source:'transcript',version:m.version,client:m.client,project:basename(m.cwd),workspace:workspaceKey(root),partial:f.size>1048576};
-    const initial=normalize(m.provider,{session_id:m.id,hook_event_name:'SessionStart'})!;
-    let emitted=false;
-    const entry={tail:null as unknown as JsonlTail,id:initial.session,reset:false};
-    const tail=new JsonlTail(f.file,(r,offset)=>{if(!disposed&&!entry.reset)for(const e of parser.parse(r,offset)){emitted=true;onEvent(e,evidence);}},()=>{entry.reset=true;});
-    entry.tail=tail;tails.set(f.file,entry);await tail.read(true);
-    if(!emitted&&!disposed){initial.at=f.mtime;onEvent(initial,evidence);}
-    state(initial.session,'observing');
+    selected.add(f.file);await follow(f,m);
    }catch{diagnostics.readErrors++;}
   }
+  await scanSubagents(selected);
   for(const [file,entry] of tails)if(!selected.has(file)){state(entry.id,'unavailable');tails.delete(file);states.delete(entry.id);}
-  diagnostics.files=tails.size;
+  diagnostics.files=chats();
   diagnostics.lastScan=Date.now();if(!disposed)options.onScan?.();
  }
  async function tick(){
@@ -142,7 +175,7 @@ export function startTranscriptWatcher(roots:string[],onEvent:(event:Event,evide
      else state(entry.id,'observing');
     }catch{diagnostics.readErrors++;state(entry.id,'unavailable');}
    }
-   diagnostics.files=tails.size;
+   diagnostics.files=chats();
   }finally{busy=false;}
  }
  const timer=options.poll===false?undefined:setInterval(()=>void tick(),1000);
