@@ -4,7 +4,7 @@ export interface Tile {x:number;y:number}
 export interface Room extends Tile {w:number;h:number}
 export interface Floor {w:number;h:number;tiles:Uint8Array;rooms:Room[];stairs:Tile}
 export interface Reach {cost(tile:Tile):number;path(to:Tile):Tile[]}
-const SHAPES={small:{w:28,h:20,columns:2,rows:2},medium:{w:42,h:26,columns:3,rows:2},large:{w:56,h:32,columns:4,rows:3}};
+const SHAPES={small:{w:56,h:36,columns:3,rows:3,loops:2,pools:4},medium:{w:76,h:46,columns:4,rows:3,loops:3,pools:6},large:{w:100,h:58,columns:5,rows:4,loops:5,pools:10}};
 const EDGE=2,ROOM_GAP=2,MIN_WIDTH=7,MIN_HEIGHT=5,SMALLEST_POOL=6;
 const NEIGHBOURS=[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
 const DIAGONAL=Math.SQRT2;
@@ -14,7 +14,7 @@ export function seeded(seed:number){
  return ()=>{state=state+0x6d2b79f5>>>0;let t=Math.imul(state^state>>>15,state|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/2**32;};
 }
 export function generateFloor(seed:number,size:FloorSize):Floor{
- const {w,h,columns,rows}=SHAPES[size],random=seeded(seed),between=(low:number,high:number)=>low+Math.floor(random()*(high-low+1));
+ const {w,h,columns,rows,loops,pools}=SHAPES[size],random=seeded(seed),between=(low:number,high:number)=>low+Math.floor(random()*(high-low+1));
  const tiles=new Uint8Array(w*h),rooms:Room[]=[];
  const cellWidth=Math.floor((w-2*EDGE)/columns),cellHeight=Math.floor((h-2*EDGE)/rows);
  const dig=(x:number,y:number)=>{tiles[y*w+x]=GROUND;};
@@ -42,9 +42,9 @@ export function generateFloor(seed:number,size:FloorSize):Floor{
   if(from===to){spare.push(pair);continue;}
   corridor(rooms[pair[0]],rooms[pair[1]]);group.forEach((id,n)=>{if(id===to)group[n]=from;});
  }
- for(const [a,b] of spare.slice(0,size==='small'?0:between(1,2)))corridor(rooms[a],rooms[b]);
- for(const [a,b] of size==='small'?spare:spare.slice(2))flood(a,b);
- for(const [a,b] of pairs.slice(0,size==='large'?4:2))flood(a,b);
+ for(const [a,b] of spare.slice(0,loops))corridor(rooms[a],rooms[b]);
+ for(const [a,b] of spare.slice(loops))flood(a,b);
+ for(const [a,b] of pairs.slice(0,pools))flood(a,b);
  function flood(a:number,b:number){
   const start={x:Math.round((rooms[a].x+rooms[b].x)/2+(rooms[a].w+rooms[b].w)/4),y:Math.round((rooms[a].y+rooms[b].y)/2+(rooms[a].h+rooms[b].h)/4)};
   const pool=new Set<number>();let {x,y}=start;
@@ -68,8 +68,9 @@ export function maskAt(floor:Floor,x:number,y:number):number{
 }
 export function reach(floor:Floor,from:Tile,overPools:boolean,blocked:Tile[]=[]):Reach{
  const costs=new Float64Array(floor.w*floor.h).fill(Infinity),previous=new Int32Array(floor.w*floor.h).fill(-1);
- const inTheWay=new Set(blocked.map(({x,y})=>y*floor.w+x));
- const open=(x:number,y:number)=>{const tile=tileAt(floor,x,y);return (tile===GROUND||overPools&&tile===POOL)&&!inTheWay.has(y*floor.w+x);};
+ const passable=floor.tiles.map(tile=>Number(tile===GROUND||overPools&&tile===POOL));
+ for(const {x,y} of blocked)if(tileAt(floor,x,y)!==WALL)passable[y*floor.w+x]=0;
+ const open=(x:number,y:number)=>x>=0&&y>=0&&x<floor.w&&y<floor.h&&passable[y*floor.w+x]===1;
  const start=from.y*floor.w+from.x,queue=[start];costs[start]=0;
  for(let n=0;n<queue.length;n++){
   const index=queue[n],x=index%floor.w,y=Math.floor(index/floor.w);

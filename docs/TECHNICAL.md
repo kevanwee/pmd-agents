@@ -233,7 +233,7 @@ Errors, failed turns and Claude interruptions come from the local transcript, al
 
 Without hooks, a subagent is visible only through the call that started it. A subagent that keeps running in the background after that call returns is not shown.
 
-A floor grows with the team: 28 × 20 tiles for one or two agents, 42 × 26 for up to five and 56 × 32 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. After 30 finished actions everyone moves a floor deeper, whoever is waiting for you included, and after five floors to another dungeon. The floor number counts actions seen, never progress. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor and the same scene on it.
+A floor grows with the team: 56 × 36 tiles for one or two agents, 76 × 46 for up to five and 100 × 58 for more. The team keeps its floor until everyone has been back at base for 20 seconds; the next prompt then starts a new one. After 30 finished actions everyone moves a floor deeper, whoever is waiting for you included, and after five floors to another dungeon. The floor number counts actions seen, never progress. An agent without an event for half an hour, such as a dev server, no longer holds the floor. All views show the same floor and the same scene on it.
 
 A pack without dungeons keeps the earlier scenes: agents train against Substitute in the Friend Area.
 

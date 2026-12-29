@@ -23,7 +23,7 @@ function load(file:string){
 }
 load(tileset.file);
 const sheet=pictures.get(tileset.file)!;await Promise.all([sheet.decode(),document.fonts.load('24px Rescue')]);
-const floor=generateFloor(world.seed,'large'),size={width:floor.w*TILE,height:floor.h*TILE},border=EDGE*TILE;
+const floor=generateFloor(world.seed,'small'),size={width:floor.w*TILE,height:floor.h*TILE},border=EDGE*TILE;
 const surrounded:Floor={...floor,w:floor.w+EDGE*2,h:floor.h+EDGE*2,tiles:new Uint8Array((floor.w+EDGE*2)*(floor.h+EDGE*2))};
 for(let y=0;y<floor.h;y++)surrounded.tiles.set(floor.tiles.subarray(y*floor.w,(y+1)*floor.w),(y+EDGE)*surrounded.w+EDGE);
 const ground=paintFloor(surrounded,tileset,sheet,world.seed),painter=new Painter(ctx,world,load,still,broken);

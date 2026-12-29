@@ -112,6 +112,8 @@ A trap means the tool result was marked as an error. That includes a command tha
 
 ## Floor size and longer tasks
 
+*Changed on 29 December 2026: the owner found these floors too small, so they are now 56 × 36, 76 × 46 and 100 × 58 tiles, larger than the game's. The original reasoning follows.*
+
 A floor never exceeds the game's own maximum of 56 × 32 tiles (1344 × 768 pixels). That is already about six desktop-widget screens wide at 2× zoom, so a larger one would mostly add empty walking. Bigger work gets more floors instead, because nobody can know a task's size when it starts.
 
 - **More agents, larger floor (call).** 1–2 agents: about 28 × 20 tiles. 3–5: about 42 × 26. Six or more: 56 × 32. Partners count. The size is fixed when a floor is created.
@@ -154,7 +156,7 @@ The game's own table labels only a few tilesets. All 56 usable ones were drawn a
 - A Pokémon with fewer than eight attacks there, and every newer one, also uses the moves it learns in the main games that Red Rescue Team can draw. The few without any use a short list for their types **(call)**. Fairy has no Red Rescue Team moves and uses Normal ones.
 - Each move plays its own effect: at the user, in flight, or on the target. Effects without colours of their own use the game's shared palettes.
 - If a sprite lacks an animation, the scene falls back in a fixed order that ends in Attack, Walk or Idle, which every pack has.
-- About two wild Pokémon stand in each room before anyone arrives. An agent walks to the nearest free one. Nobody is ever added for a fight: without a free one in reach, the agent looks through the rooms. A replacement arrives at least nine tiles from every agent.
+- About two wild Pokémon stand in each room before anyone arrives. An agent walks to the nearest free one. Nobody is ever added for a fight: without a free one in reach, the agent looks through the rooms. A replacement arrives at least 14 tiles from every agent.
 - Wild Pokémon walk around their rooms and sometimes to another one, and hold still for the agent that comes to fight them. After each hit they survive, they answer with a move they learn. An agent flinches but never faints from it, because fainting means a failed turn.
 - Wild Pokémon come from the game's spawn list for the dungeon, limited to about 40 species in total **(call)**. They are scenery: no card, no name, and never a species that a teammate is currently using.
 

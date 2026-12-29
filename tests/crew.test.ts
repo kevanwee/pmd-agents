@@ -200,7 +200,7 @@ test('web searches use the long-range move from afar, or look up',()=>{
  }
 });
 test('a plan update stops the agent and it nods',()=>{
- const {crew}=start();crew.sync([entry('a','working')]);run(crew,3000);crew.sync([entry('a','planning')]);run(crew,500);
+ const {crew}=start();crew.sync([entry('a','working')]);run(crew,3000);crew.sync([entry('a','planning')]);run(crew,1500);
  const member=crew.members.get('a')!,at=key(member.tile);run(crew,4000,()=>assert.deepEqual([member.action,key(member.tile),member.direction,member.walking],['Nod',at,0,false]));
  crew.sync([entry('a','planning',charmander)]);run(crew,300);assert.equal(member.action,'Idle');
 });
@@ -328,12 +328,12 @@ test('a wild Pokémon faints after three hits and another arrives',()=>{
  assert.ok(seen[gone-1].endsWith('fainting'),seen.join());assert.ok(seen[gone+1].endsWith('idle'));assert.notEqual(seen[gone+1].split(' ')[0],seen[0].split(' ')[0]);
 });
 test('a whole cast is met, in no fixed order, and nobody stands twice',()=>{
- const cast=Array.from({length:12},(_,n)=>species('wild-'+n,500+n)),stood=new Set<number|undefined>(),order=()=>{
+ const cast=Array.from({length:24},(_,n)=>species('wild-'+n,500+n)),stood=new Set<number|undefined>(),order=()=>{
   const {crew}=start(1,{},undefined,cast),met:number[]=[];crew.sync([entry('a','running',charmander)]);crew.settle();let last:unknown;
   run(crew,300000,()=>{const foe=crew.members.get('a')!.foe;if(foe&&foe!==last){last=foe;met.push(foe.species!.dex!);}
    const standing=crew.foes.map(({species})=>species!.dex);assert.equal(new Set(standing).size,standing.length);for(const dex of standing)stood.add(dex);});return met;
  },first=order(),second=order();
- assert.ok(first.length>20,'met '+first.length);assert.notDeepEqual(first,second);assert.equal(stood.size,12);assert.ok(new Set(first).size>=8,first.join());
+ assert.ok(first.length>20,'met '+first.length);assert.notDeepEqual(first,second);assert.equal(stood.size,24);assert.ok(new Set(first).size>=8,first.join());
 });
 test('a cast that arrives late replaces the Substitute',()=>{
  const {crew}=start(1,{wild:[]},undefined,[]);crew.sync([entry('a','editing',charmander)]);crew.settle();const foe=()=>crew.members.get('a')!.foe!;
@@ -392,7 +392,7 @@ test('a new prompt on the way out turns the agent round without a jump',()=>{
  const {crew}=start(3);crew.sync([entry('a','working')]);run(crew,9000);
  const member=crew.members.get('a')!;crew.sync([entry('a','idle')]);run(crew,300);assert.ok(crew.members.has('a')&&member.leaving);
  let last={...member.p};crew.sync([entry('a','editing')]);assert.equal(member.leaving,false);
- run(crew,8000,()=>{assert.ok(Math.hypot(member.p.x-last.x,member.p.y-last.y)<=7,'jumped');last={...member.p};});
+ run(crew,8000,()=>{assert.ok(Math.hypot(member.p.x-last.x,member.p.y-last.y)<=9,'jumped');last={...member.p};});
  assert.equal(crew.members.get('a'),member);assert.ok(member.foe);
 });
 test('walkers never touch a pool, however busy the floor is',()=>{

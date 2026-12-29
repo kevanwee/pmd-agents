@@ -7,7 +7,7 @@ import type {Workshop} from './rescue/workshop';
 import {seeded} from './floor';
 import {atomicWrite,locked} from './storage';
 import type {Species} from './world';
-export const CAST=32;
+export const CAST=48;
 const TOGETHER=10;
 const FOLDER='wild',MEASURED=/-(Shadow|Offsets)\.png$|\/AnimData\.xml$/;
 const fileOf=(root:string,dex:number)=>resolve(root,FOLDER,String(dex).padStart(4,'0')+'.json');
