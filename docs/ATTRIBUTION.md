@@ -2,7 +2,7 @@
 
 This is a release plan and draft notice, not an asset clearance certificate. The implementation imports an ignored local artwork pack; game artwork is excluded from Git and the VSIX. Current findings and named contributors are in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
-The owner requested GitHub publication with screenshots on 10 October 2026. Curated screenshots in `docs/screenshots` show labelled demo sessions and contain rendered third-party artwork; they retain the credits below. Source artwork files remain excluded. Private session screenshots and probe exports remain in ignored `artifacts`.
+The owner requested GitHub publication with screenshots on 10 October 2026. Curated screenshots in `docs/screenshots` show labelled demo sessions and contain rendered third-party artwork; they retain the credits below. The pictures in `docs/screenshots/menus` are drawn from the menu frames, cursor, font and dungeon tiles of Red Rescue Team (pret/pmd-red) and from SpriteCollab sprites by CHUNSOFT, JFain (Jigglypuff), Emboarger (Charizard) and baronessfaron (Ceruledge). Source artwork files remain excluded. Private session screenshots and probe exports remain in ignored `artifacts`.
 
 ## Draft visible notice
 
