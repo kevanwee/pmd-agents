@@ -112,6 +112,8 @@ A trap means the tool result was marked as an error. That includes a command tha
 
 ## Floor size and longer tasks
 
+*Changed on 29 December 2026: the owner found these floors too small, so they are now 56 × 36, 76 × 46 and 100 × 58 tiles, larger than the game's. The original reasoning follows.*
+
 A floor never exceeds the game's own maximum of 56 × 32 tiles (1344 × 768 pixels). That is already about six desktop-widget screens wide at 2× zoom, so a larger one would mostly add empty walking. Bigger work gets more floors instead, because nobody can know a task's size when it starts.
 
 - **More agents, larger floor (call).** 1–2 agents: about 28 × 20 tiles. 3–5: about 42 × 26. Six or more: 56 × 32. Partners count. The size is fixed when a floor is created.
