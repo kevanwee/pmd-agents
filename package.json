@@ -3,7 +3,7 @@
   "type": "module",
   "displayName": "PMD Agents",
   "description": "Shows your Codex and Claude Code sessions as Pokémon in VS Code",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher": "kevanwee",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
