@@ -5,10 +5,10 @@ Everything about how PMD Agents works, its limits and how to develop it. For a q
 PMD Agents is a local VS Code extension inspired by [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents). Codex chats, Claude Code sessions and terminal jobs appear as Pokémon that rest in a PMD Friend Area and enter a mystery dungeon when they start working: exploring while they think, scouting while they read, battling wild Pokémon while they edit, and stopping when they need your attention.
 
 [![Checks](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/kevanwee/pmd-agents/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-1.0.1-529b72)](https://github.com/kevanwee/pmd-agents/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/release-1.1.0-529b72)](https://github.com/kevanwee/pmd-agents/releases/tag/v1.1.0)
 ![VS Code](https://img.shields.io/badge/VS%20Code-1.109%2B-007acc)
 
-> **[Download 1.0.1](https://github.com/kevanwee/pmd-agents/releases/tag/v1.0.1)** for local Windows x64. Game artwork is installed separately. Terminal tracking and live transcript observation of native Codex and Claude chats are verified locally. This is an unofficial fan project; publication does not grant third-party artwork or branding rights.
+> **[Download 1.1.0](https://github.com/kevanwee/pmd-agents/releases/tag/v1.1.0)** for local Windows x64. Game artwork is installed separately. Terminal tracking and live transcript observation of native Codex and Claude chats are verified locally. This is an unofficial fan project; publication does not grant third-party artwork or branding rights.
 
 ## Start here
 
@@ -16,7 +16,7 @@ The installable package is for **local Windows x64 and VS Code 1.109+**. The des
 
 Install the release:
 
-1. Download the [1.0.1 VSIX](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.1/pmd-agents-1.0.1.vsix) and [SHA-256 checksum](https://github.com/kevanwee/pmd-agents/releases/download/v1.0.1/pmd-agents-1.0.1.vsix.sha256). Compare the checksum with `Get-FileHash .\pmd-agents-1.0.1.vsix -Algorithm SHA256`.
+1. Download the [1.1.0 VSIX](https://github.com/kevanwee/pmd-agents/releases/download/v1.1.0/pmd-agents-1.1.0.vsix) and [SHA-256 checksum](https://github.com/kevanwee/pmd-agents/releases/download/v1.1.0/pmd-agents-1.1.0.vsix.sha256). Compare the checksum with `Get-FileHash .\pmd-agents-1.1.0.vsix -Algorithm SHA256`.
 2. In VS Code, run **Extensions: Install from VSIX**, select the download, then **Developer: Reload Window**. Node.js, npm and Python are not needed to install or run the VSIX.
 3. Open **PMD Agents** in Explorer, then **Open guild**. Trust only workspaces you trust to run local extensions.
 4. Press **Set up the artwork**. **The VSIX includes no game artwork**; the button downloads it to `~/.pmd-agents/assets`, or to the folder in `pmdAgents.assetPath`. Without a pack, session observation works but the animated scene is unavailable. To use a pack you already have, select its folder under **Connections → Choose asset pack**. The setup does not establish permission to use the downloaded material; see [Import artwork](#import-artwork).
@@ -146,7 +146,7 @@ npm run package
 
 In VS Code:
 
-1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-1.0.1.vsix`.
+1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-1.1.0.vsix`.
 2. Run **Developer: Reload Window**, then look for **PMD Agents** in Explorer. **Open guild** opens its full controls.
 3. Press **Set up the artwork**, or choose a local pack under **Connections → Choose asset pack**.
 4. Every discovered session spawns a Pokémon as it appears. **Connections → Auto-attach** controls this (and **Workspace auto-connect** the narrower, verified-workspace mode). If another guild window shares the same folders, automatic attachment pauses and you choose the intended session manually.
