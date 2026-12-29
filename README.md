@@ -1,8 +1,6 @@
 # PMD Agents
 
-**Your coding agents, as a Pokémon Mystery Dungeon team.**
-
-Codex and Claude Code sessions appear in VS Code as Pokémon. They rest at a base, walk into a mystery dungeon when you prompt them, and stop with a `!` when they need you.
+PMD Agents is a VS Code extension that shows your Codex and Claude Code sessions as Pokémon. They rest at a base, walk into a mystery dungeon when you prompt them, and stop with a `!` when they need you.
 
 ![Five simulated agents leave their base for Tiny Woods. They explore and battle, then Eevee stops for approval and the camera goes to it](docs/screenshots/guild.gif)
 
