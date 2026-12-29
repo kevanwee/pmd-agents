@@ -1,7 +1,7 @@
 import {Director,candidateOf} from './camera';
 import {Clearing,type Resident} from './clearing';
 import {helpersOf,type Agent} from './core';
-import {Crew,type Foe,type Member,type Noise,type Seen,type Teammate} from './crew';
+import {Crew,type Foe,type Member,type Noise,type Performed,type Seen,type Teammate} from './crew';
 import type {Dungeon} from './dungeons';
 import type {ExpeditionState} from './expedition';
 import {generateFloor,type Floor} from './floor';
@@ -13,8 +13,9 @@ const LONGEST_STEP=500;
 export type Performance=Pick<Crew,'members'|'foes'|'step'|'heard'|'sync'|'settle'|'populate'>;
 export interface Delve {key:string;dungeon:Dungeon;state:ExpeditionState;floor:Floor;crew:Performance}
 export interface Company {agents:Agent[];links:Record<string,string>;assignments:Record<string,string>;evidence:Connections;scene:string;expedition?:ExpeditionState;still:boolean}
-export type MemberFrame=Omit<Member,'species'|'foe'|'play'>&{species:string;foe?:number;play?:{move:string;effects:NonNullable<Member['play']>['effects']}};
-export type FoeFrame=Omit<Foe,'species'>&{species?:string};
+export interface PlayFrame {move:string;effects:Performed['effects']}
+export type MemberFrame=Omit<Member,'species'|'foe'|'play'>&{species:string;foe?:number;play?:PlayFrame};
+export type FoeFrame=Omit<Foe,'species'|'play'>&{species?:string;play?:PlayFrame};
 export type ResidentFrame=Pick<Resident,'slot'|'p'|'direction'|'walking'|'mode'|'path'|'restingSince'|'wakesAt'>&{id:string};
 export interface StageFrame {floor:string;at:number;scene:string;auto?:string;members:MemberFrame[];foes:FoeFrame[];residents:ResidentFrame[];noises:Noise[]}
 export function teamOf({agents,links,assignments,evidence}:Pick<Company,'agents'|'links'|'assignments'|'evidence'>,pack:Pack,now=Date.now()):Teammate[]{
@@ -29,10 +30,11 @@ export function venture(delve:Delve|undefined,{dungeons,state,team,still,first}:
  return state||delve?.crew.members.size?delve:undefined;
 }
 const tenth=(value:number)=>Math.round(value*10)/10,hundredth=(value:number)=>Math.round(value*100)/100,point=({x,y}:Point)=>({x:tenth(x),y:tenth(y)});
-const foeFrame=({species,p,opacity,elapsed,...foe}:Foe):FoeFrame=>({...foe,species:species?.id,p:point(p),opacity:hundredth(opacity),elapsed:Math.round(elapsed)});
+const playFrame=({move,effects}:Performed):PlayFrame=>({move:move.name,effects:effects.map(({id,at,elapsed,progress})=>({id,at,elapsed:Math.round(elapsed),progress:hundredth(progress)}))});
+const foeFrame=({id,species,tile,p,direction,opacity,hits,state,elapsed,action,actionTime,play}:Foe):FoeFrame=>({id,species:species?.id,tile,p:point(p),direction,opacity:hundredth(opacity),hits,state,elapsed:Math.round(elapsed),action,actionTime:Math.round(actionTime),play:play&&playFrame(play)});
 const memberFrame=({id,species,partnerOf,p,tile,direction,walking,overPool,trap,opacity,lift,scene,leaving,arrived,action,actionTime,play,foe}:Member):MemberFrame=>({
  id,species:species.id,partnerOf,p:point(p),tile,direction,walking,overPool,trap,opacity:hundredth(opacity),lift:tenth(lift),scene,leaving,arrived,action,actionTime:Math.round(actionTime),foe:foe?.id,
- play:play&&{move:play.move.name,effects:play.effects.map(({id,at,elapsed,progress})=>({id,at,elapsed:Math.round(elapsed),progress:hundredth(progress)}))}
+ play:play&&playFrame(play)
 });
 export class Stage {
  private delve?:Delve;private team:Teammate[]=[];private scene='';private first=true;private title=0;private at=0;private moved=true;private still=false;private auto?:string;

@@ -734,3 +734,17 @@ All 380 songs and effects render without an error.
   run that long. In recent local chats, six of the seven silent gaps of more than two minutes were open commands.
   Without an open call it still starts after two minutes, and so it does while an approval is open.
 - A plain terminal's card says "Terminal present" instead of "At base", so it is not taken for a second agent.
+
+## The menu font in VS Code, and wild Pokémon that walk and fight back (29 December 2026)
+
+- VS Code gives the `body` of every webview its own font, text colour and side margins. The menu font was set one
+  level above, so the sidebar and the guild showed VS Code's font; only the pop-out was right. The stylesheet now
+  sets them on `body`. `scripts/preview.mjs` includes VS Code's defaults, so the browser tests would catch it.
+- Wild Pokémon take short walks in their room, and one walk in four goes to another room that is not fuller. They
+  keep off the paths of agents and hold still once an agent has chosen them.
+- A corridor is one tile wide, so an agent and a wild Pokémon can pass through each other there: 0.04 to 0.6
+  seconds a minute in simulations with 1 to 6 agents. In rooms they never do.
+- After each hit that it survives, a wild Pokémon uses one of its own moves. A fight is longer for it: a lone
+  agent has about 5 fights a minute instead of 8. A change of activity, or needing you, ends the answer at once.
+- An agent's flinch never means an error. Errors keep the trap, and only a failed turn makes an agent faint.
+- The site uses the same code, so its artwork now has the moves of its 18 wild Pokémon (3.7 MB in all).

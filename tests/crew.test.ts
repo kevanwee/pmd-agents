@@ -4,6 +4,7 @@ import {Crew,sceneOf,OUT_OF_SIGHT,LINGER,TRAP_TIME,WARP_TIME,faintLength,type Me
 import {generateFloor,tileAt,TILE,GROUND,POOL,type Floor} from '../src/floor';
 import type {Activity,Agent} from '../src/core';
 import type {Pack,Species} from '../src/world';
+import {movesFor} from '../src/moves';
 import {dungeonData,moveData} from './fixtures';
 const animation={file:'mon.png',w:16,h:16,rows:8,durations:[6],anchors:[[[8,8]]],hit:0};
 const species=(id:string,dex:number,extra:string[]=[]):Species=>({id,name:id,dex,element:'normal',portrait:'mon.png',artists:[],portraitCredits:[],animations:Object.fromEntries(['Idle','Walk','Attack','Sleep','Hurt',...extra].map(name=>[name,animation]))});
@@ -59,9 +60,10 @@ test('every room has wild Pokémon before anyone arrives, clear of the stairs, d
 });
 test('an agent walks to a wild Pokémon that was already there and fights it',()=>{
  for(let seed=0;seed<20;seed++){
-  const {crew}=start(seed),standing=new Map(crew.foes.map(foe=>[foe,key(foe.tile)]));crew.sync([entry('a','editing',charmander)]);
+  const {crew}=start(seed),standing=new Set(crew.foes);crew.sync([entry('a','editing',charmander)]);
   const member=crew.members.get('a')!;let walked=0;for(let n=0;!member.foe&&n<400;n++){crew.step(50);walked+=Number(member.walking);}
-  assert.ok(walked>5,'seed '+seed+' walked '+walked);assert.equal(standing.get(member.foe!),key(member.foe!.tile),'seed '+seed);beside(member,1);
+  assert.ok(walked>5,'seed '+seed+' walked '+walked);assert.ok(standing.has(member.foe!),'seed '+seed);beside(member,1);
+  const {tile,p}=member.foe!;crew.step(50);assert.deepEqual([member.foe!.tile,member.foe!.p],[tile,p],'it holds still, seed '+seed);
  }
 });
 test('a replacement arrives away from everyone, and the next fight is somewhere else',()=>{
@@ -88,10 +90,53 @@ test('with nobody left to fight an agent looks through the rooms until it meets 
   let fought=false;run(crew,60000,()=>{rooms.add(roomOf(floor,member));fought||=!!member.foe;});assert.ok(rooms.size>1&&fought,'seed '+seed);
  }
 });
-test('nobody walks through a wild Pokémon that is standing in a room',()=>{
+const indoors=(floor:Floor,{x,y}:{x:number;y:number})=>floor.rooms.findIndex(r=>x>r.x&&x<r.x+r.w-1&&y>r.y&&y<r.y+r.h-1);
+test('wild Pokémon walk around their rooms and now and then to another one',()=>{
+ for(let seed=0;seed<10;seed++){
+  const {floor,crew}=start(seed);crew.sync([entry('a','planning')]);
+  const from=new Map(crew.foes.map(foe=>[foe,{tile:key(foe.tile),room:indoors(floor,foe.tile),p:foe.p}])),strolled=new Set<unknown>(),moved=new Set<unknown>();
+  run(crew,60000,()=>{
+   assert.equal(new Set(crew.foes.map(({tile})=>key(tile))).size,crew.foes.length,'nobody shares a tile, seed '+seed);
+   for(const foe of crew.foes){
+    const before=from.get(foe)!,step=Math.hypot(foe.p.x-before.p.x,foe.p.y-before.p.y);before.p=foe.p;
+    assert.ok(step<3,'seed '+seed+' jumps '+step);assert.equal(foe.action,step?'Walk':'Idle');assert.equal(tileAt(floor,foe.tile.x,foe.tile.y),GROUND);
+    if(key(foe.tile)!==before.tile)strolled.add(foe);if(indoors(floor,foe.tile)>=0&&indoors(floor,foe.tile)!==before.room)moved.add(foe);
+   }
+  });
+  assert.ok(strolled.size>=crew.foes.length-1,'seed '+seed+' strolled '+strolled.size+' of '+crew.foes.length);assert.ok(moved.size>0,'seed '+seed+' nobody changed rooms');
+ }
+});
+test('a wild Pokémon that is still standing answers with a move of its own, and its opponent flinches but never faints',()=>{
+ const {crew}=start(1,{},undefined,WILD);crew.sync([entry('a','editing',charmander)]);
+ const member=crew.members.get('a')!,actions=new Set<string>(),turns:string[]=[];let answered=0;
+ run(crew,60000,()=>{
+  actions.add(member.action);const foe=member.foe,turn=member.play?'agent':foe?.play?'wild':'';
+  assert.ok(!(member.play&&foe?.play),'they take turns');
+  if(foe?.play){const own=movesFor(foe.species!,moveData())!;assert.ok([...own.ordinary,...own.strong].some(({name})=>name===foe.play!.move.name));assert.equal(foe.direction,6);}
+  if(turn&&turn!==turns.at(-1)){turns.push(turn);if(turn==='wild')answered++;}
+ });
+ assert.ok(answered>=4,turns.join());assert.ok(actions.has('Hurt'));assert.ok(!actions.has('Faint'));assert.equal(member.leaving,false);assert.equal(member.trap,false);
+});
+test('an answer stops at once when the agent needs you or does something else',()=>{
+ for(const next of [entry('a','running',charmander,{attention:'approval'}),entry('a','planning',charmander)]){
+  const {crew}=start();crew.sync([entry('a','running',charmander)]);const member=crew.members.get('a')!;
+  for(let n=0;!member.foe?.play&&n<1000;n++)crew.step(50);
+  const foe=member.foe!;assert.ok(foe.play);crew.sync([next]);crew.step(50);assert.equal(foe.play,undefined);assert.equal(member.foe,undefined);assert.notEqual(foe.action,'Attack');
+ }
+});
+test('no wild Pokémon stops on an agent that is standing still, not even in a corridor',()=>{
+ for(let seed=33;seed<40;seed++){
+  const {crew}=start(seed);crew.sync([entry('a','running',charmander),entry('b','editing')]);const together=new Map<string,number>();
+  run(crew,60000,()=>{for(const m of crew.members.values())for(const foe of crew.foes){
+   const pair=m.id+foe.id,near=!m.walking&&Math.hypot(m.p.x-foe.p.x,m.p.y-foe.p.y)<12;together.set(pair,near?(together.get(pair)??0)+50:0);
+   assert.ok(together.get(pair)!<=700,'seed '+seed+' '+m.id);
+  }});
+ }
+});
+test('nobody walks through a wild Pokémon that is in a room',()=>{
  for(let seed=0;seed<20;seed++){
-  const {crew}=start(seed);crew.sync([entry('a','working'),entry('b','running',charmander),entry('c','reading')]);
-  run(crew,30000,()=>{for(const m of crew.members.values())for(const foe of crew.foes)assert.ok(Math.hypot(m.p.x-foe.p.x,m.p.y-foe.p.y)>12,'seed '+seed+' '+m.id);});
+  const {floor,crew}=start(seed);crew.sync([entry('a','working'),entry('b','running',charmander),entry('c','reading')]);
+  run(crew,30000,()=>{for(const m of crew.members.values())for(const foe of crew.foes)if(indoors(floor,foe.tile)>=0)assert.ok(Math.hypot(m.p.x-foe.p.x,m.p.y-foe.p.y)>12,'seed '+seed+' '+m.id);});
  }
 });
 test('commands and edits each go through several moves, and carry on on the next floor',()=>{
@@ -275,7 +320,7 @@ test('settling puts partners beside their agent',()=>{
 test('a wild Pokémon faints after three hits and another arrives',()=>{
  const {crew}=start();crew.sync([entry('a','editing',charmander)]);crew.settle();
  const member=crew.members.get('a')!,seen:string[]=[];let hits=0,last='';
- run(crew,12000,()=>{
+ run(crew,25000,()=>{
   const state=member.foe?key(member.foe.tile)+' '+member.foe.state:'gone';
   if(state!==last){seen.push(state);if(state.endsWith('hurt')&&seen.filter(s=>s==='gone').length===0)hits++;last=state;}
  });
@@ -285,7 +330,7 @@ test('a wild Pokémon faints after three hits and another arrives',()=>{
 test('a whole cast is met, in no fixed order, and nobody stands twice',()=>{
  const cast=Array.from({length:12},(_,n)=>species('wild-'+n,500+n)),stood=new Set<number|undefined>(),order=()=>{
   const {crew}=start(1,{},undefined,cast),met:number[]=[];crew.sync([entry('a','running',charmander)]);crew.settle();let last:unknown;
-  run(crew,200000,()=>{const foe=crew.members.get('a')!.foe;if(foe&&foe!==last){last=foe;met.push(foe.species!.dex!);}
+  run(crew,300000,()=>{const foe=crew.members.get('a')!.foe;if(foe&&foe!==last){last=foe;met.push(foe.species!.dex!);}
    const standing=crew.foes.map(({species})=>species!.dex);assert.equal(new Set(standing).size,standing.length);for(const dex of standing)stood.add(dex);});return met;
  },first=order(),second=order();
  assert.ok(first.length>20,'met '+first.length);assert.notDeepEqual(first,second);assert.equal(stood.size,12);assert.ok(new Set(first).size>=8,first.join());
@@ -435,7 +480,7 @@ test('a battle is heard as it is seen',()=>{
  assert.ok(noises.every(noise=>noise.by==='a'));
  assert.ok(noises.filter(({move})=>move==='EMBER').length>=1);assert.ok(new Set(noises.flatMap(({effect})=>effect??[])).size>=2,JSON.stringify(noises));
  const heard=cues(noises),hits=heard.filter(cue=>cue==='hit').length,faints=heard.filter(cue=>cue==='foeFaint').length;
- assert.ok(faints>=1&&Math.floor(hits/3)>=faints&&hits<=3*faints+3,hits+' hits and '+faints+' faints');
+ assert.ok(faints>=1&&Math.floor(hits/3)>=faints&&hits<=5*faints+5,hits+' hits and '+faints+' faints');
  const strikes=noises.filter(({move})=>move).length;assert.ok(noises.filter(({effect})=>effect==='317').length<=strikes,'an effect sounds once per strike');
 });
 test('stairs, traps, faints and warps are heard once',()=>{

@@ -135,7 +135,10 @@ function explore(){
   return hosted()??new Crew(floor,dungeon.pools,pack,wild,seen);
  });
  if(team.length)firstDisplay=false;
- for(const {species:sp} of team){const set=movesOf(sp);if(set)for(const move of [...set.ordinary,...set.strong,...set.ranged])for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(pack.moves!.effects[id].file,false);}
+ for(const {species:sp} of team)loadEffects(sp);
+}
+function loadEffects(sp:Species){
+ const set=movesOf(sp);if(set)for(const move of [...set.ordinary,...set.strong,...set.ranged])for(const id of [move.cast,move.attack,move.projectile,move.hit])if(id)img(pack!.moves!.effects[id].file,false);
 }
 function follow(){
  if(!pack?.dungeons)return;
@@ -397,7 +400,8 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
  ctx.drawImage(picture.painted.canvas,0,0);
  if(sheet)drawLive(ctx,picture.painted,tileset,sheet,picture.time,{left:at.x,top:at.y,right:at.x+w/scale,bottom:at.y+h/scale});
  const team=[...crew.members.values()].flatMap(member=>{const agent=agents.find(a=>a.id===member.id),sp=agent&&species(agent);return agent&&sp?[{member,agent,sp}]:member.partnerOf&&!brokenImages.has(member.species.animations.Idle.file)?[{member,agent,sp:member.species}]:[];}).sort((a,b)=>a.member.p.y-b.member.p.y);
- const fought=new Set(team.flatMap(({member})=>member.foe??[])),onScreen=({x,y}:Point)=>x>at.x-OUTSIDE&&x<at.x+w/scale+OUTSIDE&&y>at.y&&y<at.y+h/scale+OUTSIDE;
+ const fought=new Set(team.flatMap(({member})=>member.foe??[]));for(const {species:sp} of fought)if(sp)loadEffects(sp);
+ const onScreen=({x,y}:Point)=>x>at.x-OUTSIDE&&x<at.x+w/scale+OUTSIDE&&y>at.y&&y<at.y+h/scale+OUTSIDE;
  painter!.floor(floor.stairs,team.map(({member,agent,sp})=>({member,species:sp,bubble:member.scene.faded?'…':agent?.attention==='input'?'?':'!'})),crew.foes.filter(foe=>(foe.species||fought.has(foe))&&onScreen(foe.p)),compact?following:selected);
  const margin=MARKER*dpr*.6;
  markers=spreadMarkers(team.flatMap(({member,agent})=>{const edge=agent&&edgeMarker({x:member.p.x,y:member.p.y-10},at,screen,scale,margin);return edge?[{id:member.id,...edge}]:[];}),MARKER*dpr,margin,screen);
@@ -409,7 +413,7 @@ function drawDungeon(delta:number,w:number,h:number,dpr:number){
   if(portrait)ctx.drawImage(portrait,marker.x-size/2+2*dpr,marker.y-size/2+2*dpr,size-4*dpr,size-4*dpr);
  }
  canvas.dataset.dungeon=JSON.stringify(team.map(({member:m})=>({id:m.id,act:m.scene.act,action:m.action,trap:m.trap,move:m.play?.move.name,foe:m.foe&&(m.foe.species&&!brokenImages.has(m.foe.species.animations.Idle.file)?m.foe.species.id:'substitute'),tile:m.tile.x+':'+m.tile.y,overPool:m.overPool})));
- canvas.dataset.wild=JSON.stringify(crew.foes.map(({species:sp,tile})=>({id:sp?.id??'substitute',tile:tile.x+':'+tile.y})));
+ canvas.dataset.wild=JSON.stringify(crew.foes.map(({species:sp,tile,action,play})=>({id:sp?.id??'substitute',tile:tile.x+':'+tile.y,action,move:play?.move.name})));
  canvas.dataset.markers=JSON.stringify(markers.map(marker=>({...marker,needsYou:agents.find(a=>a.id===marker.id)!.attention!=='none'})));
  canvas.dataset.training='[]';canvas.dataset.actors=String(team.length);
 }

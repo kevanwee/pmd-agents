@@ -223,7 +223,7 @@ In **Activity**, use the source picker to switch between Codex, Claude and termi
 | Turn interrupted | Warps back to base |
 | Stale, paused or unavailable observation | Stays where it was, faded, with `…` |
 
-Battles, wild Pokémon, floors and stairs are decoration. A wild Pokémon fainting never means the code works, and leaving by the stairs means “turn finished”, never “task succeeded”.
+Battles, wild Pokémon, floors and stairs are decoration. An agent that flinches in a battle was hit by a wild Pokémon; a reported error always shows the trap, and only a failed turn makes an agent faint. A wild Pokémon fainting never means the code works, and leaving by the stairs means “turn finished”, never “task succeeded”.
 
 A trap means a tool result was marked as an error. That includes a command that exits with an error and a tool call you refused. Several errors arriving together share one trap. It says nothing about the turn as a whole.
 
