@@ -1,8 +1,8 @@
 # One guild for every VS Code window
 
-Status: waiting for the owner's approval, 30 December 2026.
+Status: approved by the owner on 30 December 2026, with one change: a new agent never takes a Pokémon that is in use in another window.
 
-Items marked **(call)** were settled while writing this document. Approving the document approves them. Everything else in "Agreed behaviour" was chosen by the owner on 30 December 2026.
+Items marked **(call)** were settled while writing this document, and the owner approved them with it. Everything else in "Agreed behaviour" was chosen by the owner on 30 December 2026.
 
 ## Why
 
@@ -76,9 +76,10 @@ Measured on the owner's PC on 30 December 2026, with 8 agents and about 13 wild 
 
 ### Which Pokémon
 
-- The host chooses for new agents, by today's rules: the first favourite nobody has, then a random unused species.
-- Every window still remembers its own agents' Pokémon, so they stay the same after a restart.
-- An agent keeps its Pokémon for good. If two agents from different windows already had the same species, both keep it **(call)**. If two windows remember different Pokémon for one agent, the one already in the guild stays.
+- Only the host chooses for new agents, one after another: the first favourite nobody has, then a random unused species. "Nobody" means every agent in every open window, and every agent that may still return, also one from a window that is closed now. Other forms of the same species count as the same.
+- For that, the choices of all windows are remembered together in VS Code's own storage, and handed to the next host. What each window remembers today is taken over once, so nobody changes.
+- Only when every species in the artwork is taken may a new agent share one, as today.
+- An agent keeps its Pokémon for good. If two agents from different windows already had the same species before this version, or while a window ran a guild of its own, both keep it **(call)**. If two windows remember different Pokémon for one agent, the one already in the guild stays.
 - Changing a Pokémon in any window changes it in all. One that is added to the artwork in one window can be shown by all.
 
 ### Buttons that need the right window
