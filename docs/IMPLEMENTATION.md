@@ -836,3 +836,16 @@ and without drawing:
 
 Tested with separate processes: the host was killed, and two windows closed at once. The next window continued on the
 same floor with every agent and its Pokémon. Pictures of the cards at four widths were looked at.
+
+Checked on the owner's machine in three real VS Code windows, with the packaged extension, a profile of its own and one
+synthetic chat for each folder:
+
+- All three joined one guild with a Pokémon and a workspace for each chat. The temporary file had 194 bytes.
+- A focus request from the guild brought the right window to the front each time, and opened no new one.
+- Three minimized windows showed one pop-out. When its window was restored, another showed it.
+- When the hosting window closed, another continued on the same floor with the same Pokémon. The agent of the closed
+  window left, and came back as the same Pokémon when the window was opened again.
+- After the last window closed, the temporary file was gone.
+
+Not checked: opening a chat in the Claude Code extension from another window, and a computer with several user accounts.
+Known: in one of three test runs that closed a window seconds after it opened, a browser process of its pop-out stayed.

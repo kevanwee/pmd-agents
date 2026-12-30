@@ -17,7 +17,7 @@ async function sharesOneGuild(api:any,role:string){
  const terminal=vscode.window.createTerminal({name:'PMD shared '+name}),view=()=>api.view(),present=()=>view().agents.filter((a:any)=>a.attached&&!a.ended);
  await until(()=>api.connection()===(name==='one'?'host':'guest'),'has the wrong part: '+api.connection());await say(name+'-here',{});
  await until(()=>present().filter((a:any)=>a.provider==='terminal').length>=2&&view().expedition&&view().stage?.members.length,'does not see both terminals and the dungeon');
- const chats=present().filter((a:any)=>a.id==='claude:automatic-claude-session');assert.equal(chats.length,1,'a chat that both windows see is one Pokémon');
+ const chats=present().filter((a:any)=>a.provider==='claude');assert.equal(chats.length,1,'a chat that both windows see is one Pokémon');
  await until(()=>view().homes[chats[0].id].length===2,'the chat has one home only');
  const seen=()=>({floor:view().stage.floor,assignments:view().assignments,agents:present().map((a:any)=>a.id).sort()});
  await say(name+'-saw',seen());await until(()=>existsSync(said(other+'-saw')),'the other window saw nothing');
