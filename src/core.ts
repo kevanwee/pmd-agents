@@ -1,5 +1,5 @@
 export type Provider = 'codex' | 'claude' | 'terminal';
-const activities=['idle','working','reading','editing','running','browsing','planning','delegating'] as const;
+export const activities=['idle','working','reading','editing','running','browsing','planning','delegating'] as const;
 export type Activity = typeof activities[number];
 export type Kind = 'session' | 'turn' | 'pulse' | 'tool-start' | 'tool-end' | 'approval' | 'input' | 'finish' | 'failure' | 'interrupt' | 'end';
 export interface Event {
@@ -14,7 +14,7 @@ export interface Agent {
  latest?:Activity; started:number; finished:number; errors:number; erred:boolean;
 }
 const BUSIEST:Activity[]=['editing','running','browsing','reading','planning','delegating'];
-const kinds:Kind[]=['session','turn','pulse','tool-start','tool-end','approval','input','finish','failure','interrupt','end'];
+export const kinds:Kind[]=['session','turn','pulse','tool-start','tool-end','approval','input','finish','failure','interrupt','end'];
 export function validEvent(x:unknown):x is Event {
  if(!x || typeof x!=='object') return false;
  const e=x as Event;
