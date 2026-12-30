@@ -856,3 +856,24 @@ Not checked: opening a chat in the Claude Code extension from another window, an
   its browser. The browser then started without anyone to close it, and made the folder again.
 - The pop-out now lets that start finish, closes the browser and then quits. `test:native` closes it at six moments of
   its start. Before the fix, four of them left a folder behind. The lasting process itself was seen only once.
+
+## 1.2.1: no questions about other programs (30 December 2026)
+
+The owner plays games with anti-cheat software and asked that nothing here ever touches a game's process. No game was
+read or changed, but three places could open another program's process for a moment:
+
+- To find its VS Code window, the pop-out opened the program of each visible window and read its path. It now gets the
+  number of the VS Code process from the extension and compares it with the number that Windows gives for a window. It
+  looks inside a window only when they are equal.
+- A window checked whether the owner of a leftover file still ran by opening its process number, which Windows can have
+  given to another program. Files are now judged by their age: running windows renew them every ten seconds, and after
+  30 seconds without renewal they count as left behind.
+- A hook sent its event to every registered port. It now skips registrations that nobody renews, because another
+  program can use such a port.
+
+One test asked Windows for the command lines of all processes with a certain name. It now checks the browser's folder.
+
+After a crash, a window's lease can pause automatic attachment for up to 30 seconds. Before, it ended at once.
+
+Checked: `tests/other-programs.test.ts` searches the source, scripts and tests for such calls. The built pop-out found
+the real VS Code window by number, and found none when it was given another number, without showing a window.

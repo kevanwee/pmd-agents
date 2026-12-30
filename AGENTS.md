@@ -13,3 +13,4 @@ Follow the coding rules in `CLAUDE.md`; `npm run check` must exit 0 before a tas
 - Preserve third-party notices and per-asset provenance. A fan disclaimer does not license game rips. Do not apply a blanket code licence to artwork.
 - Keep raw chat, tool arguments, credentials, terminal contents, debug exports, and runtime state out of Git.
 - Record evidence and validation separately from proposals. No redundant confirmation steps.
+- Never open, query or message a program other than VS Code and this project's own: it can be a game with an anti-cheat (owner, 30 December 2026). No process handles, paths, command lines or liveness checks by number, in the extension, the companion, scripts or tests. `tests/other-programs.test.ts` guards this.

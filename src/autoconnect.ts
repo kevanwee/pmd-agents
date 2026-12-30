@@ -2,14 +2,12 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readdir,readFile,stat,writeFile,rename,unlink} from 'node:fs/promises';
 import {resolve,dirname,join} from 'node:path';
 import {realpathSync} from 'node:fs';
-import {processGone,removeAbandoned} from './abandoned';
+import {expired,removeAbandoned} from './abandoned';
 function canonical(path:string){let p=resolve(path);try{p=realpathSync.native(p);}catch{}return process.platform==='win32'?p.toLowerCase():p;}
 export function workspaceKey(path:string){return createHash('sha256').update(canonical(path)).digest('hex');}
 function scope(path:string){const parents:string[]=[];for(let p=canonical(path);;p=dirname(p)){parents.push(workspaceKey(p));if(dirname(p)===p)break;}return {key:parents[0],parents};}
 interface Lease {id:string;pid:number;at:number;scopes:ReturnType<typeof scope>[];version?:string}
 const newer=(one:string,other:string)=>one.localeCompare(other,'en',{numeric:true})>0;
-const LEASE_LIFETIME_MS=30000;
-const expired=(renewedAt:number)=>Date.now()-renewedAt>LEASE_LIFETIME_MS;
 function parseLease(text:string):Lease|undefined{
  if(text.length>65536)return;
  let p:Lease;try{p=JSON.parse(text);}catch{return;}
@@ -48,7 +46,6 @@ export class WorkspaceLease {
      const p=parseLease(text);
      if(!p){if(expired(renewedAt))continue;return;}
      if(p.id===this.id||expired(p.at))continue;
-     if(processGone(p.pid))continue;
      peers.push(p);
     }
     this.outdated=peers.some(({version})=>typeof version==='string'&&newer(version,this.version));
