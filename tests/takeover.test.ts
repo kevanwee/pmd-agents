@@ -7,13 +7,12 @@ import {randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {guildAddress} from '../src/link';
 import {TILE} from '../src/floor';
 const secret='ab'.repeat(32);
 interface Seen {connection:string;floor:unknown;assignments:Record<string,string>;frame:import('../src/stage').StageFrame;agents:string[]}
 class Window {
  private readonly child:ChildProcess;readonly exited:Promise<unknown>;
- constructor(readonly name:string,address:string,file:string){this.child=fork('tests/window.ts',[address,secret,name,file],{execArgv:['--import','tsx']});this.exited=new Promise(resolve=>this.child.once('exit',resolve));}
+ constructor(readonly name:string,artwork:string,file:string){this.child=fork('tests/window.ts',[artwork,secret,name,file],{execArgv:['--import','tsx']});this.exited=new Promise(resolve=>this.child.once('exit',resolve));}
  look(){return new Promise<Seen>(resolve=>{this.child.once('message',message=>resolve(message as Seen));this.child.send('look');});}
  kill(){this.child.kill('SIGKILL');return this.exited;}
  close(){this.child.send('close');return this.exited;}
@@ -24,8 +23,8 @@ async function until(windows:Window[],holds:(seen:Seen[])=>boolean,why:string,li
  return assert.fail(why+': '+JSON.stringify(seen.map(({connection,agents,frame})=>({connection,agents,members:frame?.members.map(({id,tile})=>[id,tile])}))));
 }
 async function open(t:TestContext){
- const directory=await mkdtemp(join(tmpdir(),'pmd-takeover-')),file=join(directory,'team.json'),address=guildAddress(secret,'1.2.0',randomUUID())!;
- const windows=['one','two','three'].map(name=>new Window(name,address,file));t.after(async()=>{await Promise.all(windows.map(window=>window.kill()));await rm(directory,{recursive:true});});
+ const directory=await mkdtemp(join(tmpdir(),'pmd-takeover-')),file=join(directory,'team.json'),artwork=randomUUID();
+ const windows=['one','two','three'].map(name=>new Window(name,artwork,file));t.after(async()=>{await Promise.all(windows.map(window=>window.kill()));await rm(directory,{recursive:true});});
  const seen=await until(windows,seen=>seen.every(({agents,frame})=>agents.length===6&&frame?.members.length===9)&&seen.filter(({connection})=>connection==='host').length===1,'the windows did not meet',30000);
  const host=windows[seen.findIndex(({connection})=>connection==='host')];return {windows,host,others:windows.filter(window=>window!==host),file};
 }

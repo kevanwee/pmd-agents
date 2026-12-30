@@ -1,9 +1,10 @@
 import {agent,report,storage} from './artwork-fixture';
+import {guildAddress} from '../src/link';
 import {openWindow} from './shared-fixture';
-const [address,secret,id,file]=process.argv.slice(2);
+const [artwork,secret,id,file]=process.argv.slice(2);
 const agents=()=>report([agent('claude:'+id,'running'),agent('codex:'+id,'delegating',{tools:{one:'delegating'}})]);
 const window=openWindow(id,{own:agents(),memory:storage(),file});
-window.guild.join(address,secret);window.publish();
+window.guild.join(guildAddress(secret,'1.2.0',artwork),secret);window.publish();
 setInterval(()=>window.report(agents()),500);
 process.on('message',async message=>{
  if(message==='close'){await window.close();process.exit(0);}
