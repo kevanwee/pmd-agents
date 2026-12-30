@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -68,7 +67,7 @@ public sealed class PmdWidget : Form {
  }
  async void Initialize(){
   try{
-   var environment=await CoreWebView2Environment.CreateAsync(null,(string)config["profileDirectory"],new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
+   var environment=await CoreWebView2Environment.CreateAsync(null,(string)config["profileDirectory"],new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion"));
    await browser.EnsureCoreWebView2Async(environment);
    starting=false;if(closing){Release();return;}
    var core=browser.CoreWebView2;
@@ -149,11 +148,10 @@ public sealed class PmdWidget : Form {
  internal void BindCandidate(IntPtr candidate){BindCandidates(new List<IntPtr>{candidate});}
  async void BindCandidates(List<IntPtr> candidates){
   if(Bound||searching||closing)return;
-  searching=true;
+  searching=true;var editor=Convert.ToUInt32(config["editor"]);
   IntPtr candidate=await Task.Run(delegate{
    foreach(var window in candidates)try{
-    uint pid;GetWindowThreadProcessId(window,out pid);
-    using(var process=Process.GetProcessById((int)pid))if(!String.Equals(process.MainModule.FileName,(string)config["applicationPath"],StringComparison.OrdinalIgnoreCase))continue;
+    uint pid;GetWindowThreadProcessId(window,out pid);if(pid!=editor)continue;
     // Unique accessibility marker issued by this extension host: never guess from folder/title.
     var element=AutomationElement.FromHandle(window);
     if(element.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.NameProperty,(string)config["marker"]))!=null)return window;

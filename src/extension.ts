@@ -469,7 +469,7 @@ export async function activate(context:vscode.ExtensionContext) {
    }
    if(message.type==='quiet'&&typeof message.quiet==='boolean'){await context.workspaceState.update('quiet',message.quiet);publish();}
   });
-  desktop.start({...desktopBoot,boot:{...desktopBoot.boot as object,zoom:remembered.zoom('desktop')},marker,applicationPath:process.execPath,bounds:context.workspaceState.get('desktopBounds'),size:remembered.size(configuredSize()),title:'PMD Agents - '+(vscode.workspace.name||'VS Code'),profileDirectory:join(desktopProfiles,randomUUID())});
+  desktop.start({...desktopBoot,boot:{...desktopBoot.boot as object,zoom:remembered.zoom('desktop')},marker,editor:process.ppid,bounds:context.workspaceState.get('desktopBounds'),size:remembered.size(configuredSize()),title:'PMD Agents - '+(vscode.workspace.name||'VS Code'),profileDirectory:join(desktopProfiles,randomUUID())});
   aside=false;standAside();
   const iconRoot=typeof desktopBoot.assetDirectory==='string'?desktopBoot.assetDirectory:'';
   if(iconRoot)void ensureWidgetIcon(iconRoot).then(path=>{if(path&&desktop===current)current.send({type:'icon',path,frameWidth:WIDGET_ICON.frameWidth,frameHeight:WIDGET_ICON.frameHeight});}).catch(()=>{/* The generic icon stays. */});

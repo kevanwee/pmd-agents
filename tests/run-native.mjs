@@ -16,7 +16,7 @@ const profileDirectory=resolve('artifacts/native-profiles',randomUUID());
 try{
  const closed=new Promise((res,rej)=>{child.once('error',rej);child.once('exit',code=>res(code));});
  let output='';child.stdout.on('data',chunk=>output+=chunk);child.stderr.resume();
- child.stdin.write(JSON.stringify({type:'init',title:'PMD pipe fixture',marker:'PMD nonexistent fixture',applicationPath:process.execPath,mediaDirectory:resolve('media'),assetDirectory:resolve('assets/local'),profileDirectory,boot:{pack,assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop',agents:[]}})+'\n');
+ child.stdin.write(JSON.stringify({type:'init',title:'PMD pipe fixture',marker:'PMD nonexistent fixture',editor:process.pid,mediaDirectory:resolve('media'),assetDirectory:resolve('assets/local'),profileDirectory,boot:{pack,assetBase:'https://assets.pmd.local/',mode:'live',presentation:'desktop',agents:[]}})+'\n');
  const end=Date.now()+15000;while(!output.includes('desktopReady')&&Date.now()<end)await new Promise(r=>setTimeout(r,100));
  assert.ok(output.includes('desktopReady'),'packaged helper must initialize over stdin');
  child.stdin.write(JSON.stringify({type:'show'})+'\n');
@@ -32,12 +32,11 @@ const EARLY=[0,50,100,150,200,300],profiles=[];
 for(const wait of EARLY){
  const profile=resolve('artifacts/native-profiles',randomUUID()),helper=spawn(resolve('native/PmdWidget.exe'),[],{windowsHide:true,stdio:'pipe'});profiles.push(profile);
  helper.stdout.resume();helper.stderr.resume();const exited=new Promise(done=>helper.once('exit',done));
- helper.stdin.write(JSON.stringify({type:'init',title:'PMD early fixture',marker:'PMD nonexistent fixture',applicationPath:process.execPath,mediaDirectory:resolve('media'),assetDirectory:'',profileDirectory:profile,boot:{assetBase:'',mode:'live',presentation:'desktop',agents:[]}})+'\n');
+ helper.stdin.write(JSON.stringify({type:'init',title:'PMD early fixture',marker:'PMD nonexistent fixture',editor:process.pid,mediaDirectory:resolve('media'),assetDirectory:'',profileDirectory:profile,boot:{assetBase:'',mode:'live',presentation:'desktop',agents:[]}})+'\n');
  await new Promise(done=>setTimeout(done,wait));helper.stdin.end();
  const timer=setTimeout(()=>helper.kill(),15000);assert.equal(await exited,0,`a helper closed ${wait} ms after its start did not exit by itself`);clearTimeout(timer);
 }
-const browsers=async()=>(await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object CommandLine"],{windowsHide:true})).stdout;
-const left=async()=>{const running=await browsers();return EARLY.filter((_,n)=>running.includes(profiles[n])||existsSync(profiles[n]));};
-const gone=Date.now()+5000;while((await left()).length&&Date.now()<gone)await new Promise(done=>setTimeout(done,250));
-assert.deepEqual(await left(),[],'helpers closed this many ms after their start left a browser or its folder behind');
+const left=()=>EARLY.filter((_,n)=>existsSync(profiles[n]));
+const gone=Date.now()+5000;while(left().length&&Date.now()<gone)await new Promise(done=>setTimeout(done,250));
+assert.deepEqual(left(),[],'helpers closed this many ms after their start left the folder that a running browser keeps open');
 console.log('PASS: a helper closed while its browser is starting leaves nothing behind.');
