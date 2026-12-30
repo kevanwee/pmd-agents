@@ -1,6 +1,7 @@
 import type {Agent} from './core';
 import {sizeFor,type FloorSize} from './floor';
 export interface ExpeditionState {dungeon:string;floor:number;seed:number;size:FloorSize}
+export interface Journey {current?:ExpeditionState;previous?:string;over:number;finished:[string,number][];actions:number}
 export const RETURN_TIME=20000,SILENT_TIME=30*60000,ACTIONS_PER_FLOOR=30,FLOORS=5;
 type Worker=Pick<Agent,'activity'|'lastSeen'>;
 type Explorer=Worker&Pick<Agent,'id'|'finished'>&{helpers?:number};
@@ -10,6 +11,8 @@ export const atWork=(agent:Worker,now:number)=>agent.activity!=='idle'&&recent(a
 export class Expedition {
  private current?:ExpeditionState;private previous?:string;private over=0;private finished=new Map<string,number>();private actions=0;
  constructor(private readonly random:()=>number=Math.random,private readonly now:()=>number=Date.now){}
+ get journey():Journey{const {current,previous,over,finished,actions}=this;return {current,previous,over,finished:[...finished],actions};}
+ continue({current,previous,over,finished,actions}:Journey){Object.assign(this,{current,previous,over,finished:new Map(finished),actions});}
  update(team:Explorer[],dungeons:string[]):ExpeditionState|undefined{
   const now=this.now(),working=team.filter(agent=>atWork(agent,now));
   for(const {id,finished} of team)this.actions+=Math.max(0,finished-(this.finished.get(id)??finished));

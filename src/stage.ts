@@ -18,6 +18,7 @@ export type MemberFrame=Omit<Member,'species'|'foe'|'play'>&{species:string;foe?
 export type FoeFrame=Omit<Foe,'species'|'play'>&{species?:string;play?:PlayFrame};
 export type ResidentFrame=Pick<Resident,'slot'|'p'|'direction'|'walking'|'mode'|'path'|'restingSince'|'wakesAt'>&{id:string};
 export interface StageFrame {floor:string;at:number;scene:string;auto?:string;members:MemberFrame[];foes:FoeFrame[];residents:ResidentFrame[];noises:Noise[]}
+export interface Picture {frame:StageFrame;seen:[string,Seen][]}
 export function teamOf({agents,links,assignments,evidence}:Pick<Company,'agents'|'links'|'assignments'|'evidence'>,pack:Pack,now=Date.now()):Teammate[]{
  return guildOf(agents,links).map(agent=>({agent,species:characterOf(agent.id,pack,assignments),uncertain:isUncertain(agent,evidence,now),helpers:helpersOf(agent,agents)}));
 }
@@ -68,6 +69,17 @@ export class Stage {
   const crew=this.delve?.crew;
   return {floor:this.delve?.key??'',at:this.at,scene:this.scene,auto:this.auto,members:[...crew?.members.values()??[]].map(memberFrame),foes:(crew?.foes??[]).map(foeFrame),
    residents:[...this.clearing.residents].map(([id,{slot,p,direction,walking,mode,path,restingSince,wakesAt}])=>({id,slot,p:point(p),direction,walking,mode,path:path.map(point),restingSince,wakesAt})),noises:noisy?crew?.heard()??[]:[]};
+ }
+ get picture():Picture{return {frame:this.frame(),seen:[...this.seen]};}
+ async resume({frame,seen}:Picture){
+  const state=frame.floor?JSON.parse(frame.floor) as ExpeditionState:undefined,{pack}=this,dungeon=pack.dungeons?.dungeons.find(({id})=>id===state?.dungeon);
+  const wild=state&&dungeon?await this.castFor(dungeon.id,state.seed):[],known=new Map([...pack.wild??[],...wild,...pack.sprites].map(species=>[species.id,species]));
+  this.at=frame.at;this.first=!frame.members.length&&!frame.residents.length;this.clearing.resume(frame.scene,frame.residents);
+  if(!state||!dungeon)return;
+  for(const [id,one] of seen)this.seen.set(id,one);
+  const floor=generateFloor(state.seed,state.size),crew=new Crew(floor,dungeon.pools,pack,wild,this.seen);
+  crew.resume(frame.members.flatMap(({species,play:_,foe:__,...member})=>{const own=known.get(species);return own?[{...member,species:own}]:[];}),frame.foes.map(({species,play:_,...foe})=>({...foe,species:known.get(species??'')})));
+  this.delve={key:frame.floor,dungeon,state,floor,crew};
  }
  private gather(delta:number,still:boolean){
   const members=this.delve?.crew.members,now=this.now();
