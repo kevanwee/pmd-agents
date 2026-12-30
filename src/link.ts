@@ -1,6 +1,6 @@
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
-import {connect,createServer,type Server,type Socket} from 'node:net';
+import {connect,createServer,type AddressInfo,type Server,type Socket} from 'node:net';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {atomicWrite} from './storage';
@@ -35,18 +35,23 @@ function listen(socket:Socket,receive:(message:unknown)=>void){
 const line=(message:unknown)=>JSON.stringify(message)+'\n';
 export class Link {
  role?:'host'|'guest';
- private server?:Server;private socket?:Socket;private readonly windows=new Map<string,Socket>();private readonly strangers=new Set<Socket>();
+ private door?:Server;private server?:Server;private socket?:Socket;private readonly windows=new Map<string,Socket>();private readonly strangers=new Set<Socket>();
  private closed=false;private failingSince?:number;private aloneTold=false;private retrying?:ReturnType<typeof setTimeout>;private silence?:ReturnType<typeof setTimeout>;private isSilent=false;
  constructor(private readonly address:string,private readonly secret:string,private readonly id:string,private readonly events:LinkEvents){}
  get connected(){return [...this.windows.keys()];}
  queued(id:string){return this.windows.get(id)?.writableLength??0;}
  start(){
   if(this.closed)return;
-  const server=createServer(socket=>this.greet(socket));
-  server.once('error',error=>{if((error as NodeJS.ErrnoException).code==='EADDRINUSE')this.join();else this.retry();});
-  server.listen(this.address,()=>{
-   if(this.closed){server.close();return;}
-   this.server=server;server.on('error',()=>{});this.found('host');this.events.host();
+  const door=createServer(socket=>this.showTheWay(socket)),taken=(error:Error)=>{if((error as NodeJS.ErrnoException).code==='EADDRINUSE')this.findHost();else this.retry();};
+  door.once('error',taken);
+  door.listen(this.address,()=>{
+   door.off('error',taken).on('error',()=>{});
+   const server=createServer(socket=>this.greet(socket));server.once('error',()=>{door.close();this.retry();});
+   server.listen(0,'127.0.0.1',()=>{
+    if(this.closed){door.close();server.close();return;}
+    this.door=door;this.server=server;for(const socket of this.strangers)this.showTheWay(socket);
+    this.found('host');this.events.host();
+   });
   });
  }
  ask(message:unknown){this.socket?.write(line(message));}
@@ -57,7 +62,7 @@ export class Link {
   if(farewell!==undefined)this.everyone(farewell);
   this.closed=true;clearTimeout(this.retrying);clearTimeout(this.silence);
   const open=[...this.windows.values(),...this.strangers,...this.socket?[this.socket]:[]];
-  const ended=Promise.all([...open.map(socket=>new Promise<void>(resolve=>{if(socket.destroyed)resolve();else socket.once('close',()=>resolve()).end();})),...this.server?[new Promise<void>(resolve=>this.server!.close(()=>resolve()))]:[]]);
+  const ended=Promise.all([...open.map(socket=>new Promise<void>(resolve=>{if(socket.destroyed)resolve();else socket.once('close',()=>resolve()).end();})),...[this.door,this.server].flatMap(server=>server?[new Promise<void>(resolve=>server.close(()=>resolve()))]:[])]);
   const timer=setTimeout(()=>{for(const socket of open)socket.destroy();},FAREWELL_TIME);
   await ended;clearTimeout(timer);this.role=undefined;
  }
@@ -76,9 +81,19 @@ export class Link {
   if(!this.aloneTold&&Date.now()-this.failingSince>=ALONE_AFTER){this.aloneTold=true;this.events.alone();}
   this.retrying=setTimeout(()=>this.start(),this.aloneTold?RETRY_ALONE:RETRY);
  }
- private join(){
+ private showTheWay(socket:Socket){
+  this.strangers.add(socket);socket.on('error',()=>socket.destroy()).once('close',()=>this.strangers.delete(socket));
+  if(!this.server)return;
+  socket.end(line({port:(this.server.address() as AddressInfo).port}));setTimeout(()=>socket.destroy(),GREETING_TIME).unref();
+ }
+ private findHost(){
   if(this.closed)return;
-  const socket=connect(this.address),timer=setTimeout(()=>socket.destroy(),GREETING_TIME);this.socket=socket;
+  const socket=connect(this.address),timer=setTimeout(()=>socket.destroy(),GREETING_TIME);let port:unknown;this.socket=socket;
+  listen(socket,message=>{port=(message as {port?:unknown}|null)?.port;socket.end();});
+  socket.once('close',()=>{clearTimeout(timer);this.socket=undefined;if(Number.isInteger(port)&&!this.closed)this.join(port as number);else this.retry();});
+ }
+ private join(port:number){
+  const socket=connect(port,'127.0.0.1'),timer=setTimeout(()=>socket.destroy(),GREETING_TIME);this.socket=socket;
   listen(socket,message=>{
    if(this.role==='guest'){this.hear();this.events.fromHost(message);return;}
    clearTimeout(timer);this.found('guest');this.hear();this.events.guest();

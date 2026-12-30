@@ -6,10 +6,10 @@ const wire=(value:unknown)=>JSON.parse(JSON.stringify(value));
 const full=()=>report([agent('claude:a','running',{tools:{one:'running'},turn:'t1',latest:'running',attention:'approval',attentionTool:'one'}),agent('terminal:1','idle')],{
  links:{'claude:a':'terminal:1'},likelyLinks:{'claude:a':'terminal:1'},evidence:{'claude:a':{source:'transcript',version:'2.1.358',client:'VS Code',project:'app',workspace:'ab12',partial:true,connection:'observing'}},
  terminalNames:{'terminal:1':'Terminal 1'},journal:{'claude:a':[{at:5,kind:'tool-start',activity:'running',source:'hook'},{at:6,kind:'tool-end',failed:true,source:'hook'}]},openChats:['claude:a'],places:{'claude:a':place('app')}});
-test('a report arrives as it was sent',()=>{assert.deepEqual(parseReport(wire(full())),wire(full()));});
+test('a report arrives as it was sent',()=>{const sent=wire(full());assert.deepEqual(parseReport(sent),sent);});
 test('nothing but the known fields gets through',()=>{
- const sent=wire(full());sent.prompt='PRIVATE';sent.agents[0].prompt='PRIVATE';sent.evidence['claude:a'].cwd='PRIVATE';sent.journal['claude:a'][0].text='PRIVATE';sent.places['claude:a'].path='PRIVATE';
- assert.deepEqual(parseReport(sent),wire(full()));
+ const sent=wire(full()),clean=wire(sent);sent.prompt='PRIVATE';sent.agents[0].prompt='PRIVATE';sent.evidence['claude:a'].cwd='PRIVATE';sent.journal['claude:a'][0].text='PRIVATE';sent.places['claude:a'].path='PRIVATE';
+ assert.deepEqual(parseReport(sent),clean);
 });
 test('a report with wrong values is refused',()=>{
  const spoil:((sent:any)=>void)[]=[s=>{s.agents='many';},s=>{s.agents[0].id='a b';},s=>{s.agents[0].activity='dancing';},s=>{s.agents[0].attention='shout';},s=>{s.agents[0].lastSeen='now';},s=>{s.agents[0].errors=-1;},s=>{s.agents[0].tools.one='rm -rf';},s=>{s.agents[0].attached=1;},

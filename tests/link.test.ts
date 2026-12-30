@@ -16,8 +16,9 @@ function windows(t:TestContext,address=guildAddress(secret,'1.2.0',randomUUID())
   const link=new Link(address,secret,id,{host:()=>events.push('host'),guest:()=>events.push('guest'),lost:()=>events.push('lost'),alone:()=>events.push('alone'),silent:silent=>events.push(silent?'silent':'speaks'),fromHost:message=>heard.push(message),fromWindow:(from,message)=>{heard.push([from,message]);return accepts(message);},left:from=>events.push('left '+from)});
   all.push(link);link.start();return {link,heard,events};
  };
- const raw=async()=>{const socket=connect(address);let closed=false;socket.on('close',()=>{closed=true;}).on('error',()=>{});socket.resume();await new Promise(resolve=>socket.once('connect',resolve));return {socket,closed:()=>closed};};
- return {open,raw};
+ const door=()=>new Promise<string>((resolve,reject)=>{let text='';connect(address).setEncoding('utf8').on('data',part=>{text+=part;}).on('error',reject).on('close',()=>resolve(text));});
+ const raw=async()=>{const socket=connect(JSON.parse(await door()).port,'127.0.0.1');let closed=false;socket.on('close',()=>{closed=true;}).on('error',()=>{});socket.resume();await new Promise(resolve=>socket.once('connect',resolve));return {socket,closed:()=>closed};};
+ return {open,raw,door};
 }
 const say=(socket:Socket,message:unknown)=>socket.write(JSON.stringify(message)+'\n');
 test('one window hosts, and messages go both ways in order',async t=>{
@@ -42,6 +43,10 @@ test('strangers and senders of nonsense are disconnected, the others stay',async
  const endless=await raw();say(endless.socket,greeting);endless.socket.write('x'.repeat(LONGEST+10));await until(endless.closed,'an endless line was accepted');
  const mute=await raw();await until(mute.closed,'a connection without a greeting stayed open');
  assert.deepEqual(host.heard,[['three','nonsense']]);guest.link.ask('fine');await until(()=>host.heard.length===2,'the guest was disconnected too');
+});
+test('the name that others can see gives away nothing but the local port',async t=>{
+ const {open,door}=windows(t),host=open('one');await until(()=>host.link.role,'no role');
+ assert.match(await door(),/^\{"port":\d+\}\n$/);assert.deepEqual(host.heard,[]);assert.deepEqual(host.link.connected,[]);
 });
 test('other versions, artwork folders and secrets have a guild of their own',()=>{
  const addresses=[guildAddress(secret,'1.2.0','C:/a'),guildAddress(secret,'1.2.1','C:/a'),guildAddress(secret,'1.2.0','C:/b'),guildAddress('cd'.repeat(32),'1.2.0','C:/a')];
