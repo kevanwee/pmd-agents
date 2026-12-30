@@ -50,8 +50,8 @@ export class Link {
   });
  }
  ask(message:unknown){this.socket?.write(line(message));}
- tell(id:string,message:unknown,skippable=false){this.send([id],message,skippable);}
- everyone(message:unknown,skippable=false){this.send(this.connected,message,skippable);}
+ tell(id:string,message:unknown){this.some([id],message,false);}
+ everyone(message:unknown){this.some(this.connected,message,false);}
  async close(farewell?:unknown){
   if(this.closed)return;
   if(farewell!==undefined)this.everyone(farewell);
@@ -61,7 +61,7 @@ export class Link {
   const timer=setTimeout(()=>{for(const socket of open)socket.destroy();},FAREWELL_TIME);
   await ended;clearTimeout(timer);this.role=undefined;
  }
- private send(ids:string[],message:unknown,skippable:boolean){
+ some(ids:string[],message:unknown,skippable=true){
   let text:string|undefined;
   for(const id of ids){
    const socket=this.windows.get(id);if(!socket||skippable&&socket.writableLength>PATIENCE)continue;

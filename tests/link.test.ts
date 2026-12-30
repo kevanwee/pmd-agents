@@ -55,10 +55,10 @@ test('a host that falls silent is noticed, and so is its return',async t=>{
 test('a window that does not read gets fewer pictures instead of a growing queue',async t=>{
  const {open,raw}=windows(t),host=open('one');await until(()=>host.link.role,'no role');
  const slow=await raw();say(slow.socket,{type:'hello',secret,id:'slow'});slow.socket.pause();await until(()=>host.link.connected.includes('slow'),'not joined');
- const picture={text:'x'.repeat(100_000)};for(let n=0;n<200;n++)host.link.tell('slow',picture,true);
+ const picture={text:'x'.repeat(100_000)};for(let n=0;n<200;n++)host.link.some(['slow'],picture);
  assert.ok(host.link.queued('slow')<2_000_000,'queued '+host.link.queued('slow'));
  let heard='';slow.socket.setEncoding('utf8');slow.socket.on('data',text=>{heard=(heard+text).slice(-1000);});slow.socket.resume();
- await until(()=>host.link.queued('slow')===0,'the queue stays');host.link.tell('slow',{last:true},true);await until(()=>heard.includes('"last":true'),'no pictures after it reads again');
+ await until(()=>host.link.queued('slow')===0,'the queue stays');host.link.some(['slow'],{last:true});await until(()=>heard.includes('"last":true'),'no pictures after it reads again');
 });
 test('a window that can neither host nor join works alone',async t=>{
  const {open}=windows(t,join(tmpdir(),'no','such','place'));const {events}=open('one');await until(()=>events.length,'waits for ever');assert.deepEqual(events,['alone']);
