@@ -871,6 +871,9 @@ read or changed, but three places could open another program's process for a mom
 - A hook sent its event to every registered port. It now skips registrations that nobody renews, because another
   program can use such a port.
 
+The pop-out's browser engine also asked Windows to report when any visible program moves its window, to notice when it is
+covered. That opens no process, but it is switched off too (`CalculateNativeWinOcclusion`).
+
 One test asked Windows for the command lines of all processes with a certain name. It now checks the browser's folder.
 
 After a crash, a window's lease can pause automatic attachment for up to 30 seconds. Before, it ended at once.

@@ -16,3 +16,6 @@ test('the desktop companion looks inside a window only after its number shows th
  assert.equal(widget.match(/AutomationElement\.FromHandle/g)!.length,1);
  assert.match(widget,/GetWindowThreadProcessId\(window,out pid\);if\(pid!=editor\)continue;[^;]*\n[^\n]*AutomationElement\.FromHandle\(window\)/);
 });
+test('the browser engine of the pop-out does not have Windows report how other programs move their windows',()=>{
+ assert.match(widget,/new CoreWebView2EnvironmentOptions\("[^"]*--disable-features=CalculateNativeWinOcclusion[^"]*"\)/);
+});

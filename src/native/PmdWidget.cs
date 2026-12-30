@@ -67,7 +67,7 @@ public sealed class PmdWidget : Form {
  }
  async void Initialize(){
   try{
-   var environment=await CoreWebView2Environment.CreateAsync(null,(string)config["profileDirectory"],new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
+   var environment=await CoreWebView2Environment.CreateAsync(null,(string)config["profileDirectory"],new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion"));
    await browser.EnsureCoreWebView2Async(environment);
    starting=false;if(closing){Release();return;}
    var core=browser.CoreWebView2;
