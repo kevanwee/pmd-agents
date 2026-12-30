@@ -65,21 +65,26 @@
           "default": true,
           "description": "Read recent local Codex/Claude activity metadata for workspace chats. Text stays local and is discarded. Attachment follows the workspace auto-connect and auto-attach settings. Disabling pauses observation immediately."
         },
+        "pmdAgents.sharedGuild": {
+          "type": "boolean",
+          "default": true,
+          "description": "Share one guild between windows. Shows the same live guild in every local VS Code window with this version and artwork, with the agents of all of them. One window runs it and another continues it when that one closes. Turn off to give this window a guild of its own."
+        },
         "pmdAgents.autoConnect": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically include supported recent chats from this workspace. This is workspace scope, not proof of native-chat window ownership. Automatic attachment pauses if another PMD Agents window has overlapping folders. Removed sessions stay excluded."
+          "description": "Automatically include supported recent chats from this workspace. This is workspace scope, not proof of native-chat window ownership. If windows do not share a guild, automatic attachment pauses while their folders overlap. Removed sessions stay excluded."
         },
         "pmdAgents.autoAttach": {
           "type": "boolean",
           "default": true,
-          "description": "Spawn a Pokémon for every discovered session as it appears, including hook events without a window token. This does not prove which window owns a chat. It pauses while another PMD Agents window has overlapping folders. Removed sessions stay excluded."
+          "description": "Spawn a Pokémon for every discovered session as it appears, including hook events without a window token. This does not prove which window owns a chat. If windows do not share a guild, it pauses while their folders overlap. Removed sessions stay excluded."
         },
         "pmdAgents.favorites": {
           "type": "array",
           "items": {"type": "string", "pattern": "^[a-z0-9-]{1,48}$"},
           "default": [],
-          "markdownDescription": "Favourite Pokémon, highest priority first, as Pokédex form ids (for example `appletun` or `pawmot-shiny`). A new agent gets the first favourite no known agent in this workspace has, then a random unused species. Edit them in the Pokémon storage system's **Favorites** tab; missing ones import automatically."
+          "markdownDescription": "Favourite Pokémon, highest priority first, as Pokédex form ids (for example `appletun` or `pawmot-shiny`). A new agent gets the first favourite that no known agent in any window has, then a random unused species. Edit them in the Pokémon storage system's **Favorites** tab; missing ones import automatically."
         },
         "pmdAgents.autoShowWidget": {
           "type": "boolean",
@@ -89,7 +94,7 @@
         "pmdAgents.desktopWidget": {
           "type": "boolean",
           "default": true,
-          "description": "On Windows x64, keep this window's guild in an always-on-top desktop widget when VS Code is minimized. Minimizing the widget hides it until you show it or minimize VS Code again."
+          "description": "On Windows x64, keep the guild in an always-on-top desktop widget when VS Code is minimized. Windows that share a guild show one widget at a time. Minimizing the widget hides it until you show it or minimize VS Code again."
         },
         "pmdAgents.desktopWidgetWidth": {
           "type": "number",

@@ -17,7 +17,7 @@ const AGENT:Shape={id,provider:among('codex','claude','terminal'),parent:optiona
 const EVIDENCE:Shape={source:among('transcript','hook','terminal'),version:optional(text),client:optional(text),project:optional(text),workspace:optional(text),partial:optional(flag),connection:optional(among('observing','unavailable','paused'))};
 const ENTRY:Shape={at:time,kind:among(...kinds),activity:optional(activity),failed:optional(among(true)),source:among('hook','transcript','terminal')};
 const PLACE:Shape={key:text,name:text,parent:text};
-const WINDOW:Shape={watching:flag,still:flag,minimized:time,inUse:flag,name:text,canComeForward:flag};
+const WINDOW:Shape={watching:flag,still:flag,minimized:time,inUse:flag,name:text,canComeForward:flag,notifies:flag};
 const REQUESTS:Record<Request['type'],Shape>={attach:{id},detach:{id},focus:{id},link:{id,terminal:value=>value===''||id(value)},character:{id,species},scene:{id:species},artwork:{}};
 function pick<T>(value:unknown,shape:Shape):T|undefined{
  if(!isObject(value)||!Object.entries(shape).every(([key,check])=>check(value[key])))return;

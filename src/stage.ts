@@ -74,7 +74,7 @@ export class Stage {
  async resume({frame,seen}:Picture){
   const state=frame.floor?JSON.parse(frame.floor) as ExpeditionState:undefined,{pack}=this,dungeon=pack.dungeons?.dungeons.find(({id})=>id===state?.dungeon);
   const wild=state&&dungeon?await this.castFor(dungeon.id,state.seed):[],known=new Map([...pack.wild??[],...wild,...pack.sprites].map(species=>[species.id,species]));
-  this.at=frame.at;this.first=!frame.members.length&&!frame.residents.length;this.clearing.resume(frame.scene,frame.residents);
+  this.delve=undefined;this.at=frame.at;this.first=!frame.members.length&&!frame.residents.length;this.clearing.resume(frame.scene,frame.residents);
   if(!state||!dungeon)return;
   for(const [id,one] of seen)this.seen.set(id,one);
   const floor=generateFloor(state.seed,state.size),crew=new Crew(floor,dungeon.pools,pack,wild,this.seen);

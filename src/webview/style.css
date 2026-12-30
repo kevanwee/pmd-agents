@@ -54,6 +54,7 @@ canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:none}
 .zoom{display:flex;gap:4px;margin-left:auto}
 .zoom button{width:32px;padding:0}
 .place-label{position:absolute;left:4px;top:4px;pointer-events:none}
+#notice{top:32px}
 .empty{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:min(360px,calc(100% - 16px));padding:16px;text-align:center}
 .empty h3{font-size:24px;line-height:24px;margin:0 0 8px}
 .empty p{margin:0 0 8px}
@@ -115,9 +116,12 @@ footer{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:0 8px
 .card{display:flex;align-items:center;gap:4px;height:38px;min-width:0;padding:2px 6px 2px 12px;text-align:left}
 .card-portrait{width:28px;height:28px;flex:none;object-fit:none}
 .card-text{display:flex;flex-direction:column;min-width:0;flex:1}
-.card-text strong,.card-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:13px}
+.card-text strong,.card-status,.card-place{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:13px}
 .card-text strong{color:var(--name)}
-.card.resting .card-status{color:var(--soft)}
+.card.resting .card-status,.card-place{color:var(--soft)}
+.card-place:empty{display:none}
+.with-places{max-height:108px}
+.with-places .card{height:52px}
 .card.alarmed{--frame:var(--choice-red,none);border-color:var(--red)}
 .card.asking{--frame:var(--choice-yellow,none);border-color:var(--gold)}
 .card-mark{position:absolute;top:4px;right:7px;line-height:13px;color:var(--name)}
@@ -270,10 +274,12 @@ body.compact{height:100vh;overflow:hidden}
 .compact .empty p{margin:2px 0}
 .compact .empty .muted{display:none}
 .compact .sound-panel{top:32px;right:4px;width:min(240px,calc(100% - 8px))}
-@media(max-width:340px){.widget-toolbar button{padding:2px 8px}.widget-toolbar button:before{left:3px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));max-height:122px}}
+@media(max-width:340px){.widget-toolbar button{padding:2px 8px}.widget-toolbar button:before{left:3px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));max-height:122px}.with-places{max-height:164px}}
 @media(max-height:300px){
  .second-screen{flex-direction:row;align-items:center;height:38px}
  .cards-auto{align-self:center}
  .cards{display:flex;flex:1;height:38px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
  .card{flex:0 0 112px;height:36px}
+ .second-screen:has(.with-places),.with-places{height:52px}
+ .with-places .card{height:50px}
 }

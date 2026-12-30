@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.WinForms;
 
 // One native companion per extension host. Only inherited stdin/stdout carry state.
 public sealed class WidgetPolicy {
- public bool Minimized, Suppressed, Manual;
- public bool Visible { get { return (Minimized || Manual) && !Suppressed; } }
+ public bool Minimized, Suppressed, Manual, Aside;
+ public bool Visible { get { return (Minimized && !Aside || Manual) && !Suppressed; } }
  public void Update(bool minimized) { if (minimized != Minimized) { Suppressed=false; if(!minimized)Manual=false; } Minimized=minimized; }
  public void Dismiss() { Suppressed=true;Manual=false; }
  public void Show() { Suppressed=false;Manual=true; }
@@ -100,6 +100,7 @@ public sealed class PmdWidget : Form {
   if(type=="message") {var payload=(Dictionary<string,object>)message["message"];if((string)payload["type"]=="snapshot")latest=payload;Message(payload);}
   if(type=="bind")BindForeground();
   if(type=="show"){policy.Show();ApplyVisibility();}
+  if(type=="aside"){policy.Aside=(bool)message["aside"];ApplyVisibility();}
   if(type=="size"&&WindowState==FormWindowState.Normal)Bounds=OnScreen(new Rectangle(Location,RequestedSize(message)));
   if(type=="icon")ApplyIcon(message);
   if(type=="notice"){noticed=true;ApplyVisibility();tray.ShowBalloonTip(10000,(string)message["title"],(string)message["text"],ToolTipIcon.None);}

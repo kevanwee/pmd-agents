@@ -210,6 +210,44 @@ const scenarios={
    await page.close();
   }
  },
+ async 'cards name the workspace when there are several'(){
+  const team=[agent('a','working'),agent('b','editing',{attention:'approval'}),agent('c','idle')],woods=floor('tinywoods',5),agentWorkspaces={a:'app',b:'a-project-with-a-rather-long-folder-name',c:'app'};
+  for(const [width,height,presentation] of [[460,440,'desktop'],[360,440,'widget'],[240,440,'widget'],[260,240,'widget']]){
+   const page=await open({width,height,presentation}),card=id=>page.locator(`.card[data-id=${id}]`),tall=async()=>(await card('a').boundingBox()).height;
+   await show(page,team,woods,mons);await until(page,()=>document.querySelectorAll('.card').length===3);assert.equal(await page.locator('.card-place:visible').count(),0);const before=await tall();assert.equal(before,height<300?36:38);
+   await show(page,team,woods,{...mons,agentWorkspaces});await until(page,()=>document.querySelector('.card[data-id=a] .card-place').textContent==='app');
+   assert.deepEqual((await card('a').innerText()).split('\n').map(line=>line.trim()).filter(Boolean),['Charmander','Working','app']);assert.match(await card('b').getAttribute('aria-label'),/a-project-with-a-rather-long-folder-name/);assert.equal(await card('b').getAttribute('title'),'a-project-with-a-rather-long-folder-name');
+   for(const id of ['a','b'])assert.ok(await card(id).evaluate(c=>{const box=c.getBoundingClientRect();return [...c.querySelectorAll('strong,.card-status,.card-place')].every(line=>{const {top,bottom,right}=line.getBoundingClientRect();return top>=box.top+2&&bottom<=box.bottom-2&&right<=box.right;});}),'a line leaves its card at '+width);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight));assert.ok((await page.locator('canvas').boundingBox()).height>=110);
+   await picture(page,'workspaces-'+width+'x'+height);
+   await show(page,team,woods,mons);await until(page,()=>!document.querySelector('.card[data-id=a] .card-place').textContent);assert.equal(await tall(),before);await page.close();
+  }
+ },
+ async 'the full guild names the workspace and offers only terminals of the same window'(){
+  const page=await open(),terminal=id=>agent(id,'idle',{provider:'terminal'}),team=[agent('a','working'),agent('b','working'),terminal('t1'),terminal('t2')];
+  await show(page,team,floor('tinywoods',5),{assignments:{a:'charmander',b:'squirtle',t1:'eevee',t2:'riolu'},agentWorkspaces:{a:'app',b:'site',t1:'app',t2:'site'},homes:{a:['one'],b:['two'],t1:['one'],t2:['two']},terminalNames:{t1:'Terminal 1',t2:'Terminal 1'}});
+  const row=name=>page.locator('.team-row').filter({hasText:name});assert.match(await row('Charmander').innerText(),/app/);assert.match(await row('Squirtle').innerText(),/site/);
+  await row('Squirtle').click();await page.locator('#details').getByText('site',{exact:false}).first().waitFor();await picture(page,'workspaces-full');
+  await page.getByRole('button',{name:'Connections',exact:true}).first().click();
+  const offered=label=>page.locator('.candidate select').nth(label).evaluate(select=>[...select.options].map(option=>option.value));assert.deepEqual(await offered(0),['','t1']);assert.deepEqual(await offered(1),['','t2']);await page.close();
+ },
+ async 'a view says that the guild is reconnecting and that an old window needs a reload'(){
+  for(const [presentation,width] of [['full',1000],['widget',240]]){
+   const page=await open({presentation,width,height:440}),team=[agent('a','working')],woods=floor('tinywoods',5),notice=page.locator('#notice');
+   await show(page,team,woods,mons);assert.ok(await notice.isHidden());
+   await show(page,team,woods,{...mons,reconnecting:true});await notice.waitFor();assert.equal(await notice.textContent(),'Reconnecting to the guild…');await picture(page,'reconnecting-'+presentation);
+   await show(page,team,woods,mons);await notice.waitFor({state:'hidden'});
+   if(presentation==='full'){await show(page,team,woods,{...mons,outdated:true});await page.getByText('Reload this window to join the shared guild.').waitFor();}
+   await page.close();
+  }
+ },
+ async 'a view of a host waits for its first picture'(){
+  const page=await open({boot:{hosted:true}}),team=[agent('a','working')],woods=floor('tinywoods',5);
+  await show(page,team,undefined,mons);await page.waitForTimeout(200);
+  const stage={floor:JSON.stringify(woods),at:0,scene:'forest',auto:'a',members:[{id:'a',species:'charmander',p:{x:300,y:300},tile:{x:12,y:12},direction:0,walking:false,overPool:false,trap:false,opacity:1,lift:0,scene:{place:'dungeon',act:'explore',stance:'ordinary',faded:false},leaving:false,arrived:true,action:'Idle',actionTime:0}],foes:[],residents:[],noises:[]};
+  await show(page,team,woods,{...mons,stage});await until(page,()=>JSON.parse(document.querySelector('canvas').dataset.dungeon||'[]').map(m=>m.id).join()==='a');
+  const place=()=>page.evaluate(()=>JSON.stringify(JSON.parse(document.querySelector('canvas').dataset.dungeon)[0].tile??0)),before=await place();await page.waitForTimeout(700);assert.equal(await place(),before,'only the host moves it');await page.close();
+ },
  async 'nobody is drawn twice at the base'(){
   const page=await open(),woods=floor('tinywoods',5),home=[agent('a','idle'),agent('b','idle')],away=[agent('a','working'),agent('b','idle')];
   const atBase=()=>until(page,()=>document.querySelector('canvas').dataset.place==='base'),inside=()=>until(page,()=>document.querySelector('canvas').dataset.place==='dungeon');

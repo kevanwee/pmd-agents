@@ -5,7 +5,7 @@ import {GuildMemory} from '../src/guildMemory';
 import {STAYS} from '../src/roll';
 import {INTERVAL} from '../src/stage';
 import {agent,DUNGEONS,forms,openStage,report,storage} from './artwork-fixture';
-const view=(changes:Partial<WindowState>={}):WindowState=>({watching:true,still:false,minimized:0,inUse:false,name:'app',canComeForward:true,...changes});
+const view=(changes:Partial<WindowState>={}):WindowState=>({watching:true,still:false,minimized:0,inUse:false,name:'app',canComeForward:true,notifies:true,...changes});
 const arrive=()=>new Promise(resolve=>setImmediate(resolve));
 function start({favorites=['charmander','squirtle'],memory=storage()}:{favorites?:string[];memory?:ReturnType<typeof storage>}={}){
  let clock=1_000_000;const now=()=>clock,host=new Host({memory:new GuildMemory(memory),favorites:()=>favorites,forms:forms(),scene:'forest',now,random:()=>0});

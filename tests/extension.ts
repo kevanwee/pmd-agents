@@ -1,5 +1,5 @@
 import {existsSync} from 'node:fs';
-import {writeFile,unlink,appendFile} from 'node:fs/promises';
+import {readFile,writeFile,unlink,appendFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as vscode from 'vscode';
 import assert from 'node:assert/strict';
@@ -11,6 +11,25 @@ async function setupRunsAndStops(api:any,assets:string){
  assert.equal(api.view().addingArtwork,false);assert.ok(!existsSync(join(assets,'manifest.json')),'A stopped setup must not leave half a pack that looks whole');
  console.log('PMD extension: the artwork setup runs in the background, stops and keeps what arrived.');
 }
+async function sharesOneGuild(api:any,role:string){
+ const [name,directory]=role.split('|'),other=name==='one'?'two':'one',said=(what:string)=>join(directory,what),say=(what:string,value:unknown)=>writeFile(said(what),JSON.stringify(value));
+ const until=async(holds:()=>unknown,why:string,limit=30000)=>{const deadline=Date.now()+limit;while(!holds()&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25));assert.ok(holds(),name+': '+why);};
+ const terminal=vscode.window.createTerminal({name:'PMD shared '+name}),view=()=>api.view(),present=()=>view().agents.filter((a:any)=>a.attached&&!a.ended);
+ await until(()=>api.connection()===(name==='one'?'host':'guest'),'has the wrong part: '+api.connection());await say(name+'-here',{});
+ await until(()=>present().filter((a:any)=>a.provider==='terminal').length>=2&&view().expedition&&view().stage?.members.length,'does not see both terminals and the dungeon');
+ const chats=present().filter((a:any)=>a.id==='claude:automatic-claude-session');assert.equal(chats.length,1,'a chat that both windows see is one Pokémon');
+ await until(()=>view().homes[chats[0].id].length===2,'the chat has one home only');
+ const seen=()=>({floor:view().stage.floor,assignments:view().assignments,agents:present().map((a:any)=>a.id).sort()});
+ await say(name+'-saw',seen());await until(()=>existsSync(said(other+'-saw')),'the other window saw nothing');
+ const theirs=JSON.parse(await readFile(said(other+'-saw'),'utf8'));assert.deepEqual(theirs,seen(),'the windows show different guilds');
+ assert.equal(new Set(Object.values(theirs.assignments)).size,Object.keys(theirs.assignments).length,'two agents share a Pokémon');
+ await say(name+'-agrees',{});await until(()=>existsSync(said(other+'-agrees')),'the other window disagrees');
+ if(name==='one')return;
+ const before=view();await until(()=>api.connection()==='host','does not take over from the closed window');
+ await until(()=>view().stage?.at>before.stage.at,'the dungeon stands still');const after=view();
+ assert.deepEqual(after.expedition,before.expedition);for(const {id} of present())assert.equal(after.assignments[id],before.assignments[id]);
+ terminal.dispose();console.log('PMD extension: two windows show one guild, and the second continues it when the first closes.');
+}
 export async function run(){
  const extension=vscode.extensions.getExtension('kevanwee.pmd-agents');assert.ok(extension);
  // Do not activate or reveal the extension here: startup itself must do both.
@@ -18,6 +37,7 @@ export async function run(){
  while(!extension.isActive&&Date.now()<activationDeadline)await new Promise(r=>setTimeout(r,100));
  assert.ok(extension.isActive,'PMD did not activate automatically in a fresh window');
  const api=extension.exports;
+ if(process.env.PMD_TEST_SHARED){await sharesOneGuild(api,process.env.PMD_TEST_SHARED);return;}
  if(process.env.PMD_TEST_SETUP){await setupRunsAndStops(api,process.env.PMD_TEST_SETUP);return;}
  if(!vscode.workspace.getConfiguration('pmdAgents').get('autoShowWidget')){
   const expeditionDeadline=Date.now()+20000;
@@ -66,7 +86,7 @@ export async function run(){
    const secrets=['PRIVATE_PROMPT','PRIVATE_COMMAND','PRIVATE_PATH'];
    await appendFile(claudeFile,line('user',secrets[0],{uuid:'claude-private-turn'})+line('assistant',[{type:'tool_use',id:'private-tool',name:'Bash',input:{command:secrets[1],path:secrets[2]}}]));
    const runningDeadline=Date.now()+5000;
-   while(api.snapshot().find((a:any)=>a.id===claude.id)?.activity!=='running'&&Date.now()<runningDeadline)await new Promise(r=>setTimeout(r,100));
+   while(!(api.view().agents.find((a:any)=>a.id===claude.id)?.activity==='running'&&api.view().stage?.members.some((m:any)=>m.id===claude.id))&&Date.now()<runningDeadline)await new Promise(r=>setTimeout(r,100));
    const view=api.view(),sent=JSON.stringify(view);
    assert.equal(view.agents.find((a:any)=>a.id===claude.id).activity,'running');
    assert.deepEqual(Object.keys(view.expedition).sort(),['dungeon','floor','seed','size'],'A working agent starts an expedition');
@@ -102,10 +122,13 @@ export async function run(){
   assert.equal(api.snapshot().find((a:any)=>a.id==='codex:probe').attached,true);assert.equal(api.sessions.membership.get('codex:probe'),'auto');
   assert.equal(api.sessions.journal.snapshot()['codex:probe'][0].kind,'session');
   assert.ok(Object.values(api.sessions.journal.snapshot()).some((entries:any)=>entries.some((e:any)=>e.kind==='finish'&&e.source==='terminal')));
-  // An unreadable/malformed lease registry must pause automatic ownership claims.
+  assert.equal(api.connection(),'host','One window alone runs the shared guild');
   const badLease=join(process.env.PMD_AGENTS_REGISTRY!,'workspaces','bad.json');
+  const settings=vscode.workspace.getConfiguration('pmdAgents');
   try{
-   await writeFile(badLease,'invalid');
+   await writeFile(badLease,'invalid');await new Promise(r=>setTimeout(r,5000));
+   assert.equal(api.snapshot().find((a:any)=>a.id==='codex:probe').attached,true,'A shared guild claims no window, so nothing pauses');
+   await settings.update('sharedGuild',false,vscode.ConfigurationTarget.Global);
    const paused=Date.now()+6500;
    while(api.snapshot().find((a:any)=>a.id==='codex:probe')?.attached&&Date.now()<paused)await new Promise(r=>setTimeout(r,100));
    assert.equal(api.snapshot().find((a:any)=>a.id==='codex:probe').attached,false,'Unavailable lease must pause auto-attach');
@@ -114,6 +137,8 @@ export async function run(){
   const resumed=Date.now()+6500;
   while(!api.snapshot().find((a:any)=>a.id==='codex:probe')?.attached&&Date.now()<resumed)await new Promise(r=>setTimeout(r,100));
   assert.equal(api.snapshot().find((a:any)=>a.id==='codex:probe').attached,true,'Auto-attach resumes after the lease recovers');
+  await settings.update('sharedGuild',undefined,vscode.ConfigurationTarget.Global);
+  const sharedAgain=Date.now()+5000;while(api.connection()!=='host'&&Date.now()<sharedAgain)await new Promise(r=>setTimeout(r,50));assert.equal(api.connection(),'host');
   api.sessions.attach('codex:probe');
   const terminal=api.snapshot().find((a:any)=>a.provider==='terminal'&&!a.ended);
   assert.equal(api.sessions.link('codex:probe',terminal.id),true);
@@ -133,7 +158,6 @@ export async function run(){
   assert.equal(guildTabs().length,1,'The guild opens again after it was closed');
   await speaks('full','The reopened guild plays');await vscode.window.tabGroups.close(guildTabs());
   if(process.platform==='win32'){
-   const settings=vscode.workspace.getConfiguration('pmdAgents');
    await vscode.commands.executeCommand('pmdAgents.desktop');await speaks('desktop','The pop-out plays while it is shown');
    await settings.update('desktopWidget',false,vscode.ConfigurationTarget.Global);await speaks('widget','The Explorer widget takes over when the pop-out goes away');
    await settings.update('desktopWidget',true,vscode.ConfigurationTarget.Global);

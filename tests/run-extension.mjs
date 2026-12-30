@@ -50,6 +50,11 @@ const run=(profile,env={})=>runTests({
  launchArgs:[resolve('artifacts/test-workspace'),'--user-data-dir',profile,'--extensions-dir',extensions,'--disable-extensions','--mute-audio','--skip-welcome','--skip-release-notes','--disable-workspace-trust'],
  extensionTestsEnv:{PMD_AGENTS_REGISTRY:registry,CODEX_HOME:codexHome,CLAUDE_CONFIG_DIR:claudeHome,...env}
 });
+if(process.argv.includes('--shared')){
+ const meeting=await mkdtemp(resolve('artifacts/shared-windows-')),window=async role=>{const own=join(meeting,'profile-'+role);await mkdir(own+'/User',{recursive:true});await writeFile(own+'/User/settings.json',JSON.stringify(settings));return run(own,{PMD_TEST_SHARED:role+'|'+meeting});};
+ const first=window('one');first.catch(()=>{});const limit=Date.now()+60000;while(!existsSync(join(meeting,'one-here'))&&Date.now()<limit)await new Promise(r=>setTimeout(r,100));
+ await Promise.all([first,window('two')]);process.exit(0);
+}
 const manifest='assets/local/manifest.json',packBefore=existsSync(manifest)&&await readFile(manifest,'utf8');
 await run(profile);
 if(!packaged&&process.platform==='win32'&&existsSync('assets/local/dungeons')){

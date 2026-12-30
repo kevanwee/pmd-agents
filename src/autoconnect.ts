@@ -6,7 +6,8 @@ import {processGone,removeAbandoned} from './abandoned';
 function canonical(path:string){let p=resolve(path);try{p=realpathSync.native(p);}catch{}return process.platform==='win32'?p.toLowerCase():p;}
 export function workspaceKey(path:string){return createHash('sha256').update(canonical(path)).digest('hex');}
 function scope(path:string){const parents:string[]=[];for(let p=canonical(path);;p=dirname(p)){parents.push(workspaceKey(p));if(dirname(p)===p)break;}return {key:parents[0],parents};}
-interface Lease {id:string;pid:number;at:number;scopes:ReturnType<typeof scope>[]}
+interface Lease {id:string;pid:number;at:number;scopes:ReturnType<typeof scope>[];version?:string}
+const newer=(one:string,other:string)=>one.localeCompare(other,'en',{numeric:true})>0;
 const LEASE_LIFETIME_MS=30000;
 const expired=(renewedAt:number)=>Date.now()-renewedAt>LEASE_LIFETIME_MS;
 function parseLease(text:string):Lease|undefined{
@@ -25,9 +26,10 @@ export class WorkspaceLease {
  private cleaned=false;
  private chain:Promise<void>=Promise.resolve();
  readonly eligible=new Set<string>();
+ outdated=false;
  state:'single'|'ambiguous'|'unavailable'='unavailable';
- constructor(private directory:string,readonly id:string=randomUUID()){
-  this.record={id,pid:process.pid,at:0,scopes:[]};this.file=join(directory,id+'.json');
+ constructor(private directory:string,readonly id:string=randomUUID(),private readonly version=''){
+  this.record={id,pid:process.pid,at:0,scopes:[],version};this.file=join(directory,id+'.json');
  }
  refresh(roots:string[]){
   const operation=this.chain.then(async()=>{
@@ -49,6 +51,7 @@ export class WorkspaceLease {
      if(processGone(p.pid))continue;
      peers.push(p);
     }
+    this.outdated=peers.some(({version})=>typeof version==='string'&&newer(version,this.version));
     for(const current of this.record.scopes)if(!peers.some(peer=>peer.scopes.some(other=>current.parents.includes(other.key)||other.parents.includes(current.key))))this.eligible.add(current.key);
     this.state=this.eligible.size===roots.length?'single':'ambiguous';
    }catch{this.eligible.clear();this.state='unavailable';}

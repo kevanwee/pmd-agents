@@ -19,7 +19,7 @@ test('a report with wrong values is refused',()=>{
  for(const other of [undefined,null,5,'text',[]])assert.equal(parseReport(other),undefined);
 });
 test('window states, requests and remembered Pokémon are checked too',()=>{
- const state={watching:true,still:false,minimized:0,inUse:true,name:'app',canComeForward:true};
+ const state={watching:true,still:false,minimized:0,inUse:true,name:'app',canComeForward:true,notifies:true};
  assert.deepEqual(parseWindow({...state,path:'PRIVATE'}),state);assert.equal(parseWindow({...state,watching:'yes'}),undefined);assert.equal(parseWindow({...state,name:'x'.repeat(301)}),undefined);
  for(const good of [{type:'attach',id:'claude:a'},{type:'detach',id:'claude:a'},{type:'focus',id:'claude:a'},{type:'link',id:'claude:a',terminal:''},{type:'link',id:'claude:a',terminal:'terminal:1'},{type:'character',id:'claude:a',species:'charmander-shiny'},{type:'scene',id:'forest'},{type:'artwork'}])assert.deepEqual(parseRequest({...good,extra:1}),good);
  for(const bad of [{type:'run',id:'claude:a'},{type:'focus'},{type:'link',id:'claude:a'},{type:'character',id:'claude:a',species:'../x'},{type:'scene',id:'../x'}])assert.equal(parseRequest(bad),undefined);

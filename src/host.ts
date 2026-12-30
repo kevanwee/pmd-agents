@@ -5,7 +5,7 @@ import {guildOf} from './guild';
 import {isChat,type GuildMemory} from './guildMemory';
 import {noReport,Roll,type Report,type Team} from './roll';
 import type {Picture,Stage,StageFrame} from './stage';
-export interface WindowState {watching:boolean;still:boolean;minimized:number;inUse:boolean;name:string;canComeForward:boolean}
+export interface WindowState {watching:boolean;still:boolean;minimized:number;inUse:boolean;name:string;canComeForward:boolean;notifies:boolean}
 export interface GuildState extends Team {windows:Record<string,WindowState>;popout?:string;scene:string;expedition?:ExpeditionState;stage?:StageFrame;assignments:Record<string,string>;removed:string[]}
 export interface Moment {journey:Journey;picture?:Picture}
 export interface Copy extends Moment {state:GuildState;characters:Record<string,string>}
@@ -13,6 +13,10 @@ export type Request={type:'attach'|'detach'|'focus';id:string}|{type:'link';id:s
 export interface Order {to:string;from:string;request:Request}
 interface Options {memory:GuildMemory;favorites:()=>string[];forms:SpeciesByForm;scene:string;now?:()=>number;random?:()=>number}
 export const emptyState=(scene:string):GuildState=>({...noReport(),homes:{},windows:{},scene,assignments:{},removed:[]});
+export function homeOf({homes,links}:Pick<Team,'homes'|'links'>,id:string,from:string):string|undefined{
+ const home=homes[id]??[];return links[id]===undefined&&home.includes(from)?from:home[0];
+}
+export const notifierOf=({homes,windows}:GuildState,id:string)=>homes[id]?.find(window=>windows[window]?.notifies);
 export class Host {
  private readonly roll:Roll;private readonly expedition:Expedition;private readonly windows=new Map<string,WindowState>();
  private stage?:Stage;private dungeons:string[]=[];private waiting?:Picture;private state:GuildState;
@@ -43,7 +47,7 @@ export class Host {
   if(request.type==='scene'){this.state.scene=request.id;return [];}
   if(request.type==='character'){if(forms.has(request.species))memory.choose(request.id,request.species);return [];}
   const {agents,homes,links}=this.roll.team(memory.removed),home=homes[request.id]??[];
-  if(request.type==='focus')return to(links[request.id]===undefined&&home.includes(from)?[from]:home.slice(0,1));
+  if(request.type==='focus')return to([homeOf({homes,links},request.id,from)??[]].flat());
   if(request.type==='link')return to(request.terminal?home.filter(id=>homes[request.terminal]?.includes(id)):home);
   if(request.type==='detach')memory.remove(request.id);
   else memory.restore(request.id,agents.filter(({parent})=>parent===request.id).map(({id})=>id));

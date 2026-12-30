@@ -12,7 +12,7 @@ const guild=()=>{
 const at=(minute:number)=>start+minute*MINUTE;
 test('an agent that waits for the chosen time is announced once',()=>{
  const {store,tell}=guild(),notices=new WaitingNotices();tell('claude:a','turn',0);tell('claude:a','approval',0,{tool:'t1'});
- const due=(minute:number)=>notices.due(store.snapshot(),5,false,at(minute));
+ const due=(minute:number)=>notices.due(store.snapshot(),5,()=>false,at(minute));
  assert.deepEqual(due(4),[]);
  assert.deepEqual(due(5),[{id:'claude:a',attention:'approval',minutes:5}]);
  assert.deepEqual(due(6),[],'the same request is not announced again');
@@ -22,21 +22,21 @@ test('an agent that waits for the chosen time is announced once',()=>{
 });
 test('the wait counts from when you last looked at the window, and the notice still says when the agent asked',()=>{
  const {store,tell}=guild(),notices=new WaitingNotices();tell('claude:a','turn',0);tell('claude:a','approval',0,{tool:'t1'});
- assert.deepEqual(notices.due(store.snapshot(),5,true,at(8)),[],'you are looking at it');
- assert.deepEqual(notices.due(store.snapshot(),5,false,at(12)),[]);
- assert.deepEqual(notices.due(store.snapshot(),5,false,at(13)),[{id:'claude:a',attention:'approval',minutes:13}]);
+ assert.deepEqual(notices.due(store.snapshot(),5,()=>true,at(8)),[],'you are looking at it');
+ assert.deepEqual(notices.due(store.snapshot(),5,()=>false,at(12)),[]);
+ assert.deepEqual(notices.due(store.snapshot(),5,()=>false,at(13)),[{id:'claude:a',attention:'approval',minutes:13}]);
 });
 test('zero minutes, agents off the team, closed sessions, errors and finished turns announce nothing',()=>{
  const {store,tell}=guild();
  for(const id of ['a','b','c','d'])tell('claude:'+id,'turn',0);
  tell('claude:a','approval',0,{tool:'t1'});tell('claude:b','approval',0,{tool:'t1'});tell('claude:b','end',1);tell('claude:c','failure',0);tell('claude:d','finish',0);
- assert.deepEqual(new WaitingNotices().due(store.snapshot(),0,false,at(30)),[]);
- store.detach('claude:a');assert.deepEqual(new WaitingNotices().due(store.snapshot(),5,false,at(30)),[]);
+ assert.deepEqual(new WaitingNotices().due(store.snapshot(),0,()=>false,at(30)),[]);
+ store.detach('claude:a');assert.deepEqual(new WaitingNotices().due(store.snapshot(),5,()=>false,at(30)),[]);
 });
 test('other activity of the agent does not restart its wait',()=>{
  const {store,tell}=guild(),notices=new WaitingNotices();tell('claude:a','turn',0);tell('claude:a','approval',0,{tool:'t1'});
- notices.due(store.snapshot(),5,false,at(0));tell('claude:a','tool-end',4,{tool:'t9'});
- assert.equal(notices.due(store.snapshot(),5,false,at(5)).length,1);
+ notices.due(store.snapshot(),5,()=>false,at(0));tell('claude:a','tool-end',4,{tool:'t9'});
+ assert.equal(notices.due(store.snapshot(),5,()=>false,at(5)).length,1);
 });
 test('the notice names the Pokémon, the client and the window, and nothing from the chat',()=>{
  const agents=[{id:'claude:a',provider:'claude'},{id:'codex:b',provider:'codex'}] as Agent[],names=new Map([['claude:a','Eevee']]);
@@ -44,4 +44,8 @@ test('the notice names the Pokémon, the client and the window, and nothing from
  assert.deepEqual(notice({id:'claude:a',attention:'approval',minutes:5}),{title:'Eevee needs your approval',text:'Claude Code asked 5 minutes ago in my-project.'});
  assert.deepEqual(notice({id:'codex:b',attention:'input',minutes:1}),{title:'Codex needs your answer',text:'Codex asked 1 minute ago in my-project.'});
  assert.deepEqual(notice({id:'claude:a',attention:'approval',minutes:5},{id:'codex:b',attention:'input',minutes:6}),{title:'2 agents are waiting for you',text:'Eevee and Codex in my-project.'});
+});
+test('looking at one agent does not count for the others',()=>{
+ const {store,tell}=guild(),notices=new WaitingNotices();for(const id of ['claude:a','claude:b']){tell(id,'turn',0);tell(id,'approval',0,{tool:'t1'});}
+ assert.deepEqual(notices.due(store.snapshot(),5,id=>id==='claude:a',at(6)).map(({id})=>id),['claude:b']);
 });

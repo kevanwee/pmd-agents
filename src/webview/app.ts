@@ -22,7 +22,7 @@ import {renderCards} from './cards';
 import {PokemonPc} from './pc';
 import {SoundPanel} from './soundPanel';
 import {MENU_FONT,applyTheme} from './theme';
-declare global {interface Window {PMD_BOOT:{presentation?:'full'|'widget'|'desktop';zoom?:Levels;quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;likelyLinks?:Record<string,string>;openChats?:string[];setup?:boolean;lacks?:string;addingArtwork?:boolean;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
+declare global {interface Window {PMD_BOOT:{hosted?:boolean;agentWorkspaces?:Record<string,string>;homes?:Record<string,string[]>;outdated?:boolean;presentation?:'full'|'widget'|'desktop';zoom?:Levels;quiet?:boolean;workspaces?:string[];scene?:string;expedition?:ExpeditionState;stage?:StageFrame;autoConnect?:boolean;autoAttach?:boolean;autoState?:string;exclusions?:string[];membership?:Record<string,string>;pack?:Pack;assetBase:string;assetError?:string;mode:string;agents:Agent[];journal?:Record<string,JournalEntry[]>;links?:Record<string,string>;likelyLinks?:Record<string,string>;openChats?:string[];setup?:boolean;lacks?:string;addingArtwork?:boolean;diagnostics?:{files:number;outsideWorkspace?:number;unsupported:number;readErrors:number;lastScan:number;historyFolders?:number;historyChecked?:number;historyCapped?:boolean};observationEnabled?:boolean;evidence?:Record<string,Evidence>;assignments?:Record<string,string>;favorites?:string[];terminalNames?:Record<string,string>;clients?:{id:string;version:string}[]};acquireVsCodeApi?:()=>{postMessage:(msg:unknown)=>void;getState:()=>any;setState:(s:unknown)=>void};}}
 const host=window.acquireVsCodeApi?.();
 const boot=window.PMD_BOOT;
 const pack=boot.pack;
@@ -37,6 +37,7 @@ let worldTime=0,showPaths=false,pan={x:0,y:0},view={x:0,y:0,scale:1};
 
 let agents=boot.agents||[],assignments=boot.assignments||{},terminalNames=boot.terminalNames||{},favorites=boot.favorites||[];
 let evidence=boot.evidence||{};
+let agentWorkspaces=boot.agentWorkspaces||{},homes=boot.homes||{},outdated=!!boot.outdated;
 let journal=boot.journal||{};
 let links=boot.links||{},likelyLinks=boot.likelyLinks||{},openChats=boot.openChats||[],addingArtwork=!!boot.addingArtwork,diagnostics=boot.diagnostics,observationEnabled=boot.observationEnabled;
 const observed=()=>demo?{}:evidence;
@@ -49,7 +50,7 @@ let hookResult:{provider?:string;remove?:boolean;error?:string}|undefined,review
 let tab:'team'|'activity'|'connections'|'credits'='team';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`<header><div class="brand"><span class="guild-mark" aria-hidden="true">✦</span><div><span class="eyebrow">EXPLORATION GUILD</span><h1>PMD Agents</h1></div></div><div class="header-actions"><span id="mode" class="mode">Current window</span><button id="sound" aria-expanded="false">Sound</button><button id="quiet" aria-pressed="false" title="Pause world animations and sound">Quiet</button><button id="demo">Try demo</button></div></header>
-<main><section class="world-panel" aria-label="Guild world"><div class="scene-heading"><div><span class="eyebrow">FRIEND AREA 01</span><h2>Thunder Meadow</h2></div><div class="scene-controls"><select id="scene" aria-label="Friend area"></select><button id="auto" aria-pressed="true" hidden title="Let the camera choose: whoever needs you, then whoever acted last">Auto</button><button id="paths" aria-pressed="false">Walkable area</button></div></div><div class="canvas-wrap"><canvas aria-label="Pokémon guild. Use the team list to select a session."></canvas><div id="place" class="place-label" hidden></div><div id="empty" class="empty"></div><div class="world-tools"><span id="population"></span><button id="area" hidden>Next clearing</button><div class="zoom"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button></div></div></div><section id="second-screen" class="second-screen" aria-label="Active agents" hidden></section><section id="details" class="dialogue" aria-label="Selected session"></section></section><aside><nav aria-label="Guild information"><button data-tab="team" aria-pressed="true">Team</button><button data-tab="activity">Activity</button><button data-tab="connections">Connections</button><button data-tab="credits">Credits</button></nav><div id="sidebar"></div></aside></main><footer><span>Unofficial, non-commercial fan project</span><button id="credits">Credits & sources</button><span id="live-status" role="status" aria-live="polite"></span></footer>`;
+<main><section class="world-panel" aria-label="Guild world"><div class="scene-heading"><div><span class="eyebrow">FRIEND AREA 01</span><h2>Thunder Meadow</h2></div><div class="scene-controls"><select id="scene" aria-label="Friend area"></select><button id="auto" aria-pressed="true" hidden title="Let the camera choose: whoever needs you, then whoever acted last">Auto</button><button id="paths" aria-pressed="false">Walkable area</button></div></div><div class="canvas-wrap"><canvas aria-label="Pokémon guild. Use the team list to select a session."></canvas><div id="place" class="place-label" hidden></div><div id="notice" class="place-label" role="status" hidden>Reconnecting to the guild…</div><div id="empty" class="empty"></div><div class="world-tools"><span id="population"></span><button id="area" hidden>Next clearing</button><div class="zoom"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button></div></div></div><section id="second-screen" class="second-screen" aria-label="Active agents" hidden></section><section id="details" class="dialogue" aria-label="Selected session"></section></section><aside><nav aria-label="Guild information"><button data-tab="team" aria-pressed="true">Team</button><button data-tab="activity">Activity</button><button data-tab="connections">Connections</button><button data-tab="credits">Credits</button></nav><div id="sidebar"></div></aside></main><footer><span>Unofficial, non-commercial fan project</span><button id="credits">Credits & sources</button><span id="live-status" role="status" aria-live="polite"></span></footer>`;
 const canvas=app.querySelector('canvas')!;
 const compact=boot.presentation==='widget'||boot.presentation==='desktop';
 if(compact){
@@ -88,6 +89,8 @@ function artworkButton(text:string){
  add.disabled=addingArtwork;add.dataset.focusKey='artwork';return add;
 }
 const terminalName=(id:string)=>terminalNames[id]||'Terminal';
+const inWorkspace=(a:Agent)=>demo||!agentWorkspaces[a.id]?'':' · '+agentWorkspaces[a.id];
+const sharesWindow=(one:string,other:string)=>!homes[one]||!homes[other]||homes[one].some(window=>homes[other].includes(window));
 const label=(a:Agent)=>a.provider==='terminal'?(terminalNames[a.id]||'Terminal'):a.provider==='codex'?'Codex':'Claude Code';
 /** The storage system chooses a Pokémon (or form) for the selected session; imports arrive from the host and join the pack. */
 const pc=new PokemonPc(app,{send,assetBase:boot.assetBase,pack:()=>pack,
@@ -117,7 +120,7 @@ function visit(id:string){
  render();
 }
 const met=new Map<string,Species>(pack?.wild?.map(sp=>[sp.id,sp]));
-const playback=pack&&boot.stage?new Playback(pack,id=>pack.sprites.find(sp=>sp.id===id)??met.get(id)):undefined;
+const playback=pack&&(boot.stage||boot.hosted)?new Playback(pack,id=>pack.sprites.find(sp=>sp.id===id)??met.get(id)):undefined;
 if(boot.stage)playback?.receive(boot.stage,true);
 const hosted=()=>demo?undefined:playback;
 function meet(wild:Species[]){
@@ -156,7 +159,7 @@ function showCards(){
  const root=app.querySelector<HTMLElement>('#second-screen')!,team=shown();root.hidden=!compact||!pack?.dungeons||!team.length;
  const auto=app.querySelector<HTMLButtonElement>('#auto')!;auto.hidden=compact||!pack?.dungeons;auto.setAttribute('aria-pressed',String(!director.picked));
  if(root.hidden)return;
- renderCards(root,[...team].sort((a,b)=>rank(a)-rank(b)).map(a=>{const sp=species(a);return {id:a.id,name:sp?.name??label(a),client:label(a),portrait:sp&&boot.assetBase+sp.portrait,status:cardStatus(a),place:delve?.crew.members.has(a.id)?'dungeon' as const:'base' as const,mark:mark(a),followed:a.id===following};}),!director.picked,{pick:visit,auto:chooseForMe});
+ renderCards(root,[...team].sort((a,b)=>rank(a)-rank(b)).map(a=>{const sp=species(a);return {id:a.id,name:sp?.name??label(a),client:label(a),portrait:sp&&boot.assetBase+sp.portrait,status:cardStatus(a),workspace:demo?undefined:agentWorkspaces[a.id],place:delve?.crew.members.has(a.id)?'dungeon' as const:'base' as const,mark:mark(a),followed:a.id===following};}),!director.picked,{pick:visit,auto:chooseForMe});
 }
 const floorName=({dungeon,state}:Delve)=>dungeon.name+' · Floor '+state.floor;
 const zoomButtons=([['#zoom-out',-1],['#zoom-in',1]] as const).map(([id,step])=>[app.querySelector<HTMLButtonElement>(id)!,step] as const);
@@ -236,7 +239,7 @@ function render() {
  if(a){
   const sp=species(a);if(sp){const portrait=document.createElement('img');portrait.src=boot.assetBase+sp.portrait;portrait.alt=sp.name;portrait.className='portrait';details.append(portrait);}
   const body=node('div','','dialogue-body');
-  body.append(node('div',label(a)+(sp?' · '+sp.name:''),'speaker'));
+  body.append(node('div',label(a)+(sp?' · '+sp.name:'')+inWorkspace(a),'speaker'));
   body.append(node('h3',displayStatus(a)));
   body.append(node('p',demo?'Simulated activity':(membership[a.id]==='workspace'?'Auto-connected · ':membership[a.id]==='auto'?'Auto-attached · ':'')+sourceLabel(a)+' · last seen '+new Date(a.lastSeen).toLocaleTimeString()+(links[a.id]?' · linked to '+terminalName(links[a.id]):likelyLinks[a.id]?' · maybe '+terminalName(likelyLinks[a.id])+', not confirmed':'')));
   details.append(body);
@@ -247,6 +250,7 @@ function render() {
   details.append(actions);
  }else{details.append(node('span','✦','dialogue-star'),node('div','Select a teammate to see its activity.','dialogue-body'));}
  sidebar.replaceChildren();
+ if(outdated)sidebar.append(node('p','Reload this window to join the shared guild.','candidate'));
  app.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.getAttribute('data-tab')===tab)));
  if(tab==='team'){
   if(pack&&boot.lacks&&!demo){
@@ -261,7 +265,7 @@ function render() {
    row.dataset.focusKey='team:'+member.id;
    row.setAttribute('aria-pressed',String(selected===member.id));
    if(sp){const portrait=document.createElement('img');portrait.src=boot.assetBase+sp.portrait;portrait.alt='';row.append(portrait);}
-   const text=node('div','','team-text');text.append(node('strong',sp?.name||label(member)),node('span',label(member)+(links[member.id]?' · linked terminal':''),'provider'),node('span',displayStatus(member),'state'));row.append(text);
+   const text=node('div','','team-text');text.append(node('strong',sp?.name||label(member)),node('span',label(member)+(links[member.id]?' · linked terminal':'')+inWorkspace(member),'provider'),node('span',displayStatus(member),'state'));row.append(text);
    if(member.attention!=='none')row.append(node('span',mark(member),'attention'+(member.attention==='input'?' asking':'')));
    sidebar.append(row);
   }
@@ -301,11 +305,11 @@ function render() {
   sidebar.append(node('div','PROVIDER CONNECTIONS','section-label'));
   sidebar.append(node('h3','Keep your own chats'),node('p','Supported local chats are discovered continuously. Workspace auto mode brings them into the guild without scanning or adding each one.','muted'));
   const spawn=button(autoAttach?'Auto-attach: on':'Auto-attach: off',()=>send({type:'autoAttach',enabled:!autoAttach}));spawn.setAttribute('aria-pressed',String(autoAttach));sidebar.append(spawn);
-  sidebar.append(node('p',autoAttach?'Every discovered session spawns a Pokémon as it appears, whatever its source. This is a convenience, not proof of which window owns a chat; it pauses while another guild window shares these folders.':'Only window-bound terminals and hooks, workspace chats and sessions you attach join the guild.','muted'));
+  sidebar.append(node('p',autoAttach?'Every discovered session spawns a Pokémon as it appears, whatever its source. This is a convenience, not proof of which window owns a chat.'+(autoState==='shared'?'':' It pauses while another guild window shares these folders.'):'Only window-bound terminals and hooks, workspace chats and sessions you attach join the guild.','muted'));
   const auto=button(autoConnect?'Workspace auto-connect: on':'Workspace auto-connect: off',()=>send({type:'autoConnect',enabled:!autoConnect}));auto.setAttribute('aria-pressed',String(autoConnect));sidebar.append(auto);
   sidebar.append(node('p',workspaces?.length?'Workspace: '+workspaces.join(', '):'No workspace folder open','muted'));
   sidebar.append(button('Add project folder',()=>send({type:'addWorkspaceFolder'})));
-  sidebar.append(node('p',autoState==='ambiguous'?'Another guild window shares these folders. Automatic attachment is paused for overlapping folders; choose the intended sessions below.':autoState==='unavailable'?'Checking which guild windows share this workspace…':autoConnect?'Workspace chats reconnect automatically. This includes matching local chats, not verified native-window ownership. Removed sessions stay excluded.':'Automatic attachment is off. Window-bound terminals and hooks still connect automatically.','muted'));
+  sidebar.append(node('p',autoState==='shared'&&autoConnect?'Every local VS Code window with this version and artwork shares this guild. Each brings the chats of its own folders. Removing a session removes it in all of them.':autoState==='ambiguous'?'Another guild window shares these folders. Automatic attachment is paused for overlapping folders; choose the intended sessions below.':autoState==='unavailable'?'Checking which guild windows share this workspace…':autoConnect?'Workspace chats reconnect automatically. This includes matching local chats, not verified native-window ownership. Removed sessions stay excluded.':'Automatic attachment is off. Window-bound terminals and hooks still connect automatically.','muted'));
   sidebar.append(node('p','Observer hooks are optional for local transcript observation. Install once for richer lifecycle signals.','muted'));
   for(const provider of ['codex','claude'])sidebar.append(button('Connect '+(provider==='codex'?'Codex':'Claude'),()=>send({type:'setup',provider}),'primary'));
   if(hookSetup){
@@ -327,13 +331,13 @@ function render() {
    if(diagnostics?.lastScan)sidebar.append(node('p','Last scan '+new Date(diagnostics.lastScan).toLocaleTimeString(),'client-version'));
    const scan=button('Scan for chats',()=>send({type:'rescan'}));scan.disabled=observationEnabled===false;sidebar.append(scan);
    sidebar.append(node('h3','Manage guild'));
-   sidebar.append(node('p','Link an agent to the terminal that runs it to use one Pokémon. Removing a session only removes it from this guild.','muted'));
+   sidebar.append(node('p','Link an agent to the terminal that runs it to use one Pokémon. Removing a session only removes it from the guild.','muted'));
    for(const member of agents.filter(a=>a.attached&&!a.ended)){
-    const card=node('div','','candidate');card.append(node('strong',label(member)+' · '+member.id.slice(-6)));
+    const card=node('div','','candidate');card.append(node('strong',label(member)+' · '+member.id.slice(-6)+inWorkspace(member)));
     if(member.provider!=='terminal'){
      const select=document.createElement('select');select.dataset.focusKey='terminal:'+member.id;select.setAttribute('aria-label','Terminal for '+label(member)+' '+member.id.slice(-6));
      const none=document.createElement('option');none.value='';none.textContent='Separate / native chat';select.append(none);
-     for(const t of agents.filter(a=>a.provider==='terminal'&&a.attached&&!a.ended)){const o=document.createElement('option');o.value=t.id;o.textContent=terminalNames[t.id]||'Terminal';select.append(o);}
+     for(const t of agents.filter(a=>a.provider==='terminal'&&a.attached&&!a.ended&&sharesWindow(member.id,a.id))){const o=document.createElement('option');o.value=t.id;o.textContent=terminalNames[t.id]||'Terminal';select.append(o);}
      select.value=links[member.id]||'';select.onchange=()=>send({type:'link',id:member.id,terminal:select.value});card.append(select);
      const likely=likelyLinks[member.id];
      if(likely){
@@ -348,7 +352,7 @@ function render() {
   sidebar.append(node('h3','Available sessions'));
   sidebar.append(node('p','Sessions normally connect automatically. Each card explains what is preventing connection.','muted'));
   if(!candidates.length)sidebar.append(node('p','No unassigned events received yet.','muted'));
-  for(const c of candidates){const card=node('div','','candidate');card.append(node('strong',label(c)+' · '+c.id.slice(-6)),node('p',displayStatus(c)+' · '+new Date(c.lastSeen).toLocaleTimeString()),node('p',sourceLabel(c)+(evidence[c.id]?.project?' · '+evidence[c.id].project:''),'muted'),node('p',attachmentReason({excluded:exclusions.includes(c.id),autoState,autoAttach,autoConnect,workspace:evidence[c.id]?.workspace,connection:evidence[c.id]?.connection}),'muted'),button('Attach to this window',()=>send({type:'attach',id:c.id})));sidebar.append(card);}
+  for(const c of candidates){const card=node('div','','candidate');card.append(node('strong',label(c)+' · '+c.id.slice(-6)),node('p',displayStatus(c)+' · '+new Date(c.lastSeen).toLocaleTimeString()),node('p',sourceLabel(c)+(evidence[c.id]?.project?' · '+evidence[c.id].project:''),'muted'),node('p',attachmentReason({excluded:exclusions.includes(c.id),autoState,autoAttach,autoConnect,workspace:evidence[c.id]?.workspace,connection:evidence[c.id]?.connection}),'muted'),button('Add to the guild',()=>send({type:'attach',id:c.id})));sidebar.append(card);}
   sidebar.append(button('Choose asset pack',()=>send({type:'assets'})));
  }else{
   sidebar.append(node('div','CREDITS & SOURCES','section-label'),node('h3','A PMD fan project'));
@@ -556,7 +560,7 @@ window.addEventListener('message',event=>{
  if(m.type==='hookResult'){hookSetup=undefined;hookResult=m;tab='connections';render();}
  if(m.type==='sounds'){sound.receive(m);draw(0);}
  if(m.type==='stage')playback?.receive(m.frame);
- if(m.type==='snapshot'){if(m.stage)playback?.receive(m.stage,true);if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};links=m.links||{};likelyLinks=m.likelyLinks||{};openChats=m.openChats||[];addingArtwork=!!m.addingArtwork;diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
+ if(m.type==='snapshot'){if(m.stage)playback?.receive(m.stage,true);if(m.sound)sound.update(m.sound);const motionChanged=(typeof m.quiet==='boolean'&&m.quiet!==quiet)||(m.scene&&m.scene!==sceneId);if(typeof m.quiet==='boolean')quiet=m.quiet;if(m.scene&&m.scene!==sceneId){sceneId=m.scene;pan={x:0,y:0};worldTime=0;}if(motionChanged)restart();workspaces=m.workspaces??workspaces;autoConnect=m.autoConnect??autoConnect;autoAttach=m.autoAttach??autoAttach;autoState=m.autoState;exclusions=m.exclusions||[];membership=m.membership||{};journal=m.journal||{};agentWorkspaces=m.agentWorkspaces||{};homes=m.homes||{};outdated=!!m.outdated;app.querySelector<HTMLElement>('#notice')!.hidden=!m.reconnecting;links=m.links||{};likelyLinks=m.likelyLinks||{};openChats=m.openChats||[];addingArtwork=!!m.addingArtwork;diagnostics=m.diagnostics;observationEnabled=m.observationEnabled;evidence=m.evidence||{};hostExpedition=m.expedition;if(demo){saved=m.agents;return;}agents=m.agents;assignments=m.assignments||{};terminalNames=m.terminalNames||{};if(Array.isArray(m.favorites)){favorites=m.favorites;pc.favoritesChanged();}render();}
  if(m.type==='wild'&&delve?.dungeon.id===m.dungeon&&delve?.state.seed===m.seed&&m.species.length){meet(m.species);delve!.crew.populate(m.species);draw(0);}
  if(m.type==='visibility'){visible=m.visible;restart();}
  if(m.type==='dex')pc.setDex(m);

@@ -21,7 +21,7 @@ test('two windows show the same pictures of the same team',async t=>{
  assert.deepEqual(two.guild.state.assignments,one.guild.state.assignments);assert.equal(new Set(Object.values(one.guild.state.assignments)).size,2);
 });
 test('a hidden window gets no moving pictures, and none move when nobody looks',async t=>{
- const open=guild(t),one=await open('one',{own:work('claude:a'),state:{watching:false,still:false,minimized:0,inUse:false,name:'',canComeForward:true}}),two=await open('two');
+ const open=guild(t),one=await open('one',{own:work('claude:a'),state:{watching:false,still:false,minimized:0,inUse:false,name:'',canComeForward:true,notifies:true}}),two=await open('two');
  await until(()=>two.pictures.length>10,'no pictures');assert.equal(one.pictures.length,0);
  two.view({watching:false});await delay(300);const {length}=two.pictures;await delay(300);assert.equal(two.pictures.length,length);
 });

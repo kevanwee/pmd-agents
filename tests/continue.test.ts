@@ -61,6 +61,10 @@ test('a picture of a floor that this artwork lacks, or of no floor, starts norma
   next.update(company(team,floor(6)));await arrive();assert.ok(next.picture.frame.members.length);
  }
 });
+test('a stage that was used before takes over what the picture shows, not its own past',async()=>{
+ const next=await running(50),empty=stage();empty.update(company([agent('c','idle')]));
+ await next.resume(copy(empty.picture));const {members,foes,residents}=next.picture.frame;assert.deepEqual([members,foes,residents.map(({id})=>id)],[[],[],['c']]);
+});
 test('an expedition continues its journey instead of starting another',()=>{
  let clock=1_000_000;const make=()=>new Expedition(Math.random,()=>clock),working=(finished:number)=>[{id:'a',activity:'working' as const,lastSeen:clock,finished}];
  const first=make(),start=first.update(working(0),['tinywoods','elsewhere'])!;first.update(working(ACTIONS_PER_FLOOR-1),['tinywoods','elsewhere']);
