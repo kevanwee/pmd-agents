@@ -35,7 +35,8 @@ The original code uses a [proprietary use licence](../LICENSE): installation and
 - **Lives in Explorer.** A compact guild opens in every trusted window using the installed VS Code profile. On local Windows x64, minimizing that window brings up its own always-on-top desktop widget.
 - **Observes your existing workflow.** Keep using native Codex and Claude Code chats and VS Code terminals. PMD Agents is an observer, not a replacement chat client.
 - **Uses authentic PMD animations.** Directional sheets, native frame durations, portraits and shadow anchors; no four-frame sprite assumptions.
-- **Reconnects automatically.** Supported recent workspace chats join without Scan or Add. Overlapping guild windows pause automatic attachment instead of silently claiming the same chat.
+- **Reconnects automatically.** Supported recent workspace chats join without Scan or Add. Windows that do not share a guild pause automatic attachment while their folders overlap, instead of silently claiming the same chat.
+- **Is one guild for every window.** Every local VS Code window shows the same dungeon at the same moment, with the agents of all of them and the workspace of each. See [One guild for several windows](#one-guild-for-several-windows).
 - **Shows who is busy by where they are.** Resting teammates stay at the base; working ones enter one of ten Red Rescue Team dungeons on a freshly generated floor, and leave by the stairs when their turn finishes.
 - **Shows one scene everywhere.** The full guild and both widgets play the same scene from the extension: the same wild Pokémon, positions and fights, and the same agent on **Auto**. The agent you pick and the zoom belong to each view.
 - **Finds anyone with one click.** Both widgets have a second screen under the view with a card for every agent. Click one to follow it, or leave **Auto** on: the camera goes to whoever needs you first, then to whoever acted last. An agent you picked is never left; others that need you turn red.
@@ -99,8 +100,9 @@ On **local Windows x64**, the desktop companion starts automatically. Minimize
 VS Code and its guild appears above other apps; restore VS Code and it hides.
 Minimize or close the widget to dismiss it for that minimize cycle. Restore it
 from its tray icon, **Pop out**, or **PMD Agents: Show Desktop Widget**. You can
-also pop it out while VS Code is open. Each window owns a separate companion;
-closing that window closes its companion. Its position is remembered per
+also pop it out while VS Code is open. Windows that share a guild show one pop-out
+at a time: the first minimized window has it, and when that one is restored another
+minimized window takes over. Closing a window closes its companion. Its position is remembered per
 workspace. Its size is remembered for every VS Code window: it first opens at
 **PMD Agents: Desktop Widget Width** × **Height** (460 × 440 by default), and once
 you resize it, it opens at the size you left. Changing either setting goes back to
@@ -149,7 +151,7 @@ In VS Code:
 1. Run **Extensions: Install from VSIX** and choose `artifacts/pmd-agents-1.1.0.vsix`.
 2. Run **Developer: Reload Window**, then look for **PMD Agents** in Explorer. **Open guild** opens its full controls.
 3. Press **Set up the artwork**, or choose a local pack under **Connections → Choose asset pack**.
-4. Every discovered session spawns a Pokémon as it appears. **Connections → Auto-attach** controls this (and **Workspace auto-connect** the narrower, verified-workspace mode). If another guild window shares the same folders, automatic attachment pauses and you choose the intended session manually.
+4. Every discovered session spawns a Pokémon as it appears. **Connections → Auto-attach** controls this (and **Workspace auto-connect** the narrower, verified-workspace mode). If another window with a guild of its own shares the same folders, automatic attachment pauses and you choose the intended session manually.
 
 The extension can observe sessions without artwork; the scene needs a complete local pack. It checks development `assets/local`, then `~/.pmd-agents/assets`, or the configured `pmdAgents.assetPath`.
 
@@ -209,7 +211,28 @@ Pokémon now find routes around obstacles across the clearing, rather than movin
 
 Automatic discovery runs in the background; the Scan button is only a manual refresh. Supported files modified within 12 hours qualify. Older Codex creation-date folders are checked in batches, so resumed historical threads may take several scans to appear.
 
-**Auto-attach** (default on) spawns a Pokémon for every discovered live session, including hook events that arrive without a window token. It is a convenience, not proof of which window owns a chat, and it pauses while another guild window shares these folders. Turning it off releases only the sessions it attached; window-bound, workspace and manual membership stay. **Workspace auto** intentionally includes local chats matching this workspace. It does not prove which native editor window or external terminal owns each chat. A local heartbeat registry, containing hashed folder identities, detects overlapping guild windows and pauses automatic attachment for those folders. Explicitly window-bound terminals/hooks still connect directly; unscoped hook events reconnect when the overlap clears. Candidate cards explain exclusions, observation failures, disabled automatic connection or window ambiguity. You can switch automatic attachment off or remove individual sessions, which stay excluded after reload.
+**Auto-attach** (default on) spawns a Pokémon for every discovered live session, including hook events that arrive without a window token. It is a convenience, not proof of which window owns a chat, and where windows do not share a guild it pauses while another one shares these folders. Turning it off releases only the sessions it attached; window-bound, workspace and manual membership stay. **Workspace auto** intentionally includes local chats matching this workspace. It does not prove which native editor window or external terminal owns each chat. A local heartbeat registry, containing hashed folder identities, detects overlapping windows and pauses automatic attachment for those folders unless the windows share a guild. Explicitly window-bound terminals/hooks still connect directly; unscoped hook events reconnect when the overlap clears. Candidate cards explain exclusions, observation failures, disabled automatic connection or window ambiguity. You can switch automatic attachment off or remove individual sessions, which stay excluded after reload.
+
+### One guild for several windows
+
+`pmdAgents.sharedGuild` (on by default) joins every local VS Code window that has the same version of the extension and the same artwork folder. Any other window, such as a remote one, keeps a guild of its own.
+
+- **One window runs the guild and the others show it.** When it closes, another continues on the same floor with every agent and wild Pokémon in its place. After two seconds without a connection the views say that the guild is reconnecting.
+- **An agent reported by two windows is one Pokémon.** Its card names the project folder it works in, or the workspace for a terminal. With a single workspace the line is left out.
+- **A new agent takes a Pokémon that no agent in any window has**, including those of closed windows that may return. Changing a Pokémon, removing an agent, or choosing a Friend Area applies to every window.
+- **Buttons act in the right window.** **Focus terminal**, **Open chat** and **Open panel** run in a window that reported the agent, and that window comes to the front.
+- **Zoom, the followed agent, Quiet and open panels belong to each window.** Moving pictures are sent only to windows whose guild can be seen, and the dungeon pauses when none can.
+- **When a window closes**, agents that only it reported are marked as not observed for ten seconds and then leave, so a reload keeps them.
+
+The windows connect over this computer's loopback address, and both sides first prove that they know a secret kept in `~/.pmd-agents/instances`. Only agents' states and event categories are sent, never prompts, commands, file names or output.
+
+**For other local programs:** while a shared guild runs, `pmd-agents/team.json` in the temporary folder says which agent is which Pokémon:
+
+```json
+{"version":1,"pid":12345,"pokemon":{"claude:4f0c…":"umbreon","terminal:9b1e…":"riolu"}}
+```
+
+`pid` is the process that wrote it: ignore the file when that process no longer runs. The keys are hashed session ids, and the values are the pack's ids of Pokémon. The file is at most 16 KB, is replaced as a whole when the team changes, and is deleted when the last window closes. It has no names, folders or activity.
 
 In **Activity**, use the source picker to switch between Codex, Claude and terminal journals. A terminal’s shell events are separate from a native chat’s events. Newly discovered chats become the default selection unless you have already chosen a teammate.
 
@@ -272,7 +295,7 @@ The host hashes provider identities and discards prompts, arguments, outputs and
 flowchart TD
     E[Observed session] --> B{Verified window token?}
     B -- Yes --> G[Current-window guild]
-    B -- No --> C{Auto mode and one eligible workspace window?}
+    B -- No --> C{Auto mode, and a shared guild<br/>or one eligible window?}
     C -- Yes --> W[Workspace-scoped guild membership]
     C -- No --> U[Unassigned candidate]
     U --> A{User attaches session?}
@@ -350,4 +373,4 @@ Original project code is **proprietary**, with permission to install, run and pr
 
 ### Workspace discovery
 
-The installed extension activates in each trusted VS Code window and reads that window's current workspace folders. It is not tied to the repository used to build it. Folder additions/removals restart observation automatically. The empty guild and Connections show the current folder names and distinguish activity in other projects, disabled observation and overlapping windows. Use **Add project folder** when a chat works outside the open workspace, or open its project in its own window. Unrelated windows remain separate; shared-folder ambiguity still pauses automatic attachment. New windows use the shared local asset pack. An installed update needs **Developer: Reload Window** before an already-running guild uses it. Until then, a window running an older version ignores hook events for web searches, plans and subagents.
+The installed extension activates in each trusted VS Code window and reads that window's current workspace folders. It is not tied to the repository used to build it. Folder additions/removals restart observation automatically. The empty guild and Connections show the current folder names and distinguish activity in other projects, disabled observation and overlapping windows. Use **Add project folder** when a chat works outside the open workspace, or open its project in its own window. Each window observes its own folders only, also when windows share a guild. Where they do not, shared-folder ambiguity pauses automatic attachment. New windows use the shared local asset pack. An installed update needs **Developer: Reload Window** before an already-running guild uses it. Until then, a window running an older version ignores hook events for web searches, plans and subagents.

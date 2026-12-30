@@ -51,10 +51,13 @@ flowchart LR
 | `receiver.ts`, `hook.ts`, `setup.ts`, `hooks-config.ts` | One receiver per window on a random loopback port with a random bearer token, registered in `~/.pmd-agents/instances`; starting a window clears registrations and leases left by dead ones (`abandoned.ts`); the hook script posts events to it; guided hook installation into Codex and Claude settings |
 | `transcripts.ts`, `discovery.ts`, `connectionStatus.ts` | Versioned readers of local transcript structure, Codex directory discovery, and honest explanations of what could not be observed |
 | `provider.ts`, `core.ts`, `sessions.ts` | Normalising provider records into events; the session model, attention and ordering rules |
-| `autoconnect.ts` | Workspace-scoped automatic attachment with a lease, paused when guild windows overlap |
+| `autoconnect.ts` | Workspace-scoped automatic attachment with a lease, paused when windows overlap that do not share a guild |
+| `shared.ts`, `link.ts`, `messages.ts` | One guild for several windows: who hosts, the connection with its secret and limits, and the checks on every message |
+| `host.ts`, `roll.ts`, `guildMemory.ts`, `places.ts` | The guild that the hosting window runs: the merged agents of all windows, the remembered Pokémon, and the workspace each agent shows |
+| `teamFile.ts` | The temporary file that tells other local programs which agent is which Pokémon |
 | `journal.ts` | A bounded activity journal of tool and status lines, with no raw chat text |
 | `favorites.ts` | Spawning: an agent keeps its Pokémon for good; a new one gets the first favorite no known agent has, then a random unused species; forms of one species count as the same Pokémon; favorites come from the `pmdAgents.favorites` setting |
-| `expedition.ts` | One expedition per window: dungeon, floor, seed and size. It starts with the first working agent, goes a floor deeper after every 30 finished actions, changes dungeon after five floors, and ends 20 seconds after the last one goes idle, so a quick follow-up prompt meets the team on its way out |
+| `expedition.ts` | One expedition per guild: dungeon, floor, seed and size. It starts with the first working agent, goes a floor deeper after every 30 finished actions, changes dungeon after five floors, and ends 20 seconds after the last one goes idle, so a quick follow-up prompt meets the team on its way out |
 | `storage.ts` | Atomic writes and file locks for state shared between windows |
 | `desktop.ts`, `native/PmdWidget.cs` | The Windows desktop companion window |
 
@@ -65,6 +68,13 @@ time alone never marks work as complete.
 **Window membership.** A verified window token puts a session in this window's guild. In auto
 mode, a single eligible workspace window can claim it. Anything else stays an unassigned
 candidate until you attach it. Directory equality is never treated as proof of window ownership.
+
+**Shared guild.** Opening a named pipe decides which window hosts, because Windows gives a name to
+one process only. The pipe tells the others a port on the loopback address, and the guild itself runs
+over that. Each window still observes its own agents and reports them; the host merges them, runs
+the dungeon and sends every window the team, and moving pictures while its guild can be seen. When
+the host closes, the next window continues from its last picture. The pipe's name depends on the
+secret, the extension's version and the artwork folder, so windows that cannot share never meet.
 
 ## Guild view (`src/webview/`)
 
@@ -135,6 +145,7 @@ flowchart LR
 | `npm run test:browser`, `test:training`, `test:widget` | The guild against a local pack: motion, every map's animated scenery, Quiet, storage, moves with and without move data, idle poses, compact layouts |
 | `npm run test:dungeon` | The dungeon and second screen: every scene, swimming, missing artwork, Quiet, new floors, finding agents, frame time |
 | `npm run test:extension`, `test:package` | A real VS Code instance in an isolated profile, from source and from the packaged VSIX |
+| `npm run test:shared` | Two real VS Code windows that share one guild |
 
 Pack-dependent tests are skipped in source-only CI.
 

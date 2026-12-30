@@ -1,4 +1,4 @@
-import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {connect,createServer,type AddressInfo,type Server,type Socket} from 'node:net';
 import {join} from 'node:path';
@@ -19,6 +19,10 @@ export function guildAddress(secret:string,version:string,artwork:string):string
  const name='pmd-agents-'+createHash('sha256').update(JSON.stringify([secret,version,artwork])).digest('hex').slice(0,32);
  return process.platform==='win32'?'\\\\.\\pipe\\'+name:process.platform==='linux'?'\0'+name:undefined;
 }
+export const proofOf=(secret:string,address:string,role:'host'|'window',challenge:string,id:string)=>createHmac('sha256',secret).update(JSON.stringify([address,role,challenge,id])).digest('hex');
+const matches=(proof:unknown,expected:string)=>typeof proof==='string'&&SECRET.test(proof)&&timingSafeEqual(Buffer.from(proof),Buffer.from(expected));
+const newChallenge=()=>randomBytes(32).toString('hex'),isChallenge=(value:unknown):value is string=>typeof value==='string'&&SECRET.test(value);
+interface Greeting {type?:unknown;id?:unknown;challenge?:unknown;proof?:unknown}
 function listen(socket:Socket,receive:(message:unknown)=>void){
  let rest='';socket.setEncoding('utf8');
  socket.on('data',text=>{
@@ -94,11 +98,14 @@ export class Link {
  }
  private join(port:number){
   const socket=connect(port,'127.0.0.1'),timer=setTimeout(()=>socket.destroy(),GREETING_TIME);this.socket=socket;
+  const {address,secret,id}=this,challenge=newChallenge();let greeted=false;
   listen(socket,message=>{
    if(this.role==='guest'){this.hear();this.events.fromHost(message);return;}
+   const greeting=message as Greeting|null;
+   if(!greeted&&isChallenge(greeting?.challenge)){greeted=true;socket.write(line({type:'hello',id,challenge,proof:proofOf(secret,address,'window',greeting.challenge,id)}));return;}
+   if(!greeted||!matches(greeting?.proof,proofOf(secret,address,'host',challenge,id))){socket.destroy();return;}
    clearTimeout(timer);this.found('guest');this.hear();this.events.guest();
   });
-  socket.once('connect',()=>socket.write(line({type:'hello',secret:this.secret,id:this.id})));
   socket.once('close',()=>{
    clearTimeout(timer);clearTimeout(this.silence);this.isSilent=false;this.socket=undefined;
    const joined=this.role==='guest';this.role=undefined;
@@ -111,14 +118,15 @@ export class Link {
   this.silence=setTimeout(()=>{this.isSilent=true;this.events.silent(true);},SILENCE);
  }
  private greet(socket:Socket){
-  let id:string|undefined;const timer=setTimeout(()=>socket.destroy(),GREETING_TIME);this.strangers.add(socket);
+  const {address,secret}=this,challenge=newChallenge();let id:string|undefined;const timer=setTimeout(()=>socket.destroy(),GREETING_TIME);this.strangers.add(socket);
   listen(socket,message=>{
    if(id!==undefined){if(!this.events.fromWindow(id,message))socket.destroy();return;}
-   const hello=message as {type?:unknown;secret?:unknown;id?:unknown}|null;
-   if(hello?.type!=='hello'||typeof hello.secret!=='string'||!SECRET.test(hello.secret)||!timingSafeEqual(Buffer.from(hello.secret),Buffer.from(this.secret))||typeof hello.id!=='string'||!WINDOW.test(hello.id)){socket.destroy();return;}
+   const hello=message as Greeting|null;
+   if(hello?.type!=='hello'||typeof hello.id!=='string'||!WINDOW.test(hello.id)||!isChallenge(hello.challenge)||!matches(hello.proof,proofOf(secret,address,'window',challenge,hello.id))){socket.destroy();return;}
    clearTimeout(timer);this.strangers.delete(socket);id=hello.id;this.windows.get(id)?.destroy();this.windows.set(id,socket);
-   socket.write(line({type:'welcome'}));
+   socket.write(line({type:'welcome',proof:proofOf(secret,address,'host',hello.challenge,id)}));
   });
+  socket.write(line({challenge}));
   socket.once('close',()=>{
    clearTimeout(timer);this.strangers.delete(socket);
    if(id!==undefined&&this.windows.get(id)===socket){this.windows.delete(id);if(!this.closed)this.events.left(id);}

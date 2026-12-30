@@ -2,11 +2,11 @@ import test,{type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdtemp,readdir,rm} from 'node:fs/promises';
-import {connect,type Socket} from 'node:net';
+import {connect,createServer,type AddressInfo,type Socket} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {guildAddress,guildSecret,Link,LONGEST,SILENCE} from '../src/link';
+import {guildAddress,guildSecret,Link,LONGEST,proofOf,SILENCE} from '../src/link';
 const secret='ab'.repeat(32);
 const until=async(holds:()=>unknown,why:string,limit=6000)=>{const end=Date.now()+limit;while(!holds()&&Date.now()<end)await delay(5);assert.ok(holds(),why);};
 function windows(t:TestContext,address=guildAddress(secret,'1.2.0',randomUUID())!){
@@ -17,8 +17,12 @@ function windows(t:TestContext,address=guildAddress(secret,'1.2.0',randomUUID())
   all.push(link);link.start();return {link,heard,events};
  };
  const door=()=>new Promise<string>((resolve,reject)=>{let text='';connect(address).setEncoding('utf8').on('data',part=>{text+=part;}).on('error',reject).on('close',()=>resolve(text));});
- const raw=async()=>{const socket=connect(JSON.parse(await door()).port,'127.0.0.1');let closed=false;socket.on('close',()=>{closed=true;}).on('error',()=>{});socket.resume();await new Promise(resolve=>socket.once('connect',resolve));return {socket,closed:()=>closed};};
- return {open,raw,door};
+ const raw=async()=>{const socket=connect(JSON.parse(await door()).port,'127.0.0.1');let closed=false;socket.on('close',()=>{closed=true;}).on('error',()=>{}).setEncoding('utf8');
+  const {challenge}=JSON.parse(await new Promise<string>(resolve=>socket.once('data',resolve)));socket.resume();
+  const greeting=(id:string,changes:Record<string,unknown>={})=>({type:'hello',id,challenge:'ef'.repeat(32),proof:proofOf(secret,address,'window',challenge,id),...changes});
+  return {socket,greeting,challenge,closed:()=>closed};
+ };
+ return {open,raw,door,address};
 }
 const say=(socket:Socket,message:unknown)=>socket.write(JSON.stringify(message)+'\n');
 test('one window hosts, and messages go both ways in order',async t=>{
@@ -37,16 +41,25 @@ test('when the host closes, its farewell arrives and exactly one other hosts',as
 });
 test('strangers and senders of nonsense are disconnected, the others stay',async t=>{
  const {open,raw}=windows(t),host=open('one',message=>message!=='nonsense');await until(()=>host.link.role,'no role');const guest=open('two');await until(()=>guest.link.role,'nobody joined');
- const greeting={type:'hello',secret,id:'three'},attempts:unknown[][]=[[{...greeting,secret:'cd'.repeat(32)}],[{...greeting,secret:'short'}],[{type:'report'}],[{...greeting,id:5}],[greeting,'nonsense']];
- for(const messages of attempts){const {socket,closed}=await raw();for(const message of messages)say(socket,message);await until(closed,'still connected: '+JSON.stringify(messages));}
+ const earlier=(await raw()).greeting('three').proof,changes:[Record<string,unknown>,...unknown[]][]=[[{proof:'cd'.repeat(32)}],[{proof:'short'}],[{proof:earlier}],[{type:'report'}],[{id:5}],[{id:'four'}],[{challenge:5}],[{},'nonsense']];
+ for(const [change,...rest] of changes){const {socket,greeting,closed}=await raw();for(const message of [greeting('three',change),...rest])say(socket,message);await until(closed,'still connected: '+JSON.stringify([change,...rest]));}
  const broken=await raw();broken.socket.write('{"type":\n');await until(broken.closed,'broken text was accepted');
- const endless=await raw();say(endless.socket,greeting);endless.socket.write('x'.repeat(LONGEST+10));await until(endless.closed,'an endless line was accepted');
+ const endless=await raw();say(endless.socket,endless.greeting('three'));endless.socket.write('x'.repeat(LONGEST+10));await until(endless.closed,'an endless line was accepted');
  const mute=await raw();await until(mute.closed,'a connection without a greeting stayed open');
  assert.deepEqual(host.heard,[['three','nonsense']]);guest.link.ask('fine');await until(()=>host.heard.length===2,'the guest was disconnected too');
 });
 test('the name that others can see gives away nothing but the local port',async t=>{
  const {open,door}=windows(t),host=open('one');await until(()=>host.link.role,'no role');
  assert.match(await door(),/^\{"port":\d+\}\n$/);assert.deepEqual(host.heard,[]);assert.deepEqual(host.link.connected,[]);
+});
+test('a program that takes the guild\'s name learns no secret and is not believed',async t=>{
+ const {open,address}=windows(t);let heard='',joined=0;
+ const impostor=createServer(socket=>{joined++;socket.on('error',()=>{}).setEncoding('utf8').on('data',text=>{heard+=text;say(socket,{type:'welcome',proof:JSON.parse(String(text)).proof??'0'.repeat(64)});say(socket,{type:'team',state:{}});});say(socket,{challenge:'ef'.repeat(32)});});
+ await new Promise<void>(resolve=>impostor.listen(0,'127.0.0.1',resolve));
+ const door=createServer(socket=>socket.on('error',()=>{}).end(JSON.stringify({port:(impostor.address() as AddressInfo).port})+'\n'));await new Promise<void>(resolve=>door.listen(address,resolve));
+ t.after(()=>{impostor.close();door.close();});
+ const window=open('one');await until(()=>joined>1&&heard.includes('hello'),'did not try to join');
+ assert.ok(!heard.includes(secret),'the secret was sent');assert.deepEqual([window.link.role,window.events.includes('guest'),window.heard],[undefined,false,[]]);
 });
 test('other versions, artwork folders and secrets have a guild of their own',()=>{
  const addresses=[guildAddress(secret,'1.2.0','C:/a'),guildAddress(secret,'1.2.1','C:/a'),guildAddress(secret,'1.2.0','C:/b'),guildAddress('cd'.repeat(32),'1.2.0','C:/a')];
@@ -59,7 +72,7 @@ test('a host that falls silent is noticed, and so is its return',async t=>{
 });
 test('a window that does not read gets fewer pictures instead of a growing queue',async t=>{
  const {open,raw}=windows(t),host=open('one');await until(()=>host.link.role,'no role');
- const slow=await raw();say(slow.socket,{type:'hello',secret,id:'slow'});slow.socket.pause();await until(()=>host.link.connected.includes('slow'),'not joined');
+ const slow=await raw();say(slow.socket,slow.greeting('slow'));slow.socket.pause();await until(()=>host.link.connected.includes('slow'),'not joined');
  const picture={text:'x'.repeat(100_000)};for(let n=0;n<200;n++)host.link.some(['slow'],picture);
  assert.ok(host.link.queued('slow')<2_000_000,'queued '+host.link.queued('slow'));
  let heard='';slow.socket.setEncoding('utf8');slow.socket.on('data',text=>{heard=(heard+text).slice(-1000);});slow.socket.resume();

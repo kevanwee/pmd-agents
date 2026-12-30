@@ -122,8 +122,8 @@ A window that is remote, uses another artwork folder or has another version of t
 
 ## How it is built
 
-- **Host:** the window that holds a Windows named pipe. Windows gives a name to one process only. The others connect, and when the pipe closes each tries to become the host. In a trial with four processes, another took over about 2 ms after the host was killed.
-- **Secret:** the first message must carry a secret from the registry folder, as the event receiver already requires.
+- **Host:** the window that holds a Windows named pipe. Windows gives a name to one process only. The pipe only tells the others a port, and the guild itself runs over `127.0.0.1`: Windows can offer a named pipe to other computers through file sharing, and a loopback address cannot be reached from them. When the connection closes, each window tries to become the host. In a trial with four processes, another took over about 2 ms after the host was killed.
+- **Secret:** both sides prove that they know a secret from the registry folder before anything else is sent. Neither sends the secret itself, so a program that takes the guild's name learns nothing.
 - **From a window to the host:** its agents with their state, workspace and remembered Pokémon; whether a view is visible; and requests such as another Pokémon or Friend Area.
 - **From the host to a window:** the team and the Pokémon; moving pictures, 20 a second, while a view is visible; and requests for that window, such as opening a chat.
 - The moving picture is the `StageFrame` that a window already sends to its own views. `Playback` shows it without changes.

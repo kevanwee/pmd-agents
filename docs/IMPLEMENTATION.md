@@ -814,3 +814,25 @@ All 380 songs and effects render without an error.
 - The guild still knows agents by a hash. The observer looks up the chat's id when you click, and the guild's page
   only learns whether **Open chat** is possible.
 - Without local observation the button opens the Claude Code panel, as before.
+
+## One guild for several windows (30 December 2026)
+
+- Every local VS Code window with the same version and artwork folder shows one live guild. The approved design is
+  [2026-12-30-shared-guild-design.md](superpowers/specs/2026-12-30-shared-guild-design.md).
+- A named pipe decides which window hosts. It only gives a port on `127.0.0.1`, because Windows can offer a named pipe
+  to other computers through file sharing: a test connected to the pipe that way before this was changed.
+- Both sides prove that they know the secret in `guild.key` without sending it.
+- Pokémon choices are now remembered for all windows together. What each window remembered before is taken over.
+- Terminals keep their identity when a window reloads, so their Pokémon stays too.
+- Automatic attachment no longer pauses for overlapping windows that share a guild. The owner approved this.
+
+Measured on the owner's Windows machine for 20 seconds, with three Node processes of three agents each, without VS Code
+and without drawing:
+
+| | Processor time, all three | Memory, all three |
+| --- | --- | --- |
+| Three guilds of their own | 5.5% of one core | 276 MB |
+| One shared guild | 3.1% of one core | 251 MB |
+
+Tested with separate processes: the host was killed, and two windows closed at once. The next window continued on the
+same floor with every agent and its Pokémon. Pictures of the cards at four widths were looked at.
