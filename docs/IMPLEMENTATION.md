@@ -848,4 +848,11 @@ synthetic chat for each folder:
 - After the last window closed, the temporary file was gone.
 
 Not checked: opening a chat in the Claude Code extension from another window, and a computer with several user accounts.
-Known: in one of three test runs that closed a window seconds after it opened, a browser process of its pop-out stayed.
+
+## A pop-out closed while it starts (30 December 2026)
+
+- In one of three test runs that closed a window seconds after it opened, a browser process of its pop-out stayed.
+- A pop-out closed within about 0.15 seconds of its start quit and removed its folder while WebView2 was still starting
+  its browser. The browser then started without anyone to close it, and made the folder again.
+- The pop-out now lets that start finish, closes the browser and then quits. `test:native` closes it at six moments of
+  its start. Before the fix, four of them left a folder behind. The lasting process itself was seen only once.
