@@ -20,6 +20,14 @@ test('workspace leases handle reload, overlap, unrelated windows and stale regis
   await b.refresh([folder]);assert.equal(b.state,'single');
  }finally{await a.dispose();await b.dispose();await rm(root,{recursive:true,force:true});}
 });
+test('a window learns that another one runs a newer version',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pmd-version-')),dir=join(root,'leases'),old=new WorkspaceLease(dir,undefined,'1.9.0'),same=new WorkspaceLease(dir,undefined,'1.9.0');
+ try{
+  await same.refresh([]);await old.refresh([]);assert.equal(old.outdated,false);
+  const recent=new WorkspaceLease(dir,undefined,'1.10.0');await recent.refresh([]);await old.refresh([]);assert.equal(old.outdated,true);
+  await recent.refresh([]);assert.equal(recent.outdated,false);await recent.dispose();await old.refresh([]);assert.equal(old.outdated,false);
+ }finally{await old.dispose();await same.dispose();await rm(root,{recursive:true,force:true});}
+});
 test('a lease left unreadable by a crash stops pausing auto-attach once no live window could still own it',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pmd-crash-')),dir=join(root,'leases'),lease=new WorkspaceLease(dir),crashed=join(dir,'dead.json');
  try{

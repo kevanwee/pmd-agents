@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.WinForms;
 
 // One native companion per extension host. Only inherited stdin/stdout carry state.
 public sealed class WidgetPolicy {
- public bool Minimized, Suppressed, Manual;
- public bool Visible { get { return (Minimized || Manual) && !Suppressed; } }
+ public bool Minimized, Suppressed, Manual, Aside;
+ public bool Visible { get { return (Minimized && !Aside || Manual) && !Suppressed; } }
  public void Update(bool minimized) { if (minimized != Minimized) { Suppressed=false; if(!minimized)Manual=false; } Minimized=minimized; }
  public void Dismiss() { Suppressed=true;Manual=false; }
  public void Show() { Suppressed=false;Manual=true; }
@@ -28,7 +28,7 @@ public sealed class PmdWidget : Form {
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer { Interval=250 };
  readonly WebView2 browser=new WebView2 { Dock=DockStyle.Fill, DefaultBackgroundColor=Color.FromArgb(19,32,34) };
  readonly NotifyIcon tray=new NotifyIcon { Icon=SystemIcons.Application };
- IntPtr owner=IntPtr.Zero; uint ownerPid; bool searching,closing,initialized,reportedVisible,reportedMinimized,noticed;
+ IntPtr owner=IntPtr.Zero; uint ownerPid; bool searching,closing,starting=true,initialized,reportedVisible,reportedMinimized,noticed;
  string property; Dictionary<string,object> latest;
  public bool Bound { get { return owner!=IntPtr.Zero; } }
  public bool Ready { get { return initialized; } }
@@ -70,7 +70,7 @@ public sealed class PmdWidget : Form {
   try{
    var environment=await CoreWebView2Environment.CreateAsync(null,(string)config["profileDirectory"],new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
    await browser.EnsureCoreWebView2Async(environment);
-   if(closing||IsDisposed)return;
+   starting=false;if(closing){Release();return;}
    var core=browser.CoreWebView2;
    core.Settings.AreDevToolsEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.AreBrowserAcceleratorKeysEnabled=false;core.Settings.IsStatusBarEnabled=false;
    core.SetVirtualHostNameToFolderMapping("pmd.local",(string)config["mediaDirectory"],CoreWebView2HostResourceAccessKind.DenyCors);
@@ -92,14 +92,16 @@ public sealed class PmdWidget : Form {
    await core.AddScriptToExecuteOnDocumentCreatedAsync("window.PMD_BOOT="+boot+";let state={};window.acquireVsCodeApi=()=>({getState:()=>state,setState:s=>{state=s;},postMessage:m=>chrome.webview.postMessage(m)});chrome.webview.addEventListener('message',e=>window.dispatchEvent(new MessageEvent('message',{data:e.data}))); ");
    core.NavigationCompleted+=delegate(object sender,CoreWebView2NavigationCompletedEventArgs e){if(!e.IsSuccess){emit(new {type="desktopError",error="The desktop widget page could not load."});Shutdown();return;}initialized=true;if(latest!=null)Message(latest);Message(new {type="visibility",visible=Visible});emit(new {type="desktopReady"});};
    core.Navigate("https://pmd.local/widget.html");
-  }catch{if(closing)return;emit(new {type="desktopError",error="The desktop widget needs the Microsoft Edge WebView2 Runtime. The Explorer widget is still available."});Shutdown();}
+  }catch{var early=starting;starting=false;if(closing){if(early)Release();return;}emit(new {type="desktopError",error="The desktop widget needs the Microsoft Edge WebView2 Runtime. The Explorer widget is still available."});Shutdown();}
  }
  public void Message(object message){if(initialized&&!IsDisposed)browser.CoreWebView2.PostWebMessageAsJson(Json.Serialize(message));}
  public void Receive(Dictionary<string,object> message){
+  if(closing)return;
   var type=(string)message["type"];
   if(type=="message") {var payload=(Dictionary<string,object>)message["message"];if((string)payload["type"]=="snapshot")latest=payload;Message(payload);}
   if(type=="bind")BindForeground();
   if(type=="show"){policy.Show();ApplyVisibility();}
+  if(type=="aside"){policy.Aside=(bool)message["aside"];ApplyVisibility();}
   if(type=="size"&&WindowState==FormWindowState.Normal)Bounds=OnScreen(new Rectangle(Location,RequestedSize(message)));
   if(type=="icon")ApplyIcon(message);
   if(type=="notice"){noticed=true;ApplyVisibility();tray.ShowBalloonTip(10000,(string)message["title"],(string)message["text"],ToolTipIcon.None);}
@@ -174,7 +176,8 @@ public sealed class PmdWidget : Form {
   if(show!=reportedVisible||policy.Minimized!=reportedMinimized){reportedVisible=show;reportedMinimized=policy.Minimized;Message(new {type="visibility",visible=show});emit(new {type="desktopState",visible=show,ownerMinimized=policy.Minimized});}
  }
  void OpenGuild(){if(Bound){if(IsIconic(owner))ShowWindow(owner,9);SetForegroundWindow(owner);}policy.Manual=false;policy.Suppressed=false;emit(new {type="openGuild"});}
- public void Shutdown(){if(closing)return;closing=true;timer.Stop();timer.Dispose();if(Bound&&GetProp(owner,property)==Handle)RemoveProp(owner,property);tray.Visible=false;tray.ContextMenuStrip.Dispose();tray.Dispose();browser.Dispose();Close();Dispose();}
+ public void Shutdown(){if(closing)return;closing=true;timer.Stop();timer.Dispose();if(Bound&&GetProp(owner,property)==Handle)RemoveProp(owner,property);tray.Visible=false;tray.ContextMenuStrip.Dispose();tray.Dispose();Hide();if(!starting)Release();}
+ void Release(){browser.Dispose();Close();Dispose();}
 }
 public static class WidgetProgram {
  [STAThread] public static void Main(){

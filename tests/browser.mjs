@@ -132,7 +132,7 @@ await page.getByRole('button',{name:'Exit demo'}).click();assert.equal(await pag
 await page.evaluate(()=>window.postMessage({type:'snapshot',agents:[{id:'codex:fixture',provider:'codex',attached:false,activity:'working',attention:'none',outcome:'',ended:false,lastSeen:Date.now(),tools:{}}],evidence:{'codex:fixture':{source:'transcript',version:'0.162.0',client:'VS Code',partial:true}}},'*'));
 await page.getByRole('button',{name:'Connections',exact:true}).click();
 assert.ok(await page.getByText(/Local transcript.*VS Code 0.162.0.*partial history/).isVisible());
-assert.ok(await page.getByRole('button',{name:'Attach to this window',exact:true}).isVisible());
+assert.ok(await page.getByRole('button',{name:'Add to the guild',exact:true}).isVisible());
 assert.equal(await page.locator('canvas').getAttribute('data-actors'),'0');
 // The reported regression: an active Codex chat must visibly move, including
 // generic thinking/output where no specific tool classification is available.

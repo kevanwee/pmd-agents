@@ -3,21 +3,26 @@ import {removeLeftoverProfiles} from './profiles';
 import {matchLinks,type Shell} from './choices';
 import {missingParts,PART_NAMES,type Part} from './artwork';
 import {listed,runArtwork} from './artworkSetup';
-import {assignSpawns,sanitizeFavorites} from './favorites';
+import {sanitizeFavorites} from './favorites';
 import {ensureWidgetIcon,WIDGET_ICON} from './widgetIcon';
 import * as vscode from 'vscode';
 import {randomUUID} from 'node:crypto';
-import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {homedir,tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
-import {helpersOf,type Event} from './core';
+import type {Event} from './core';
 import {WorkspaceLease} from './autoconnect';
 import {Sessions} from './sessions';
-import {Expedition} from './expedition';
 import {guildOf} from './guild';
-import {INTERVAL,Stage,type StageFrame} from './stage';
+import {GuildMemory} from './guildMemory';
+import {homeOf,notifierOf,type Order,type WindowState} from './host';
+import {guildAddress,guildSecret} from './link';
+import {folderPlaces,placesOf} from './places';
+import {workspaceNames,type Report} from './roll';
+import {SharedGuild} from './shared';
+import {Stage} from './stage';
 import {startReceiver} from './receiver';
 import {prepareSetup,installSetup,type HookPlan} from './setup';
 import {loadPack,validateSpecies} from './assets';
@@ -32,18 +37,24 @@ import {cachedFetch,ensurePortraits,importSpecies,writeImport} from './importer'
 import {allGameAssets,ensureFiles,fetchUrl,gameAssets,loadTypes,LAST_DEX,type GameTypes} from './gamedata';
 import type {Pack,Species} from './world';
 import {startTranscriptWatcher,type Evidence} from './transcripts';
-const CLAIM_TIME=500,SHOWN_EARLY:Part[]=['places','menus'];
+const CLAIM_TIME=500,LOOK_AGAIN=10000,SHELL_TIME=1000,SHOWN_EARLY:Part[]=['places','menus'];
+let leave:(()=>Promise<void>)|undefined;
+export const deactivate=()=>leave?.();
 export async function activate(context:vscode.ExtensionContext) {
  const sessions=new Sessions(context.workspaceState.get<string[]>('excludedSessions',[]),context.workspaceState.get<string[]>('chosenSessions',[])),store=sessions.store;
  const roots=()=> (vscode.workspace.workspaceFolders||[]).map(f=>f.uri.fsPath);
  const autoEnabled=()=>vscode.workspace.getConfiguration('pmdAgents').get<boolean>('autoConnect',true);
  const autoAttachEnabled=()=>vscode.workspace.getConfiguration('pmdAgents').get<boolean>('autoAttach',true);
  let lease:WorkspaceLease|undefined;
- // Workspace membership first (verified scope), then auto-attach for everything else; both pause while guild windows overlap.
- const reconcile=()=>{sessions.autoConnect(autoEnabled()?lease?.eligible||new Set():new Set());sessions.autoAttach(autoAttachEnabled()&&lease?.state==='single');relink();};
+ let folders=folderPlaces(roots());
+ const shareable=()=>!vscode.env.remoteName&&vscode.workspace.getConfiguration('pmdAgents').get<boolean>('sharedGuild',true);
+ const reconcile=()=>{
+  const eligible=guild.shared?new Set(folders.map(({key})=>key)):lease?.eligible;
+  sessions.autoConnect(autoEnabled()&&eligible||new Set());sessions.autoAttach(autoAttachEnabled()&&(guild.shared||lease?.state==='single'));relink();
+ };
  let panel:vscode.WebviewPanel|undefined;
  let widget:vscode.WebviewView|undefined,desktop:DesktopWidget|undefined,desktopBoot:Record<string,unknown>|undefined;
- let ownerMinimized=false,desktopBound=false,desktopError='',disposed=false;
+ let minimizedAt=0,aside=false,desktopBound=false,desktopError='',disposed=false;
  const initializedViews=new Set<vscode.Webview>();
  const handlers=new Map<vscode.Webview,vscode.Disposable>();
  const mounts=new Map<vscode.Webview,symbol>();
@@ -52,8 +63,8 @@ export async function activate(context:vscode.ExtensionContext) {
  let desktopShown=false;
  const remembered=new Remembered(context.globalState);
  const speaker=new Speaker(join(context.globalStorageUri.fsPath,'speaker'),randomUUID());
- const soundSettings=()=>{const c=vscode.workspace.getConfiguration('pmdAgents');return {music:c.get<boolean>('music',true),effects:c.get<boolean>('soundEffects',true),musicVolume:c.get<number>('musicVolume',50),effectsVolume:c.get<number>('soundEffectsVolume',50),speaking:speaker.mine?speakingView({full:!!panel?.visible&&!ownerMinimized,desktop:!!desktop&&desktopShown,widget:!!widget?.visible&&!ownerMinimized}):undefined};};
- const visibility=()=>{for(const [webview,isVisible] of views)void webview.postMessage({type:'visibility',visible:isVisible()&&!ownerMinimized});};
+ const soundSettings=()=>{const c=vscode.workspace.getConfiguration('pmdAgents');return {music:c.get<boolean>('music',true),effects:c.get<boolean>('soundEffects',true),musicVolume:c.get<number>('musicVolume',50),effectsVolume:c.get<number>('soundEffectsVolume',50),speaking:speaker.mine?speakingView({full:!!panel?.visible&&!minimizedAt,desktop:!!desktop&&desktopShown,widget:!!widget?.visible&&!minimizedAt}):undefined};};
+ const visibility=()=>{for(const [webview,isVisible] of views)void webview.postMessage({type:'visibility',visible:isVisible()&&!minimizedAt});};
  const marker='PMD Agents widget '+randomUUID();
  const indicator=vscode.window.createStatusBarItem('pmdAgents.widget',vscode.StatusBarAlignment.Left,0);
  indicator.text='$(squirrel) PMD';indicator.name='PMD Agents';indicator.command='pmdAgents.showWidget';indicator.accessibilityInformation={label:marker};indicator.tooltip='Show PMD Agents widget';indicator.show();context.subscriptions.push(indicator);
@@ -91,31 +102,17 @@ export async function activate(context:vscode.ExtensionContext) {
  const keepMembership=async()=>{await context.workspaceState.update('excludedSessions',sessions.exclusions());await context.workspaceState.update('chosenSessions',sessions.chosen());};
  async function forgetLinks(agents:string[]){for(const agent of agents)delete keptLinks[agent];relink();await keepLinks();}
  let terminalSequence=0;
- let stage:Stage|undefined,staged='',performing:ReturnType<typeof setInterval>|undefined,reducedMotion=false,framesSent={views:0,desktop:0};
- const assignments={...context.workspaceState.get<Record<string,string>>('characters',{})};
+ let stage:Stage|undefined,staged='',reducedMotion=false,framesSent={views:0,desktop:0};
  const packForms=new Map<string,string|number>(),formNames=new Map<string,string>(),favoriteImports=new Set<string>();
  const addToPack=(form:Species)=>{packForms.set(form.id,form.dex??form.id);formNames.set(form.id,form.name);stage?.learn(form);};
- const isChat=(id:string)=>/^(codex|claude):[^:]+$/.test(id);
- const mayReturn=(id:string)=>isChat(id)||store.agents.get(id)?.ended===false;
  let importFavorites:(()=>void)|undefined;
  const favorites=()=>sanitizeFavorites(vscode.workspace.getConfiguration('pmdAgents').get('favorites',[]));
- const spawn=()=>{
-  if(!packForms.size)return;
-  const active=[...store.agents.values()].filter(a=>a.attached&&!a.ended).map(a=>a.id);
-  if(assignSpawns(active,assignments,favorites(),packForms,mayReturn))void context.workspaceState.update('characters',assignments);
- };
- // Automatic membership is workspace scoped; simultaneous overlapping windows pause it.
- // Explicit links remain activation-local; exclusions and character choices persist.
  let sequence=0;
  let ready=false;
  const evidence=sessions.evidence;
  let watcher:ReturnType<typeof startTranscriptWatcher>|undefined;
  let publishTimer:ReturnType<typeof setTimeout>|undefined;
- const expedition=new Expedition();let residents=new Map<string,number[]>(),packRoot='';
- const explore=()=>{
-  const all=[...store.agents.values()];
-  return expedition.update(guildOf(all,Object.fromEntries(sessions.links)).map(a=>({...a,helpers:helpersOf(a,all)})),[...residents.keys()]);
- };
+ let residents=new Map<string,number[]>(),packRoot='';
  const castFor=async({dungeon,seed}:{dungeon?:unknown;seed?:unknown})=>{
   const living=residents.get(String(dungeon))??[];
   return {type:'wild',dungeon,seed,species:Number.isInteger(seed)?await loadCast(packRoot,living,seed as number):[]};
@@ -133,45 +130,105 @@ export async function activate(context:vscode.ExtensionContext) {
   for(const [name,volume,now] of [['musicVolume',musicVolume,current.musicVolume],['soundEffectsVolume',effectsVolume,current.effectsVolume]] as const)
    if(Number.isInteger(volume)&&(volume as number)>=0&&(volume as number)<=100&&volume!==now)await settings.update(name,volume,vscode.ConfigurationTarget.Global);
  };
- const isQuiet=()=>context.workspaceState.get<boolean>('quiet',false),sceneId=()=>context.workspaceState.get<string>('scene','forest');
- const direct=(expedition=explore()):{expedition:typeof expedition;stage?:StageFrame}=>{
-  if(stage?.update({agents:store.snapshot(),links:Object.fromEntries(sessions.links),assignments,evidence:Object.fromEntries(evidence),scene:sceneId(),expedition,still:isQuiet()||reducedMotion}))publish();
-  return {expedition,stage:stage?.frame()};
- };
- const watching=()=>[...views].filter(([,isVisible])=>isVisible()&&!ownerMinimized).map(([webview])=>webview);
- const perform=()=>{
-  const wanted=!!stage&&!isQuiet()&&!reducedMotion&&(watching().length>0||!!desktop&&desktopShown);
-  if(!wanted){clearInterval(performing);performing=undefined;return;}
-  let last=Date.now();
-  performing??=setInterval(()=>{
-   const now=Date.now(),moving=stage?.step(now-last);last=now;if(!moving){clearInterval(performing);performing=undefined;return;}
-   const message={type:'stage',frame:stage!.frame(true)};
-   for(const webview of watching()){framesSent.views++;void webview.postMessage(message);}
-   if(desktop&&desktopShown){framesSent.desktop++;desktop.send({type:'message',message});}
-  },INTERVAL);
- };
+ const isQuiet=()=>context.workspaceState.get<boolean>('quiet',false);
+ const watching=()=>[...views].filter(([,isVisible])=>isVisible()&&!minimizedAt).map(([webview])=>webview);
  const openChat=(agent:string)=>vscode.extensions.getExtension('anthropic.claude-code')?watcher?.chatOf(agent):undefined;
- const snapshot=()=>(spawn(),{type:'snapshot',sound:soundSettings(),...direct(),favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:lease?.state,exclusions:sessions.exclusions(),membership:Object.fromEntries(sessions.membership),scene:sceneId(),quiet:isQuiet(),sequence:++sequence,agents:store.snapshot(),journal:sessions.journal.snapshot(),links:Object.fromEntries(sessions.links),likelyLinks,openChats:[...store.agents.keys()].filter(openChat),addingArtwork:!!stopAdding,diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),assignments});
- const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{publishTimer=undefined;post(snapshot());perform();},80);};
+ const report=():Report=>{
+  const agents=store.snapshot();
+  return {agents,links:Object.fromEntries(sessions.links),likelyLinks,evidence:Object.fromEntries(evidence),terminalNames:Object.fromEntries(terminalNames),journal:sessions.journal.snapshot(),openChats:[...store.agents.keys()].filter(openChat),
+   places:placesOf({agents,evidence,membership:sessions.membership,folders,workspace:vscode.workspace.name,window:receiver.registration.id})};
+ };
+ const ownFile=()=>{const {workspaceFile,workspaceFolders}=vscode.workspace;return workspaceFile?workspaceFile.scheme==='file'?workspaceFile:undefined:workspaceFolders?.[0]?.uri;};
+ const windowState=():WindowState=>{
+  const {focused,active}=vscode.window.state;
+  return {watching:watching().length>0||!!desktop&&desktopShown,still:isQuiet()||reducedMotion,minimized:minimizedAt,inUse:focused&&active,name:vscode.workspace.name??'',canComeForward:!!ownFile(),notifies:!!desktop};
+ };
+ const presentIn=({agents,links}:typeof guild.state)=>guildOf(agents,links).map(({id})=>id);
+ const snapshot=()=>{
+  const {state}=guild,{agents,links,places,homes,assignments}=state;
+  return {type:'snapshot',hosted:true,sound:soundSettings(),expedition:state.expedition,stage:state.stage,favorites:favorites(),workspaces:(vscode.workspace.workspaceFolders||[]).map(f=>f.name),autoConnect:autoEnabled(),autoAttach:autoAttachEnabled(),autoState:guild.shared?'shared':lease?.state,
+   exclusions:[...new Set([...sessions.exclusions(),...state.removed])],membership:Object.fromEntries(sessions.membership),scene:state.scene,quiet:isQuiet(),sequence:++sequence,agents,journal:state.journal,links,likelyLinks:state.likelyLinks,openChats:state.openChats,addingArtwork:!!stopAdding,diagnostics:watcher?.diagnostics,observationEnabled:!!watcher,evidence:state.evidence,terminalNames:state.terminalNames,assignments,
+   agentWorkspaces:workspaceNames(places,presentIn(state)),homes,reconnecting:guild.connection==='reconnecting',outdated:shareable()&&!!lease?.outdated};
+ };
+ const standAside=()=>{const next=guild.shared&&guild.state.popout!==receiver.registration.id;if(next!==aside){aside=next;desktop?.send({type:'aside',aside});}};
+ const publish=()=>{if(!publishTimer)publishTimer=setTimeout(()=>{
+  publishTimer=undefined;if(disposed)return;
+  guild.update(report(),windowState());standAside();post(snapshot());
+  const {scene}=guild.state;if(guild.connection!=='joining'&&scene!==context.workspaceState.get('scene'))void context.workspaceState.update('scene',scene);
+ },80);};
  const receive=(e:Event,direct:boolean,source:Evidence={source:e.provider==='terminal'?'terminal':'hook'})=>{
   sessions.receive(e,direct,source);reconcile();
   publish();
  };
  const registry=process.env.PMD_AGENTS_REGISTRY||join(homedir(),'.pmd-agents','instances');
  const receiver=await startReceiver(registry,receive);
- lease=new WorkspaceLease(join(registry,'workspaces'),receiver.registration.id);
+ const version=String(context.extension.packageJSON.version),lookedFor=new Map<string,number>();
+ async function learn(species:string[]){
+  const now=Date.now(),sought=species.filter(id=>now-(lookedFor.get(id)??0)>LOOK_AGAIN);if(!sought.length)return;
+  for(const id of sought)lookedFor.set(id,now);
+  const pack=await loadPack(packRoot||packDirectory()).catch(()=>undefined);
+  for(const form of pack?.sprites??[])if(!packForms.has(form.id)){addToPack(form);post({type:'dexImport',id:form.id,species:form});}
+  publish();
+ }
+ const guild=new SharedGuild({id:receiver.registration.id,memory:new GuildMemory(context.globalState),remembered:()=>context.workspaceState.get('characters',{}),favorites,forms:packForms,scene:context.workspaceState.get<string>('scene','forest'),file:join(tmpdir(),'pmd-agents','team.json')},{
+  changed(){reconcile();publish();},learn,order:order=>void carryOut(order).catch(problem),
+  picture(frame){
+   const message={type:'stage',frame};
+   for(const webview of watching()){framesSent.views++;void webview.postMessage(message);}
+   if(desktop&&desktopShown){framesSent.desktop++;desktop.send({type:'message',message});}
+  }
+ });
+ leave=()=>guild.close();
+ let artworkShared='';
+ async function joinGuild(){
+  artworkShared=packDirectory();if(!shareable()){guild.alone();return;}
+  try{const secret=await guildSecret(registry);guild.join(guildAddress(secret,version,resolve(artworkShared).toLowerCase()),secret);}catch{guild.alone();}
+ }
+ async function carryOut({from,request}:Order){
+  const own=from===receiver.registration.id;
+  if(request.type==='attach')await attachByHand(request.id);
+  if(request.type==='detach'){const unlinked=[request.id,...linkedTo(request.id)];sessions.detach(request.id);await keepMembership();await forgetLinks(unlinked);}
+  if(request.type==='link')await linkTerminal(request.id,request.terminal);
+  if(request.type==='artwork'&&!own)await showPack();
+  if(request.type==='focus'){await showAgent(request.id);const file=ownFile();if(!own&&file)await vscode.commands.executeCommand('vscode.openFolder',file,{forceNewWindow:true});}
+  publish();
+ }
+ async function showAgent(id:string){
+  const t=[...terminals.entries()].find(([,terminal])=>terminal===(sessions.links.get(id)||id))?.[0],chat=openChat(id);
+  if(t)t.show();
+  else if(chat)await vscode.env.openExternal(vscode.Uri.from({scheme:vscode.env.uriScheme,authority:'anthropic.claude-code',path:'/open',query:'session='+encodeURIComponent(chat)}));
+  else{
+   const provider=store.agents.get(id)?.provider,command=provider==='codex'?'chatgpt.openSidebar':provider==='claude'?'claude-vscode.sidebar.open':null;
+   if(command&&(await vscode.commands.getCommands(true)).includes(command))await vscode.commands.executeCommand(command);
+   else void vscode.window.showInformationMessage('The source session is no longer available in this window.');
+  }
+ }
+ function focusAgent(id:string){
+  const {state}=guild,own=receiver.registration.id,home=homeOf(state,id,own),there=home===own?undefined:state.windows[home??''];
+  if(!home)void vscode.window.showInformationMessage('The window of this session is closed.');
+  else if(there&&!there.canComeForward)void vscode.window.showInformationMessage(there.name?`This session is in the VS Code window “${there.name}”.`:'This session is in a VS Code window without a folder.');
+  guild.ask({type:'focus',id});
+ }
+ lease=new WorkspaceLease(join(registry,'workspaces'),receiver.registration.id,version);
  await lease.refresh(roots());
  await (vscode.window.state.focused?speaker.claim():speaker.refresh());
  context.subscriptions.push({dispose(){void speaker.release();}});
  const waitingNotices=new WaitingNotices();let noticed=false;
  const remind=()=>{
   if(!desktop)return;
-  const {focused,active}=vscode.window.state,watching=focused&&active,agents=store.snapshot();
-  const waiting=waitingNotices.due(agents,vscode.workspace.getConfiguration('pmdAgents').get<number>('waitingNotice',0),watching,Date.now());
+  const {state}=guild,{agents,homes,windows,assignments}=state,own=receiver.registration.id,mine=agents.filter(({id})=>notifierOf(state,id)===own);
+  const watching=(id:string)=>!!homes[id]?.some(window=>windows[window]?.inUse);
+  const waiting=waitingNotices.due(mine,vscode.workspace.getConfiguration('pmdAgents').get<number>('waitingNotice',0),watching,Date.now());
   if(waiting.length){noticed=true;desktop.send({type:'notice',...noticeFor(waiting,agents,id=>formNames.get(assignments[id]),vscode.workspace.name||'VS Code')});}
-  else if(noticed&&(watching||!waitingNotices.unanswered)){noticed=false;desktop.send({type:'noticeSeen'});}
+  else if(noticed&&(windowState().inUse||mine.some(({id,attention})=>attention!=='none'&&watching(id))||!waitingNotices.unanswered)){noticed=false;desktop.send({type:'noticeSeen'});}
  };
- const renew=async()=>{await lease?.refresh(roots());await speaker.refresh();reconcile();publish();remind();};
+ let toldOutdated=false;
+ const renew=async()=>{
+  await lease?.refresh(roots());await speaker.refresh();reconcile();publish();remind();
+  if(!shareable()||!lease?.outdated||toldOutdated)return;
+  toldOutdated=true;const RELOAD='Reload window';
+  if(await vscode.window.showInformationMessage('PMD Agents was updated. Reload this window to join the shared guild.',RELOAD)===RELOAD)await vscode.commands.executeCommand('workbench.action.reloadWindow');
+ };
  const leaseTimer=setInterval(()=>void renew(),4000);
  context.subscriptions.push({dispose(){clearInterval(leaseTimer);void lease?.dispose();}});
  context.environmentVariableCollection.replace('PMD_AGENTS_INSTANCE',receiver.registration.id);
@@ -184,19 +241,26 @@ export async function activate(context:vscode.ExtensionContext) {
   publish();
  };
  observe();
- context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{lease?.eligible.clear();reconcile();observe();void renew();}),vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('pmdAgents.observeLocalChats'))observe();if(e.affectsConfiguration('pmdAgents.autoConnect')||e.affectsConfiguration('pmdAgents.autoAttach')){reconcile();publish();}if(e.affectsConfiguration('pmdAgents.favorites')){importFavorites?.();publish();}}),{dispose(){watcher?.dispose();stopAdding?.();clearTimeout(publishTimer);clearInterval(performing);}});
+ context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{folders=folderPlaces(roots());lease?.eligible.clear();reconcile();observe();void renew();}),vscode.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('pmdAgents.observeLocalChats'))observe();if(e.affectsConfiguration('pmdAgents.sharedGuild'))void guild.separate().then(joinGuild);if(e.affectsConfiguration('pmdAgents.autoConnect')||e.affectsConfiguration('pmdAgents.autoAttach')){reconcile();publish();}if(e.affectsConfiguration('pmdAgents.favorites')){importFavorites?.();publish();}}),{dispose(){watcher?.dispose();stopAdding?.();clearTimeout(publishTimer);}});
  const emit=(session:string,kind:Event['kind'],extra:Partial<Event>={})=>receive({v:1,id:randomUUID(),session,provider:'terminal',kind,at:Date.now(),...extra},true);
- function addTerminal(t:vscode.Terminal) {
+ const beforeReload=new Map(Object.entries(context.workspaceState.get<Record<string,Shell>>('terminals',{})).filter(([,{editor}])=>editor===process.ppid).map(([id,{pid}])=>[pid,id]));
+ async function welcomeBack(t:vscode.Terminal){
+  const pid=beforeReload.size?await Promise.race([t.processId,delay(SHELL_TIME,undefined)]):undefined,id=beforeReload.get(pid!);
+  if(id)beforeReload.delete(pid!);
+  if(vscode.window.terminals.includes(t))addTerminal(t,id);
+ }
+ const keepTerminals=()=>context.workspaceState.update('terminals',Object.fromEntries([...terminals].flatMap(([terminal,id])=>{const shell=shellOf(terminal);return shell?[[id,shell]]:[];})));
+ function addTerminal(t:vscode.Terminal,id='terminal:'+randomUUID()) {
   if(terminals.has(t))return terminals.get(t)!;
-  const id='terminal:'+randomUUID();terminals.set(t,id);
-  void t.processId.then(pid=>{if(pid===undefined)return;shellIds.set(t,pid);relink();publish();});
+  terminals.set(t,id);
+  void t.processId.then(pid=>{if(pid===undefined)return;shellIds.set(t,pid);relink();publish();void keepTerminals();});
   // Terminal titles may contain user paths; display a stable neutral label.
   terminalNames.set(id,'Terminal '+(++terminalSequence));emit(id,'session');return id;
  }
- vscode.window.terminals.forEach(addTerminal);
+ vscode.window.terminals.forEach(t=>void welcomeBack(t));
  context.subscriptions.push(
-  vscode.window.onDidOpenTerminal(addTerminal),
-  vscode.window.onDidCloseTerminal(t=>{const id=terminals.get(t);if(id){if(t.exitStatus?.reason!==vscode.TerminalExitReason.Shutdown)void forgetLinks(linkedTo(id));terminals.delete(t);shellIds.delete(t);emit(id,'end');terminalNames.delete(id);for(const [execution,value] of executions)if(value.session===id)executions.delete(execution);} }),
+  vscode.window.onDidOpenTerminal(welcomeBack),
+  vscode.window.onDidCloseTerminal(t=>{const id=terminals.get(t);if(id){const reloads=t.exitStatus?.reason===vscode.TerminalExitReason.Shutdown;if(!reloads)void forgetLinks(linkedTo(id));terminals.delete(t);shellIds.delete(t);if(!reloads)void keepTerminals();emit(id,'end');terminalNames.delete(id);for(const [execution,value] of executions)if(value.session===id)executions.delete(execution);} }),
   vscode.window.onDidStartTerminalShellExecution(e=>{
    const id=addTerminal(e.terminal),tool=randomUUID();executions.set(e.execution,{tool,session:id});
    emit(id,'turn',{turn:tool});emit(id,'tool-start',{tool,turn:tool,activity:'running'});
@@ -210,12 +274,14 @@ export async function activate(context:vscode.ExtensionContext) {
  async function openPack(directory:string){
   const pack=await loadPack(directory);
   const contents=JSON.stringify([directory,pack.dungeons,pack.moves]);
-  if(contents!==staged){staged=contents;stage=new Stage({...pack,sprites:[...pack.sprites]},(dungeon,seed)=>loadCast(directory,residents.get(dungeon)??[],seed),publish);}
   pack.sprites.forEach(addToPack);
   packRoot=directory;residents=new Map(pack.dungeons?.dungeons.map(dungeon=>[dungeon.id,dungeon.wild]));
+  if(contents!==staged){staged=contents;stage=new Stage({...pack,sprites:[...pack.sprites]},(dungeon,seed)=>loadCast(directory,residents.get(dungeon)??[],seed),publish);await guild.artwork(stage,[...residents.keys()]);}
+  if(directory!==artworkShared&&guild.connection!=='joining'){await guild.separate();await joinGuild();}
   return pack;
  }
  let stopAdding:(()=>void)|undefined;
+ const problem=(error:unknown)=>void vscode.window.showErrorMessage('PMD Agents: '+(error instanceof Error?error.message:'Action failed'));
  function packDirectory(){
   const local=join(context.extensionPath,'assets','local');
   return vscode.workspace.getConfiguration('pmdAgents').get<string>('assetPath')||(existsSync(join(local,'manifest.json'))?local:join(homedir(),'.pmd-agents','assets'));
@@ -237,7 +303,7 @@ export async function activate(context:vscode.ExtensionContext) {
    });
    void vscode.window.showInformationMessage(outcome==='stopped'?'PMD Agents: the artwork setup stopped. What arrived so far is kept, and the same button continues.':'PMD Agents: the artwork is complete.');
   }catch(error){void vscode.window.showErrorMessage('PMD Agents: the artwork setup stopped: '+(error instanceof Error?error.message:'unknown error')+'. What arrived so far is kept, and the same button continues.');}
-  finally{stopAdding=undefined;if(!disposed)await showPack();}
+  finally{stopAdding=undefined;if(!disposed){await showPack();guild.ask({type:'artwork'});}}
  }
  async function mount(webview:vscode.Webview,presentation:'full'|'widget') {
   initializedViews.delete(webview);const generation=Symbol();mounts.set(webview,generation);handlers.get(webview)?.dispose();handlers.delete(webview);
@@ -296,12 +362,9 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='quiet'&&typeof msg.quiet==='boolean'){await context.workspaceState.update('quiet',msg.quiet);publish();return;}
     if(msg.type==='motion'&&typeof msg.reduced==='boolean'){reducedMotion=msg.reduced;publish();return;}
     if(msg.type==='ready'){initializedViews.add(webview);if(presentation==='full')ready=true;visibility();publish();if(pendingSetup){const {id,plan}=pendingSetup;void webview.postMessage({type:'hookSetup',id,provider:plan.provider,remove:plan.remove,file:plan.file,preview:plan.preview,changed:plan.changed});}}
-    if(msg.type==='attach'&&typeof msg.id==='string'&&store.agents.has(msg.id)){
-     await attachByHand(msg.id);publish();
-    }
-    if(msg.type==='detach'&&typeof msg.id==='string'){const unlinked=[msg.id,...linkedTo(msg.id)];sessions.detach(msg.id);await keepMembership();await forgetLinks(unlinked);publish();}
-    if(msg.type==='link'&&typeof msg.id==='string'&&typeof msg.terminal==='string'){await linkTerminal(msg.id,msg.terminal);publish();}
-    if(msg.type==='scene'&&typeof msg.id==='string'&&pack?.maps.some(m=>m.id===msg.id)){await context.workspaceState.update('scene',msg.id);publish();}
+    if((msg.type==='attach'||msg.type==='detach')&&typeof msg.id==='string')guild.ask({type:msg.type,id:msg.id});
+    if(msg.type==='link'&&typeof msg.id==='string'&&typeof msg.terminal==='string')guild.ask({type:'link',id:msg.id,terminal:msg.terminal});
+    if(msg.type==='scene'&&typeof msg.id==='string'&&pack?.maps.some(m=>m.id===msg.id))guild.ask({type:'scene',id:msg.id});
     if(msg.type==='autoConnect'&&typeof msg.enabled==='boolean'){await vscode.workspace.getConfiguration('pmdAgents').update('autoConnect',msg.enabled,vscode.ConfigurationTarget.Workspace);reconcile();publish();}
     if(msg.type==='autoAttach'&&typeof msg.enabled==='boolean'){await vscode.workspace.getConfiguration('pmdAgents').update('autoAttach',msg.enabled,vscode.ConfigurationTarget.Workspace);reconcile();publish();}
     if(msg.type==='wild')void webview.postMessage(await castFor(msg));
@@ -310,21 +373,8 @@ export async function activate(context:vscode.ExtensionContext) {
     if(msg.type==='zoom')await remembered.keepZoom(presentation,msg.levels);
     if(msg.type==='rescan')await watcher?.rescan();
     if(msg.type==='addWorkspaceFolder')await vscode.commands.executeCommand('workbench.action.addRootFolder');
-    if(msg.type==='character'&&typeof msg.id==='string'&&store.agents.has(msg.id)&&pack?.sprites.some(s=>s.id===msg.species)){
-     assignments[msg.id]=msg.species;await context.workspaceState.update('characters',assignments);publish();
-    }
-    if(msg.type==='focus'&&typeof msg.id==='string'){
-     const t=[...terminals.entries()].find(([,id])=>id===(sessions.links.get(msg.id)||msg.id))?.[0];
-     const chat=openChat(msg.id);
-     if(t)t.show();
-     else if(chat)await vscode.env.openExternal(vscode.Uri.from({scheme:vscode.env.uriScheme,authority:'anthropic.claude-code',path:'/open',query:'session='+encodeURIComponent(chat)}));
-     else{
-      const a=store.agents.get(msg.id);
-      const command=a?.provider==='codex'?'chatgpt.openSidebar':a?.provider==='claude'?'claude-vscode.sidebar.open':null;
-      if(command && (await vscode.commands.getCommands(true)).includes(command))await vscode.commands.executeCommand(command);
-      else void vscode.window.showInformationMessage('The source session is no longer available in this window.');
-     }
-    }
+    if(msg.type==='character'&&typeof msg.id==='string'&&packForms.has(msg.species))guild.ask({type:'character',id:msg.id,species:msg.species});
+    if(msg.type==='focus'&&typeof msg.id==='string')focusAgent(msg.id);
     if(msg.type==='dex'){
      if(!pack)void webview.postMessage({type:'dex',error:'Choose an asset pack first.'});
      else try{dex??=await loadDex(directory,trackerFetch);void webview.postMessage({type:'dex',dex});}
@@ -371,7 +421,7 @@ export async function activate(context:vscode.ExtensionContext) {
      const pick=await vscode.window.showOpenDialog({canSelectFolders:true,canSelectFiles:false,canSelectMany:false,title:'Select PMD pack folder containing manifest.json'});
      if(pick?.[0]){await loadPack(pick[0].fsPath);await vscode.workspace.getConfiguration('pmdAgents').update('assetPath',pick[0].fsPath,vscode.ConfigurationTarget.Global);await showPack();await open();}
     }
-   }catch(error){void vscode.window.showErrorMessage('PMD Agents: '+(error instanceof Error?error.message:'Action failed'));}
+   }catch(error){problem(error);}
   }));
  }
  function removeView(webview:vscode.Webview){initializedViews.delete(webview);views.delete(webview);mounts.delete(webview);handlers.get(webview)?.dispose();handlers.delete(webview);}
@@ -403,9 +453,9 @@ export async function activate(context:vscode.ExtensionContext) {
    if(message.type==='desktopBounds'&&['left','top','width','height'].every(key=>Number.isFinite(message[key]))){
     await context.workspaceState.update('desktopBounds',{left:message.left,top:message.top});await remembered.keepSize({width:message.width,height:message.height});
    }
-   if(message.type==='desktopState'){ownerMinimized=message.ownerMinimized===true;desktopShown=message.visible===true;visibility();publish();}
+   if(message.type==='desktopState'){minimizedAt=message.ownerMinimized===true?minimizedAt||Date.now():0;desktopShown=message.visible===true;visibility();publish();}
    if(message.type==='desktopError'){desktopError=message.error;indicator.tooltip='PMD Agents: '+desktopError;}
-   if(message.type==='desktopStopped'){desktop=undefined;desktopBound=false;ownerMinimized=false;visibility();publish();}
+   if(message.type==='desktopStopped'){desktop=undefined;desktopBound=false;minimizedAt=0;visibility();publish();}
    if(message.type==='motion'&&typeof message.reduced==='boolean'){reducedMotion=message.reduced;publish();}
    if(message.type==='ready'){desktop?.send({type:'message',message:snapshot()});}
    if(message.type==='openGuild')await open();
@@ -415,11 +465,12 @@ export async function activate(context:vscode.ExtensionContext) {
    if(message.type==='zoom')await remembered.keepZoom('desktop',message.levels);
    if(message.type==='scene'&&typeof message.id==='string'){
     const pack=(desktopBoot?.boot as {pack?:Pack})?.pack;
-    if(pack?.maps.some(map=>map.id===message.id)){await context.workspaceState.update('scene',message.id);publish();}
+    if(pack?.maps.some(map=>map.id===message.id))guild.ask({type:'scene',id:message.id});
    }
    if(message.type==='quiet'&&typeof message.quiet==='boolean'){await context.workspaceState.update('quiet',message.quiet);publish();}
   });
   desktop.start({...desktopBoot,boot:{...desktopBoot.boot as object,zoom:remembered.zoom('desktop')},marker,applicationPath:process.execPath,bounds:context.workspaceState.get('desktopBounds'),size:remembered.size(configuredSize()),title:'PMD Agents - '+(vscode.workspace.name||'VS Code'),profileDirectory:join(desktopProfiles,randomUUID())});
+  aside=false;standAside();
   const iconRoot=typeof desktopBoot.assetDirectory==='string'?desktopBoot.assetDirectory:'';
   if(iconRoot)void ensureWidgetIcon(iconRoot).then(path=>{if(path&&desktop===current)current.send({type:'icon',path,frameWidth:WIDGET_ICON.frameWidth,frameHeight:WIDGET_ICON.frameHeight});}).catch(()=>{/* The generic icon stays. */});
  }
@@ -436,25 +487,25 @@ export async function activate(context:vscode.ExtensionContext) {
  vscode.commands.registerCommand('pmdAgents.showWidget',()=>vscode.commands.executeCommand('pmdAgents.widget.focus')),
  vscode.commands.registerCommand('pmdAgents.desktop',showDesktop),
  vscode.window.onDidChangeWindowState(state=>{if(state.focused&&!desktopBound)desktop?.send({type:'bind'});}),
- vscode.window.onDidChangeWindowState(remind),
+ vscode.window.onDidChangeWindowState(()=>{publish();remind();}),
  vscode.window.onDidChangeWindowState(async state=>{
   if(!state.focused)await delay(CLAIM_TIME);
   await (state.focused?speaker.claim():speaker.refresh());publish();
  }),
  vscode.workspace.onDidChangeConfiguration(event=>{if(['music','soundEffects','musicVolume','soundEffectsVolume'].some(name=>event.affectsConfiguration('pmdAgents.'+name)))publish();}),
- vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('pmdAgents.desktopWidgetWidth')||event.affectsConfiguration('pmdAgents.desktopWidgetHeight')){void remembered.forgetSize();desktop?.send({type:'size',...configuredSize()});return;}if(event.affectsConfiguration('pmdAgents.desktopWidget')){if(vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))startDesktop();else{desktop?.dispose();desktop=undefined;ownerMinimized=false;visibility();publish();}}}),
+ vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('pmdAgents.desktopWidgetWidth')||event.affectsConfiguration('pmdAgents.desktopWidgetHeight')){void remembered.forgetSize();desktop?.send({type:'size',...configuredSize()});return;}if(event.affectsConfiguration('pmdAgents.desktopWidget')){if(vscode.workspace.getConfiguration('pmdAgents').get('desktopWidget',true))startDesktop();else{desktop?.dispose();desktop=undefined;minimizedAt=0;visibility();publish();}}}),
  {dispose(){disposed=true;desktop?.dispose();for(const handler of handlers.values())handler.dispose();handlers.clear();views.clear();}}
  );
  context.subscriptions.push(vscode.commands.registerCommand('pmdAgents.open',open),
   vscode.commands.registerCommand('pmdAgents.setup',async()=>{await open();await beginSetup();}),
   vscode.commands.registerCommand('pmdAgents.removeHooks',async()=>{await open();await beginSetup(true);}));
  // Start even if Explorer is closed; each extension host owns its own helper.
- void bootDesktop();
+ void joinGuild().then(bootDesktop);
  // Contribution visibility alone does not reveal Explorer in a fresh window.
  // Do not await the reveal during activation: resolving the view can wait on us.
  if(vscode.workspace.getConfiguration('pmdAgents').get<boolean>('autoShowWidget',true))
   void vscode.commands.executeCommand('pmdAgents.widget.focus',{preserveFocus:true}).then(undefined,()=>{
    if(!disposed)indicator.tooltip='PMD Agents: use Show Sidebar Widget to open the guild.';
   });
- return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:ownerMinimized}),sessions,addMissing,stopAdding:()=>stopAdding?.(),assignments:()=>({...assignments}),view:snapshot,framesSent:()=>({...framesSent})}: {})};
+ return {snapshot:()=>store.snapshot(),...(context.extensionMode===vscode.ExtensionMode.Test?{registration:receiver.registration,ready:()=>ready,widgetReady:()=>!!widget&&initializedViews.has(widget.webview),desktopState:()=>({bound:desktopBound,error:desktopError,minimized:!!minimizedAt}),sessions,addMissing,stopAdding:()=>stopAdding?.(),assignments:()=>({...guild.state.assignments}),connection:()=>guild.connection,view:snapshot,framesSent:()=>({...framesSent})}: {})};
 }

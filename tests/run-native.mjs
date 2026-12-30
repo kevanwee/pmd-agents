@@ -1,6 +1,7 @@
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {resolve} from 'node:path';
+import {existsSync} from 'node:fs';
 import {readFile,stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -27,3 +28,16 @@ try{
  await assert.rejects(stat(profileDirectory),{code:'ENOENT'},'helper must remove its own cache after parent pipe closes');
  console.log('PASS: packaged helper starts over private pipes, really shows from a hidden launch, and exits/cleans its cache on pipe closure.');
 }finally{if(child.exitCode===null)child.kill();}
+const EARLY=[0,50,100,150,200,300],profiles=[];
+for(const wait of EARLY){
+ const profile=resolve('artifacts/native-profiles',randomUUID()),helper=spawn(resolve('native/PmdWidget.exe'),[],{windowsHide:true,stdio:'pipe'});profiles.push(profile);
+ helper.stdout.resume();helper.stderr.resume();const exited=new Promise(done=>helper.once('exit',done));
+ helper.stdin.write(JSON.stringify({type:'init',title:'PMD early fixture',marker:'PMD nonexistent fixture',applicationPath:process.execPath,mediaDirectory:resolve('media'),assetDirectory:'',profileDirectory:profile,boot:{assetBase:'',mode:'live',presentation:'desktop',agents:[]}})+'\n');
+ await new Promise(done=>setTimeout(done,wait));helper.stdin.end();
+ const timer=setTimeout(()=>helper.kill(),15000);assert.equal(await exited,0,`a helper closed ${wait} ms after its start did not exit by itself`);clearTimeout(timer);
+}
+const browsers=async()=>(await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object CommandLine"],{windowsHide:true})).stdout;
+const left=async()=>{const running=await browsers();return EARLY.filter((_,n)=>running.includes(profiles[n])||existsSync(profiles[n]));};
+const gone=Date.now()+5000;while((await left()).length&&Date.now()<gone)await new Promise(done=>setTimeout(done,250));
+assert.deepEqual(await left(),[],'helpers closed this many ms after their start left a browser or its folder behind');
+console.log('PASS: a helper closed while its browser is starting leaves nothing behind.');

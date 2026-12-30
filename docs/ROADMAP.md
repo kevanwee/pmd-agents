@@ -18,6 +18,8 @@ Done since this list was written:
   VS Code window opens. Those of running pop-outs are kept.
 - **Remember manual choices.** An agent attached by hand comes back after a reload, and so does its terminal
   link. After a restart a terminal with the same name is offered as a possible match, not linked.
+- **One guild for several windows.** Every VS Code window shows the same live guild, with the agents of all of
+  them and their workspaces.
 
 ## Next: more useful while you work
 
@@ -25,8 +27,6 @@ Done since this list was written:
   Codex documents a link to one conversation.
 - **A look back at the day.** A short summary for each agent from the activity journal: when it worked, how
   long it waited for you and which errors it met. No scores, and no guess at whether the work was good.
-- **One guild for several windows.** An optional view with the agents of every open VS Code window that you
-  choose to include.
 - **More agents.** Other coding agents that write local activity records in a stable format.
 
 ## Later: more places

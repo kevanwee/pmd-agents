@@ -5,7 +5,7 @@ const MINUTE=60000;
 export class WaitingNotices {
  private readonly waits=new Map<string,Wait>();
  get unanswered(){return [...this.waits.values()].some(({told})=>told);}
- due(agents:Agent[],minutes:number,watching:boolean,now:number):Waiting[]{
+ due(agents:Agent[],minutes:number,watching:(id:string)=>boolean,now:number):Waiting[]{
   const due:Waiting[]=[],asking=new Set<string>();
   for(const {id,attached,ended,attention,attentionTool,turn,lastSeen} of agents){
    if(!attached||ended||attention!=='approval'&&attention!=='input')continue;
@@ -13,7 +13,7 @@ export class WaitingNotices {
    const request=[attention,turn,attentionTool].join();
    let wait=this.waits.get(id);
    if(wait?.request!==request){wait={request,since:lastSeen,unseen:lastSeen,told:false};this.waits.set(id,wait);}
-   if(watching)wait.unseen=now;
+   if(watching(id))wait.unseen=now;
    if(!minutes||wait.told||now-wait.unseen<minutes*MINUTE)continue;
    wait.told=true;due.push({id,attention,minutes:Math.floor((now-wait.since)/MINUTE)});
   }

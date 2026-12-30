@@ -38,6 +38,7 @@ Battles are decoration. Winning one never means that the code works, and "Turn f
 - **In the sidebar.** A small guild lives in Explorer in every trusted window.
 - **On your desktop.** Minimize VS Code on Windows and the guild stays on top of your other apps.
 - **One click to find anyone.** Click a card and the camera follows that agent. On **Auto** it goes to whoever needs you first.
+- **The same in every window.** With several VS Code windows open, each shows the same live guild with the agents of all of them, and every card names its workspace. One window runs the guild; when you close it, another continues on the same floor.
 - **It stays how you left it.** Zoom with the mouse wheel and resize the pop-out once. The next VS Code window opens the same way.
 
 ## Make the team yours
@@ -86,7 +87,7 @@ Yes. PMD Agents reads the local activity records that Codex and Claude Code alre
 
 - Only local Windows is tested. WSL, SSH, containers and other systems are not.
 - Codex runs most file reads as commands, so its Pokémon battles more than it scouts.
-- If two VS Code windows share a folder, automatic attachment pauses and you choose which one shows the chat.
+- VS Code windows share one guild if they run on this computer with the same version of the extension and the same artwork. To give a window its own, turn off `pmdAgents.sharedGuild`. If two windows with their own guilds share a folder, automatic attachment pauses and you choose which one shows the chat.
 
 The [technical guide](docs/TECHNICAL.md) covers how sessions are found, what each client supports, settings and development. The [roadmap](docs/ROADMAP.md) lists what could come next.
 

@@ -59,8 +59,9 @@ Local transcript observation is **on by default** in trusted workspaces. It read
 recent supported Codex/Claude records to derive activity metadata. Prompts,
 outputs and tool arguments are discarded before the view and activity journal;
 they are not uploaded by PMD Agents. Session preferences persist locally.
-Workspace matching is not proof of a native chat's window ownership. Automatic
-attachment pauses when another guild window watches overlapping folders.
+Workspace matching is not proof of a native chat's window ownership. Windows that
+share a guild show the folder an agent works in and make no such claim. Where they
+do not share one, automatic attachment pauses while their folders overlap.
 
 To opt out before using a workspace, set `pmdAgents.observeLocalChats` to `false`
 in the profile's settings before enabling the extension. `autoConnect` and
@@ -80,13 +81,14 @@ calls. Agent providers retain their own privacy terms and usage costs.
 | --- | --- |
 | Widget absent | Install in the current VS Code profile, trust the workspace, reload, then Show Sidebar Widget |
 | Empty scene | Choose a complete pack; check `pmdAgents.assetPath` and the reported asset error |
-| No agent appears | Open the chat's project folder; inspect Connections and Activity; check observer settings and overlapping windows |
+| No agent appears | Open the chat's project folder; inspect Connections and Activity; check observer settings and, with `pmdAgents.sharedGuild` off, overlapping windows |
 | Wrong chat expected | Workspace auto mode does not prove exact-window identity; use explicit attachments and exclusions |
 | Claude status missing | Upgrade PMD. Claude Code 2.1.77 and later 2.1.x releases are read; another major or minor version is reported as unsupported until its format is checked |
 | Attach button still shown | Read the reason on the card. Automatic connection retries after an overlap or registry problem clears. Deliberately removed sessions stay excluded until attached again |
 | Desktop widget absent | Check local Windows x64, WebView2 Runtime and `pmdAgents.desktopWidget`; keep the status bar visible for initial owner binding; try Show Desktop Widget |
 | Widget disappeared after minimizing it | Restore it from its tray menu, or restore and minimize its owning VS Code window |
-| Old UI after update | Reload every already-open VS Code window |
+| Old UI after update, or “Reload this window to join the shared guild” | Reload every already-open VS Code window |
+| A window shows other agents than the rest | Check that `pmdAgents.sharedGuild` is on and that the window has the same extension version and asset pack. Remote windows and other VS Code profiles with another version keep a guild of their own |
 
 The desktop helper is currently unsigned. Verify the release source and checksum;
 do not disable system security protections to run an unexpected binary. A checksum

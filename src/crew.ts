@@ -108,6 +108,12 @@ export class Crew {
   this.wild=wild;
   for(const foe of this.foes)foe.species??=this.newcomer();
  }
+ resume(members:Member[],foes:Foe[]){
+  this.foes=foes.map((foe):Wild=>({...foe,...foe.state!=='fainting'&&CALM,play:undefined,left:foe.tile,route:[],rest:this.random()*LONGEST_REST,turn:false,sounded:new Set()}));
+  this.arrivals=1+Math.max(-1,...foes.map(({id})=>id));
+  this.bodies.clear();
+  for(const member of members)this.bodies.set(member.id,{...this.arrive(member.id,member.scene,member.species),...member,next:member.tile,play:undefined,foe:undefined,trap:false,present:member.arrived?ARRIVAL:0});
+ }
  heard(){const {noises}=this;this.noises=[];return noises;}
  private sound(body:Body,noise:Omit<Noise,'by'>){this.noises.push({by:body.id,...noise});}
  step(delta:number){

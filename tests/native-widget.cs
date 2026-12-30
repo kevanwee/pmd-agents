@@ -33,6 +33,8 @@ public static class WidgetTests {
   ownerA.Shown+=async delegate{
    try{
     var policy=new WidgetPolicy();Check(!policy.Visible,"initially hidden");policy.Update(true);Check(policy.Visible,"minimize shows");policy.Dismiss();Check(!policy.Visible,"dismiss hides");policy.Update(true);Check(!policy.Visible,"stays dismissed");policy.Update(false);policy.Update(true);Check(policy.Visible,"new minimize resets dismissal");
+    policy=new WidgetPolicy();policy.Aside=true;policy.Update(true);Check(!policy.Visible,"another window shows the pop-out");policy.Show();Check(policy.Visible,"show wins over standing aside");
+    policy=new WidgetPolicy();policy.Aside=true;policy.Update(true);policy.Aside=false;Check(policy.Visible,"its turn comes while it is still minimized");policy.Dismiss();policy.Aside=true;policy.Aside=false;Check(!policy.Visible,"a dismissed widget stays hidden");
     a=new PmdWidget(Config(args[0],markerA),value=>Console.WriteLine(PmdWidget.Json.Serialize(value)),false);
     // Opening size comes from settings; a remembered (smaller) size is ignored, its position kept.
     Check(a.Size==new System.Drawing.Size(460,440),"configured opening size: "+a.Size);Check(a.Left==40&&a.Top==40,"remembered position: "+a.Location);

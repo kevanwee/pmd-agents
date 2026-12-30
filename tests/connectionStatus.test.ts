@@ -19,5 +19,5 @@ test('candidate explanations distinguish removal, paused observation, ambiguity 
  assert.match(attachmentReason({autoState:'unavailable'}),/without an attachment click/);
  assert.match(attachmentReason({autoState:'single',autoConnect:true,autoAttach:false}),/no verified workspace/);
  assert.match(attachmentReason({autoState:'single',autoConnect:false,autoAttach:false}),/connection is off/);
- assert.match(attachmentReason({autoState:'single',autoAttach:true}),/no attachment click/);
+ for(const autoState of ['single','shared'])assert.match(attachmentReason({autoState,autoAttach:true}),/no attachment click/);
 });
