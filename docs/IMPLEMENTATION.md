@@ -879,4 +879,5 @@ One test asked Windows for the command lines of all processes with a certain nam
 After a crash, a window's lease can pause automatic attachment for up to 30 seconds. Before, it ended at once.
 
 Checked: `tests/other-programs.test.ts` searches the source, scripts and tests for such calls. The built pop-out found
-the real VS Code window by number, and found none when it was given another number, without showing a window.
+the real VS Code window by number, and found none when it was given another number, without showing a window. With no game open, the native, extension, shared guild,
+browser, dungeon, widget and training tests passed too.
